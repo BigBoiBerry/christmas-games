@@ -98,6 +98,7 @@ function rowSpawns(count: number, z0: number, spacing = 1.5, perRow = 6): SpawnP
   return out;
 }
 
+export const PODIUM_CAMERA = { position: new THREE.Vector3(0, 2.9, 8.6), lookAt: new THREE.Vector3(0, 1.55, -1.2) };
 export const LOBBY_CAMERA = { position: new THREE.Vector3(0, 5.2, 15.5), lookAt: new THREE.Vector3(0, 1.8, -1) };
 
 export const lobbyStage: RoundDefinition = {
@@ -172,10 +173,17 @@ export function podiumStage(): RoundDefinition {
       const spots: SpawnPoint[] = blocks.map((b) => ({ position: new THREE.Vector3(b.x, b.h + 0.02, z), yaw: FACE_CAMERA }));
       return {
         getSpawnPoints(count) {
-          const rest = rowSpawns(Math.max(0, count - 3), -4.2, 1.3, 9);
+          // Everyone else cheers from both sides of the podium, in a shallow arc.
+          const rest: SpawnPoint[] = [];
+          for (let i = 0; i < Math.max(0, count - 3); i++) {
+            const side = i % 2 === 0 ? -1 : 1;
+            const k = Math.floor(i / 2);
+            const x = side * (4.2 + k * 1.15);
+            rest.push({ position: new THREE.Vector3(x, 0.05, -0.6 - k * 0.45), yaw: FACE_CAMERA - side * 0.35 });
+          }
           return [...spots, ...rest].slice(0, count);
         },
-        camera: { mode: 'fixed', position: new THREE.Vector3(0, 3.4, 9.5), lookAt: new THREE.Vector3(0, 1.7, -1.5), fov: 45 },
+        camera: { mode: 'fixed', position: PODIUM_CAMERA.position, lookAt: PODIUM_CAMERA.lookAt, fov: 45 },
         killY: -10,
         fixedUpdate() {},
         dispose() {},

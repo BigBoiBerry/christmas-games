@@ -325,7 +325,7 @@ body {
   font-weight: 700;
   color: var(--red);
 }
-.intro .tag {
+.intro .tagline {
   font-size: 3.2vh;
   font-weight: 550;
   color: var(--green);
@@ -483,6 +483,17 @@ body {
 }
 
 /* ---------- results / standings ---------- */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(11, 29, 58, 0.25), rgba(11, 29, 58, 0.65));
+  animation: fade-in 0.5s both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
 .board {
   position: absolute;
   left: 50%;

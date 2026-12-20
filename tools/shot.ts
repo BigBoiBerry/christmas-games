@@ -3,6 +3,7 @@
 //   npx tsx tools/shot.ts --round sandbox --bots 8 --t 2,6,12 [--query "quality=high&stats=1"] [--size 1920x1080]
 //   npx tsx tools/shot.ts --show --bots 6                 # full show: lobby, intro, play, results, standings, podium
 //   npx tsx tools/shot.ts --round sandbox --bots 12 --bench 10 [--gpu] [--headed]
+//   --online: connect to the server (e.g. tools/mock-server.ts) instead of ?offline=1
 //
 // Uses a running Vite on VITE_PORT (default 5180) or starts one. Deterministic: the page runs with
 // ?shot=1 and time is advanced with window.__game.advance(sec), so slow software GL doesn't matter.
@@ -85,7 +86,7 @@ async function main() {
   if (args.round) q.set('round', String(args.round));
   q.set('bots', String(args.bots ?? (args.round ? 8 : 6)));
   q.set('seed', String(args.seed ?? 1));
-  q.set('offline', '1');
+  if (!args.online) q.set('offline', '1');
   if (!bench) q.set('shot', '1');
   if (!args.kb) q.set('kb', '0');
   if (args.show) q.set('autostart', '1');

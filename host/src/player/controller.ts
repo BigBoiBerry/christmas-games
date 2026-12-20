@@ -123,6 +123,7 @@ export class PlayerController implements PhysPlayer {
   private flagJumped = false;
   private flagLanded = false;
   private tackleLast = new Map<string, number>();
+  private lastBounce = -1;
   private carryParent = new Map<Grabbable, THREE.Object3D | null>();
   private deco: { crown: boolean; teamColor: string | null; ghost: boolean } = { crown: false, teamColor: null, ghost: false };
   private probe = new RAPIER.Ball(0.3);
@@ -765,17 +766,7 @@ export class PlayerController implements PhysPlayer {
       this.airDiveUsed = false;
       // Bouncy floor.
       const s = this.groundCollider ? w.physics.surfaces.get(this.groundCollider.handle) : undefined;
-      if (s?.type === 'bouncy') {
-        this.body.setLinvel({ x: lv.x, y: s.strength, z: lv.z }, true);
-        this.velocity.y = s.strength;
-        this.grounded = false;
-        this.groundSuppress = 0.15;
-        this.jumpCut = false;
-        this.flagJumped = true;
-        if (this.motor === 'ground' || this.motor === 'getting-up') this.motor = 'air';
-        w.sfx('jump', { volume: 0.7, rate: 1.4 });
-        w.puff(this.position, { size: 0.8 });
-      }
+      if (s?.type === 'bouncy') this.bounce(s.strength);
     } else {
       this.airTime += dt;
     }
@@ -817,6 +808,25 @@ export class PlayerController implements PhysPlayer {
     }
   }
 
+  /** Trampoline launch. */
+  private bounce(strength: number) {
+    const w = this.w!;
+    if (w.physics.time - this.lastBounce < 0.15) return;
+    this.lastBounce = w.physics.time;
+    const lv = this.body.linvel();
+    this.body.setLinvel({ x: lv.x, y: strength, z: lv.z }, true);
+    this.velocity.y = strength;
+    this.vSet.set(lv.x, strength, lv.z);
+    this.grounded = false;
+    this.groundSuppress = 0.15;
+    this.jumpCut = false;
+    this.flagJumped = true;
+    this.airDiveUsed = false;
+    if (this.motor === 'ground' || this.motor === 'getting-up') this.motor = 'air';
+    w.sfx('jump', { volume: 0.7, rate: 1.4 });
+    w.puff(this.position, { size: 0.8 });
+  }
+
   private isCarriedCollider(c: RAPIER.Collider) {
     const p = c.parent();
     return !!p && !p.isEnabled();
@@ -842,14 +852,20 @@ export class PlayerController implements PhysPlayer {
     for (const c of this.pending) {
       if (c.normal.y > 0.5) this.contactGround = true;
       const surf = w.physics.surfaces.get(c.other.handle);
-      if (surf?.type === 'bouncy' && c.normal.y < 0.5 && this.motor !== 'tumbling') {
-        // Bumper: bounce away along the contact normal.
-        const vn = this.velocity.dot(c.normal);
-        const imp = c.normal.clone().multiplyScalar(surf.strength - Math.min(0, vn));
-        imp.y = Math.max(imp.y, 2);
-        this.applyHit(imp);
-        this.stunT = 0.3;
-        w.sfx('jump', { volume: 0.6, rate: 1.6 });
+      if (surf?.type === 'bouncy' && this.motor !== 'tumbling' && w.physics.time - this.lastBounce > 0.15) {
+        if (c.normal.y >= 0.35) {
+          this.bounce(surf.strength);
+        } else if (Math.abs(c.normal.y) < 0.35) {
+          // Hit the side of a bouncy object: bumper, pushed away horizontally.
+          const vn = this.velocity.x * c.normal.x + this.velocity.z * c.normal.z;
+          const push = Math.min(12, surf.strength) - Math.min(0, vn);
+          const imp = new THREE.Vector3(c.normal.x, 0, c.normal.z).normalize().multiplyScalar(push);
+          imp.y = 2.5;
+          this.lastBounce = w.physics.time;
+          this.applyHit(imp);
+          this.stunT = 0.3;
+          w.sfx('jump', { volume: 0.6, rate: 1.6 });
+        }
       }
       w.physics.fireContact(c.other, this, c.normal);
       const op = w.physics.playerFromCollider(c.other) as PlayerController | null;

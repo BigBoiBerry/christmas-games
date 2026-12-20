@@ -146,10 +146,10 @@ function build(ctx: RoundContext): RoundInstance {
   rail(4, -50, -62, 2);
 
   // ---- bounce pad + wall + upper deck with the finish ---------------------------------------------
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.3, 24), art.material('red-plastic'));
-  pad.position.set(0, 2.15, -60.6);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.16, 24), art.material('red-plastic'));
+  pad.position.set(0, 2.04, -60.6);
   root.add(pad);
-  const padC = physics.addStatic(R.ColliderDesc.cylinder(0.15, 1.2), { position: pad.position });
+  const padC = physics.addStatic(R.ColliderDesc.cylinder(0.08, 1.2), { position: pad.position });
   physics.setSurface(padC, { type: 'bouncy', strength: 13 });
   deck(10, 11, 0, -67.5, 5, 'gingerbread', 4, 2);
 
@@ -262,14 +262,14 @@ function build(ctx: RoundContext): RoundInstance {
       V(0, 2, -46.5),
       V(0, 2, -50.8),
       V(0, 2, -59),
-      V(0, 2.3, -60.6),
+      V(0, 2.1, -60.6),
       V(0, 5, -64.5),
       V(0, 5, -71.5),
     ],
     introFlyover: [V(14, 16, -80), V(-10, 11, -55), V(9, 8, -30), V(-4, 8, -8), V(0, 9.5, 13)],
     fixedUpdate(dt, time) {
       spinner.rotation.y += SPIN * dt;
-      plat.position.z = -46.5 + Math.sin(time * 1.3) * 1.5;
+      plat.position.z = -46.5 + Math.sin(time * 1.1) * 1.4;
     },
     update(_dt, time) {
       updateSlats(time);

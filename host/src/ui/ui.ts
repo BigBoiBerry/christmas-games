@@ -188,7 +188,7 @@ export class TvUi {
       <div class="intro card striped">
         <div class="meta"><span class="chip">Round ${info.index} of ${info.total}</span><span class="chip ${info.kind === 'final' ? 'gold' : 'red'}">${KIND_LABEL[info.kind]}</span></div>
         <h1>${esc(info.title)}</h1>
-        <div class="tag">${esc(info.tagline)}</div>
+        <div class="tagline">${esc(info.tagline)}</div>
         <div class="howto">${esc(info.howTo)}</div>
         <div class="controls"><span>🕹️ Move</span><span>⬆️ Jump</span><span>💨 Dive</span><span>✋ Grab</span></div>
       </div>`);
@@ -281,6 +281,7 @@ export class TvUi {
     const teams = opts.teams?.length
       ? `<div class="teams">${opts.teams.map((t) => `<div class="team" style="--c:${esc(t.color)}">${esc(t.name)}<small>${t.score} pts</small></div>`).join('')}</div>`
       : '';
+    this.screen.appendChild(h(`<div class="backdrop"></div>`));
     const el = h(`
       <div class="board card striped">
         <h2>${esc(title)}</h2>

@@ -11,6 +11,7 @@
 //   ?fast=1            shorter show timings (testing)
 //   ?kb=0              disable keyboard players
 //   ?intro=1           with ?round=: play the intro card + flyover too
+//   ?podium=1          debug: jump to the final podium with made-up standings
 import type { Quality } from '../art/types';
 
 export interface Params {
@@ -27,6 +28,8 @@ export interface Params {
   keyboard: boolean;
   /** With ?round=: still play the intro card + flyover. */
   intro: boolean;
+  /** Debug: jump straight to the podium with made-up standings. */
+  podium: boolean;
 }
 
 function flag(q: URLSearchParams, name: string): boolean {
@@ -51,5 +54,6 @@ export function readParams(search: string = location.search): Params {
     fast: flag(q, 'fast'),
     keyboard: q.get('kb') !== '0',
     intro: flag(q, 'intro'),
+    podium: flag(q, 'podium'),
   };
 }

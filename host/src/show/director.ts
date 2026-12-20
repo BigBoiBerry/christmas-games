@@ -19,7 +19,7 @@ import { applyAwards, newStanding, rankStandings, type Award, type RoundResult, 
 import { assignTeams, computeResults } from './results';
 import { Roster } from './roster';
 import { loadRound, showPlan, type RoundEntry } from './rounds';
-import { LOBBY_CAMERA, lobbyStage, podiumStage } from './stages';
+import { LOBBY_CAMERA, PODIUM_CAMERA, lobbyStage, podiumStage } from './stages';
 
 export interface ShowDeps {
   scene: THREE.Scene;
@@ -95,7 +95,10 @@ export class ShowDirector {
   // ---- entry points -----------------------------------------------------------------------
   async init() {
     if (this.d.params.round) await this.startSingleRound(this.d.params.round);
-    else await this.enterLobby();
+    else if (this.d.params.podium) {
+      this.standings = new Map(this.players.map((p, i) => [p.id, { ...newStanding(p.id), points: 60 - i * 7, wins: i < 3 ? 1 : 0, crown: i === 0 }]));
+      await this.enterPodium();
+    } else await this.enterLobby();
   }
 
   /** Wait for pending async work (round loads). */
@@ -303,7 +306,6 @@ export class ShowDirector {
     }
     this.plan = plan;
     this.standings = new Map(this.players.map((p) => [p.id, newStanding(p.id)]));
-    rankStandings(this.d.format, this.standings);
     for (const p of this.players) p.setDeco({ crown: false });
     this.d.audio.play('jingle');
     this.d.ui.announce(line('show-start'), 2);
@@ -502,7 +504,7 @@ export class ShowDirector {
     this.runtime = rt;
     await rt.load();
     for (const p of ordered) p.setDeco({ crown: !!this.standings.get(p.id)?.crown, teamColor: null });
-    this.d.camera.setShot(new THREE.Vector3(0, 3.4, 9.5), new THREE.Vector3(0, 1.7, -1.5), { fov: 45, orbit: 0.04 });
+    this.d.camera.setShot(PODIUM_CAMERA.position, PODIUM_CAMERA.lookAt, { fov: 45, orbit: 0.03 });
     ordered.forEach((p, i) => p.visual?.emote(i === 0 ? 'celebrate' : i < 3 ? 'dance' : i === ordered.length - 1 && ordered.length > 3 ? 'sad' : 'laugh'));
     const champ = ordered[0];
     const rows: BoardRow[] = ranked.map((s) => ({

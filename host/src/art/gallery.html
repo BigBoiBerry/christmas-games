@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Art Gallery</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0e1a2b;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #hud {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        color: #fff;
+        font-size: 13px;
+        background: rgba(10, 20, 40, 0.55);
+        border-radius: 10px;
+        padding: 8px 10px;
+        backdrop-filter: blur(6px);
+      }
+      #hud a {
+        color: #ffd86b;
+        margin-right: 8px;
+      }
+      #hud.hide {
+        display: none;
+      }
+      #stats {
+        opacity: 0.85;
+        margin-top: 4px;
+        white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <script type="module" src="./gallery.ts"></script>
+  </body>
+</html>

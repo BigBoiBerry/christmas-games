@@ -3,8 +3,13 @@
 // OWNER: architect. Core implements RoundContext; round authors only consume it.
 // Add-only changes allowed; note them in your commit message.
 //
-// World conventions: Y up, 1 unit = 1 metre. Race courses run from spawn toward -Z
-// (the default camera sits behind the pack at +Z looking toward -Z). Player capsule:
+// World conventions: Y up, 1 unit = 1 metre. Race courses run from spawn toward -Z.
+// CAMERA RULE (faces are the whole point of this game): the camera sits AHEAD of the pack
+// looking back at it, so players run TOWARD the TV and everyone sees their family's faces.
+// For rail cameras use an offset with negative Z in rail-local space, e.g. (0, 9, -12)
+// (rail-local: -Z = course forward). Controls are camera-relative (stick down = toward the
+// camera = forward along the course). Arena rounds: keep the camera on the side players
+// mostly face. Player capsule:
 // radius 0.35 m, height 1.4 m. Run speed ~7 m/s, jump apex ~1.6 m, dive ~4 m forward lunge.
 // Keep every gap/obstacle tuned to those numbers.
 import type * as THREE from 'three';
@@ -52,7 +57,8 @@ export interface CameraSetup {
   mode: 'rail' | 'arena' | 'fixed';
   rail?: THREE.Vector3[];
   center?: THREE.Vector3;
-  /** Camera offset from focus point. Default (0, 10, 13). */
+  /** Camera offset from focus point (rail: in rail-local space, -Z = course forward).
+   *  Default (0, 10, 13) = behind. Races should use a front camera, e.g. (0, 9, -12). */
   offset?: THREE.Vector3;
   /** Fixed mode. */
   position?: THREE.Vector3;

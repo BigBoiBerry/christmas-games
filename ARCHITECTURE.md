@@ -24,6 +24,9 @@ game's levels, characters, art, sounds or UI. Characters are chibi 3D versions o
   dumb gamepads sending `InputState` at ≤30 Hz; the server relays (no simulation on server).
 * **One shared screen.** Camera frames the whole pack; stragglers far off-screen respawn at
   their checkpoint (core handles it).
+* **Faces first.** Races use a FRONT camera: it sits ahead of the pack looking back, players
+  run toward the TV ("down the screen"), so everyone sees each other's faces. Controls are
+  camera/screen-relative.
 * Phones join by scanning the QR code on the TV. No app install. Plain http on LAN, so the
   selfie uses `<input type="file" accept="image/*" capture="user">` (works without https).
 * Dev: `npm run dev` (Vite :5173 + server :3000 — override with `PORT=… VITE_PORT=…`; Vite proxies `/ws`, `/api`, `/avatars`,

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Character Showcase</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0e1a2b;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #hud {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        max-width: 560px;
+        color: #fff;
+        font-size: 13px;
+        background: rgba(10, 20, 40, 0.55);
+        border-radius: 10px;
+        padding: 10px 12px;
+        backdrop-filter: blur(6px);
+      }
+      #hud h1 {
+        font-size: 15px;
+        margin: 0 0 6px;
+      }
+      #hud .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 4px 0;
+      }
+      #hud button {
+        font: inherit;
+        border: 0;
+        border-radius: 6px;
+        padding: 3px 8px;
+        background: #ffffff22;
+        color: #fff;
+        cursor: pointer;
+      }
+      #hud button.on {
+        background: #e63946;
+      }
+      #stats {
+        opacity: 0.8;
+        margin-top: 6px;
+        white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <script type="module" src="./showcase.ts"></script>
+  </body>
+</html>

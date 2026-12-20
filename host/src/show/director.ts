@@ -1,0 +1,600 @@
+// Show state machine: lobby → round-intro → countdown → playing → round-results → standings → …
+// → final-podium → (play again) lobby. All timing runs on the simulation clock.
+import * as THREE from 'three';
+import type { EmoteId, RoundInfo, ServerToHost, ShowPhase, TeamInfo } from '../../../shared/protocol';
+import type { ArtKit } from '../art/types';
+import type { AudioKit, MusicTrack } from '../audio/types';
+import type { RoundDefinition, Team } from '../rounds/types';
+import type { CameraDirector } from '../engine/camera';
+import type { HostNet, NetState } from '../engine/net';
+import type { Params } from '../engine/params';
+import { RoundRuntime, ordinal, type RuntimeServices } from '../engine/runtime';
+import { deriveRng } from '../engine/rng';
+import type { PlayerController } from '../player/controller';
+import { KEYMAP_P2, keymapActive, onKeyDown } from '../player/input';
+import type { TagLayer } from '../ui/tags';
+import type { BoardRow, TvUi } from '../ui/ui';
+import { line } from '../ui/content';
+import { applyAwards, newStanding, rankStandings, type Award, type RoundResult, type ShowFormat, type StandingsTable } from './format';
+import { assignTeams, computeResults } from './results';
+import { Roster } from './roster';
+import { loadRound, showPlan, type RoundEntry } from './rounds';
+import { LOBBY_CAMERA, lobbyStage, podiumStage } from './stages';
+
+export interface ShowDeps {
+  scene: THREE.Scene;
+  art: ArtKit;
+  audio: AudioKit;
+  camera: CameraDirector;
+  ui: TvUi;
+  tags: TagLayer;
+  net: HostNet | null;
+  roster: Roster;
+  params: Params;
+  format: ShowFormat;
+}
+
+const MUSIC: Record<string, MusicTrack> = { race: 'race', survival: 'survival', team: 'team', final: 'final' };
+
+export class ShowDirector {
+  phase: ShowPhase = 'lobby';
+  runtime: RoundRuntime | null = null;
+  /** Pending async work (round loading). advance() awaits it in ?shot=1 mode. */
+  busy: Promise<void> | null = null;
+  time = 0;
+  private phaseT = 0;
+  private plan: RoundEntry[] = [];
+  private roundIdx = 0;
+  private info: RoundInfo | null = null;
+  private standings: StandingsTable = new Map();
+  private result: RoundResult | null = null;
+  private awards = new Map<string, Award>();
+  private ending = false;
+  private endT = 0;
+  private countdownStep = -1;
+  private join: { url?: string; room?: string } = {};
+  private netState: NetState = 'connecting';
+  private autostartAt = -1;
+  private readonly D: { intro: number; countdown: number; outro: number; results: number; standings: number };
+  private podiumConfettiT = 0;
+  private svc: RuntimeServices;
+  private lobbyTargetPlayers = new Set<string>();
+
+  constructor(private d: ShowDeps) {
+    const f = d.params.fast ? 0.5 : 1;
+    this.D = { intro: 7 * f, countdown: 3, outro: 2.5 * f, results: 8 * f, standings: 6 * f };
+    this.svc = {
+      scene: d.scene,
+      art: d.art,
+      audio: d.audio,
+      camera: d.camera,
+      seed: d.params.seed,
+      announce: (t, s) => d.ui.announce(t, s),
+      floatText: (p, t, c) => d.tags.floatText(p, t, c),
+      feed: (t, c) => d.ui.feed(t, c),
+      haptic: (p, pattern) => this.haptic(p, pattern),
+      statusChanged: (p) => this.sendStatus(p),
+    };
+    d.roster.onAdded = (p) => this.onPlayerAdded(p);
+    d.roster.onRemoved = (p) => this.onPlayerRemoved(p);
+    d.roster.onChanged = () => this.refreshLobby();
+    d.roster.onVisual = (p) => {
+      if (this.phase === 'lobby') p.visual?.emote('wave');
+    };
+    onKeyDown((code) => this.onKey(code));
+  }
+
+  get players() {
+    return this.d.roster.players;
+  }
+
+  attachNet(net: HostNet) {
+    this.d.net = net;
+  }
+
+  // ---- entry points -----------------------------------------------------------------------
+  async init() {
+    if (this.d.params.round) await this.startSingleRound(this.d.params.round);
+    else await this.enterLobby();
+  }
+
+  /** Wait for pending async work (round loads). */
+  async settle() {
+    while (this.busy) await this.busy;
+  }
+
+  private run(task: () => Promise<void>) {
+    const p = task()
+      .catch((e) => {
+        console.error(e);
+        this.d.ui.announce('Oops! Something broke.', 3);
+      })
+      .finally(() => {
+        if (this.busy === p) this.busy = null;
+      });
+    this.busy = p;
+    return p;
+  }
+
+  // ---- net ------------------------------------------------------------------------------------
+  onNetState(s: NetState) {
+    this.netState = s;
+    this.d.ui.setNetStatus(s === 'online' ? '' : s === 'connecting' ? 'Reconnecting to server…' : this.d.params.offline ? 'Offline mode' : 'Server not reachable — offline mode');
+    this.refreshLobby();
+  }
+
+  onNet(msg: ServerToHost) {
+    const r = this.d.roster;
+    switch (msg.t) {
+      case 'room':
+        this.join = { url: msg.joinUrl, room: msg.room };
+        r.presets = msg.presets;
+        for (const p of msg.players) r.upsertNet(p);
+        // Drop phone players the server no longer knows about.
+        for (const p of [...r.players]) if (!r.localKind(p) && !msg.players.some((q) => q.id === p.id)) r.remove(p.id);
+        this.refreshLobby();
+        this.broadcastPhase();
+        break;
+      case 'player-joined':
+        r.upsertNet(msg.player);
+        this.d.audio.play('join');
+        break;
+      case 'player-updated':
+        r.upsertNet(msg.player);
+        break;
+      case 'player-left':
+        r.remove(msg.playerId);
+        break;
+      case 'input':
+        r.netInputs.get(msg.playerId)?.push(msg.seq, msg.input);
+        break;
+      case 'emote':
+        this.emote(msg.playerId, msg.emote);
+        break;
+      case 'ready':
+        if (msg.ready) r.ready.add(msg.playerId);
+        else r.ready.delete(msg.playerId);
+        this.refreshLobby();
+        break;
+      case 'start-show':
+        this.requestStart();
+        break;
+    }
+  }
+
+  private emote(id: string, e: EmoteId) {
+    const p = this.d.roster.get(id);
+    if (!p?.visual) return;
+    if (this.phase === 'playing' && p.active) return; // no emotes mid-run
+    p.visual.emote(e);
+  }
+
+  private haptic(p: PlayerController, pattern: number[]) {
+    if (this.d.roster.netInputs.has(p.id)) this.d.net?.toPlayer(p.id, { t: 'haptic', pattern });
+  }
+
+  private teamInfo(t: Team | null): TeamInfo | undefined {
+    return t ? { id: t.id, name: t.name, color: t.color } : undefined;
+  }
+
+  private sendStatus(p: PlayerController, extra?: { place?: number; score?: number }) {
+    if (!this.d.net || !this.d.roster.netInputs.has(p.id)) return;
+    let place = extra?.place;
+    if (place === undefined && p.status === 'finished' && this.runtime) place = this.runtime.finishOrder.indexOf(p) + 1;
+    this.d.net.toPlayer(p.id, { t: 'status', status: p.status, place, score: extra?.score, team: this.teamInfo(p.team) });
+  }
+
+  private broadcastPhase(endsInSec?: number) {
+    this.d.net?.broadcast({
+      t: 'show',
+      phase: this.phase,
+      round: this.phase === 'lobby' ? undefined : (this.info ?? undefined),
+      endsAt: endsInSec !== undefined ? Date.now() + endsInSec * 1000 : undefined,
+    });
+  }
+
+  // ---- keys -------------------------------------------------------------------------------------
+  private onKey(code: string) {
+    const a = this.d.audio;
+    a.unlock().catch(() => {});
+    if (code === 'KeyG') this.requestStart();
+    else if (code === 'Escape' && this.phase !== 'lobby' && !this.d.params.round) this.run(() => this.enterLobby());
+    else if (code === 'KeyM') {
+      this.muted = !this.muted;
+      a.setMasterVolume(this.muted ? 0 : 1);
+    } else if (code === 'KeyF') {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen().catch(() => {});
+    } else if (code === 'End' && this.phase === 'playing') this.runtime?.endRound();
+    else if (this.phase === 'lobby' && this.d.params.keyboard) {
+      if (code === 'Space' && !this.d.roster.get('kb1')) this.d.roster.addKeyboard(1);
+      if (KEYMAP_P2.jump.includes(code) && !this.d.roster.get('kb2') && keymapActive(KEYMAP_P2)) this.d.roster.addKeyboard(2);
+    }
+  }
+  private muted = false;
+
+  requestStart() {
+    if (this.busy) return;
+    if (this.phase === 'lobby') this.run(() => this.startShow());
+    else if (this.phase === 'final-podium') this.run(() => this.enterLobby());
+    else if (this.phase === 'round-intro') this.enterCountdown();
+  }
+
+  // ---- roster changes ------------------------------------------------------------------------------
+  private onPlayerAdded(p: PlayerController) {
+    if (this.phase === 'lobby' && this.runtime?.opts.freeRoam && !this.runtime.players.includes(p)) {
+      this.runtime.addPlayer(p);
+      p.visual?.emote('wave');
+      this.d.audio.play('join');
+    } else if (this.phase !== 'lobby') {
+      p.status = 'spectating';
+      this.sendStatus(p);
+    }
+    this.refreshLobby();
+  }
+
+  private onPlayerRemoved(p: PlayerController) {
+    this.d.tags.remove(p.id);
+    const rt = this.runtime;
+    if (!rt || !rt.players.includes(p)) return;
+    if (rt.opts.freeRoam) rt.removePlayer(p);
+    else {
+      // Mid-round: freeze & hide; results treat them as did-not-finish.
+      if (p.attached) p.freeze('eliminated');
+      p.hidden = true;
+      if (p.visual) p.visual.object.visible = false;
+      if (p.status === 'playing') p.status = 'spectating';
+    }
+  }
+
+  private refreshLobby() {
+    if (this.phase !== 'lobby' || this.d.params.round) return;
+    const online = this.netState === 'online' && !!this.join.url;
+    this.d.ui.showLobby({ url: this.join.url, room: this.join.room, offline: !online });
+    const vip = this.d.roster.vipId;
+    this.d.ui.setLobbyPlayers(
+      this.players.map((p) => ({ profile: p.profile, ready: this.d.roster.ready.has(p.id), vip: p.id === vip, local: this.d.roster.localKind(p) })),
+    );
+  }
+
+  // ---- phases ------------------------------------------------------------------------------------------
+  private disposeRuntime() {
+    this.runtime?.dispose();
+    this.runtime = null;
+  }
+
+  async enterLobby() {
+    this.phase = 'lobby';
+    this.phaseT = 0;
+    this.info = null;
+    this.ending = false;
+    this.disposeRuntime();
+    this.d.ui.hideHud();
+    this.d.ui.clearScreen();
+    for (const p of this.players) {
+      p.status = 'waiting';
+      p.team = null;
+      p.setDeco({ crown: false, teamColor: null, ghost: false });
+    }
+    const rt = new RoundRuntime(lobbyStage, this.players, this.svc, { freeRoam: true });
+    this.runtime = rt;
+    await rt.load();
+    rt.startPlaying();
+    rt.wanderRadius = 7;
+    this.d.camera.setShot(LOBBY_CAMERA.position, LOBBY_CAMERA.lookAt, { fov: 50 });
+    this.d.tags.enabled = true;
+    this.d.audio.music('lobby');
+    this.refreshLobby();
+    this.broadcastPhase();
+    for (const p of this.players) this.sendStatus(p);
+    if (this.d.params.autostart) this.autostartAt = this.time + 3;
+  }
+
+  private async startShow() {
+    if (this.phase !== 'lobby') return;
+    if (!this.players.length) {
+      this.d.ui.announce('Waiting for players!', 2);
+      return;
+    }
+    const plan = this.d.format.planRounds(showPlan(this.d.params.rounds));
+    if (!plan.length) {
+      this.d.ui.announce('No rounds found!', 3);
+      return;
+    }
+    this.plan = plan;
+    this.standings = new Map(this.players.map((p) => [p.id, newStanding(p.id)]));
+    rankStandings(this.d.format, this.standings);
+    for (const p of this.players) p.setDeco({ crown: false });
+    this.d.audio.play('jingle');
+    this.d.ui.announce(line('show-start'), 2);
+    await this.loadRoundAt(0);
+  }
+
+  private async startSingleRound(id: string) {
+    this.plan = [{ id, standIn: false, load: () => loadRound(id) }];
+    this.standings = new Map(this.players.map((p) => [p.id, newStanding(p.id)]));
+    await this.loadRoundAt(0);
+  }
+
+  private async loadRoundAt(i: number) {
+    this.roundIdx = i;
+    const entry = this.plan[i];
+    const def: RoundDefinition = await entry.load();
+    const total = this.plan.length;
+    const isFinal = def.kind === 'final' || (i === total - 1 && total > 1);
+    // Participants (format decides), the rest spectate.
+    for (const p of this.players) if (!this.standings.has(p.id)) this.standings.set(p.id, newStanding(p.id));
+    const ids = this.d.format.participants(i, total, this.players.map((p) => p.id), this.standings);
+    const participants = this.players.filter((p) => ids.includes(p.id));
+    for (const p of this.players) {
+      p.team = null;
+      p.status = ids.includes(p.id) ? 'waiting' : 'spectating';
+    }
+    let teams: Team[] = [];
+    if (def.kind === 'team') {
+      const n = def.teamCount?.(participants.length) ?? 2;
+      teams = assignTeams(participants, n, this.standings, deriveRng(this.d.params.seed, `teams${i}`));
+    }
+    this.disposeRuntime();
+    this.d.ui.clearScreen();
+    this.d.ui.hideHud();
+    const rt = new RoundRuntime(def, participants, this.svc, { teams });
+    rt.onEnded = () => this.onRoundEnded();
+    this.runtime = rt;
+    await rt.load();
+    this.info = { id: def.id, title: def.title, kind: def.kind, tagline: def.tagline, howTo: def.howTo, index: i + 1, total };
+    this.isFinal = isFinal;
+    this.enterIntro();
+  }
+  private isFinal = false;
+
+  private enterIntro() {
+    const rt = this.runtime!;
+    const info = this.info!;
+    this.phase = 'round-intro';
+    this.phaseT = 0;
+    this.ending = false;
+    this.countdownStep = -1;
+    const single = !!this.d.params.round && !this.d.params.intro;
+    this.d.ui.showIntro(info);
+    this.d.tags.enabled = false;
+    this.d.audio.music(MUSIC[info.kind] ?? 'race');
+    this.d.ui.announce(line(this.isFinal ? 'final-intro' : 'round-intro', { round: info.title }), 2.2);
+    const fly = rt.instance?.introFlyover ?? this.defaultFlyover(rt);
+    if (single) this.d.camera.resume(true);
+    else this.d.camera.flyover(fly, this.D.intro);
+    this.broadcastPhase(single ? 1 : this.D.intro);
+    for (const p of this.players) this.sendStatus(p);
+    if (single) this.phaseT = this.D.intro - 0.8;
+  }
+
+  private defaultFlyover(rt: RoundRuntime): THREE.Vector3[] {
+    const inst = rt.instance!;
+    const rail = inst.camera.rail ?? inst.botPath;
+    const off = inst.camera.offset ?? new THREE.Vector3(0, 10, 13);
+    if (rail && rail.length > 1) {
+      const end = rail[rail.length - 1];
+      const mid = rail[Math.floor(rail.length / 2)];
+      const start = rail[0];
+      return [end.clone().add(new THREE.Vector3(6, 22, 6)), mid.clone().add(new THREE.Vector3(-8, 16, 4)), start.clone().add(off.clone().multiplyScalar(1.1))];
+    }
+    const c = inst.camera.center ?? inst.camera.lookAt ?? new THREE.Vector3();
+    const r = 24;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 4; i++) {
+      const a = Math.PI * 0.9 + (i / 4) * Math.PI * 0.6;
+      pts.push(new THREE.Vector3(c.x + Math.cos(a) * r, c.y + 16 - i * 1.5, c.z + Math.sin(a) * r * -1));
+    }
+    pts.push(c.clone().add(off));
+    return pts;
+  }
+
+  private enterCountdown() {
+    if (this.phase !== 'round-intro') return;
+    this.phase = 'countdown';
+    this.phaseT = 0;
+    this.countdownStep = -1;
+    this.d.ui.clearScreen();
+    this.d.camera.resume(false);
+    this.d.tags.enabled = true;
+    this.broadcastPhase(this.D.countdown);
+  }
+
+  private enterPlaying() {
+    const rt = this.runtime!;
+    const info = this.info!;
+    this.phase = 'playing';
+    this.phaseT = 0;
+    rt.startPlaying();
+    this.d.ui.showHud(info.title, info.index, info.total);
+    this.d.ui.setTimer(rt.timeLeft());
+    this.broadcastPhase(rt.def.timeLimitSec);
+    for (const p of rt.players) {
+      p.status = 'playing';
+      this.sendStatus(p);
+      this.haptic(p, [120]);
+    }
+  }
+
+  private onRoundEnded() {
+    const rt = this.runtime!;
+    this.ending = true;
+    this.endT = 0;
+    this.d.ui.announce(rt.endReason === 'time' ? line('time-up') : line('round-over'), 2);
+    this.d.camera.shake(0.15, 0.3);
+  }
+
+  private enterResults() {
+    const rt = this.runtime!;
+    const info = this.info!;
+    this.phase = 'round-results';
+    this.phaseT = 0;
+    this.ending = false;
+    const result = computeResults(rt, { index: info.index, total: info.total, isFinal: this.isFinal });
+    this.result = result;
+    this.awards = applyAwards(this.d.format, this.standings, result);
+    for (const p of this.players) p.setDeco({ crown: !!this.standings.get(p.id)?.crown });
+    const byId = new Map(this.players.map((p) => [p.id, p]));
+    const rows: BoardRow[] = [];
+    for (const r of result.placements) {
+      const p = byId.get(r.playerId);
+      if (!p) continue;
+      const a = this.awards.get(r.playerId);
+      rows.push({ profile: p.profile, place: r.place, detail: r.detail, points: a?.points ?? 0, extra: a?.note ? `★ ${a.note}` : 'pts', crown: this.standings.get(p.id)?.crown });
+      // Celebrate / sulk.
+      if (p.visual && p.attached && !p.hidden) p.visual.emote(r.place === 1 ? 'celebrate' : r.place <= 3 ? 'dance' : r.place === result.placements.length && result.placements.length > 2 ? 'cry' : 'laugh');
+      this.sendStatus(p, { place: r.place, score: this.standings.get(p.id)?.points });
+    }
+    const teams = result.teams.map((t) => ({ name: `${ordinal(t.place)} · ${t.name}`, color: t.color, score: t.score }));
+    this.d.tags.enabled = false;
+    this.d.ui.showResults(info.title, `Round ${info.index} of ${info.total} · results`, rows, teams);
+    this.d.audio.music('results');
+    this.broadcastPhase(this.D.results);
+  }
+
+  private enterStandings() {
+    this.phase = 'standings';
+    this.phaseT = 0;
+    const ranked = rankStandings(this.d.format, this.standings);
+    const max = Math.max(1, ...ranked.map((s) => s.points));
+    const byId = new Map(this.players.map((p) => [p.id, p]));
+    const rows: BoardRow[] = [];
+    for (const s of ranked) {
+      const p = byId.get(s.playerId);
+      if (!p) continue;
+      rows.push({
+        profile: p.profile,
+        place: s.rank,
+        detail: s.lastPoints ? `+${s.lastPoints} this round` : '—',
+        points: s.points,
+        delta: s.prevRank ? s.prevRank - s.rank : 0,
+        bar: s.points / max,
+        crown: s.crown,
+      });
+    }
+    const left = this.plan.length - (this.roundIdx + 1);
+    this.d.ui.showStandings(line('standings'), left > 0 ? `${left} round${left > 1 ? 's' : ''} to go` : 'Final standings', rows);
+    this.broadcastPhase(this.D.standings);
+  }
+
+  private async nextAfterStandings() {
+    const more = this.roundIdx + 1 < this.plan.length && !this.d.format.isOver?.(this.roundIdx, this.plan.length, this.standings);
+    if (this.d.params.round) await this.loadRoundAt(0);
+    else if (more) await this.loadRoundAt(this.roundIdx + 1);
+    else await this.enterPodium();
+  }
+
+  private async enterPodium() {
+    const ranked = rankStandings(this.d.format, this.standings);
+    const byId = new Map(this.players.map((p) => [p.id, p]));
+    const ordered = ranked.map((s) => byId.get(s.playerId)).filter((p): p is PlayerController => !!p);
+    this.disposeRuntime();
+    this.d.ui.hideHud();
+    this.d.ui.clearScreen();
+    this.phase = 'final-podium';
+    this.phaseT = 0;
+    this.info = null;
+    for (const p of ordered) {
+      p.team = null;
+      p.status = 'waiting';
+    }
+    const rt = new RoundRuntime(podiumStage(), ordered, this.svc, { freeRoam: true });
+    this.runtime = rt;
+    await rt.load();
+    for (const p of ordered) p.setDeco({ crown: !!this.standings.get(p.id)?.crown, teamColor: null });
+    this.d.camera.setShot(new THREE.Vector3(0, 3.4, 9.5), new THREE.Vector3(0, 1.7, -1.5), { fov: 45, orbit: 0.04 });
+    ordered.forEach((p, i) => p.visual?.emote(i === 0 ? 'celebrate' : i < 3 ? 'dance' : i === ordered.length - 1 && ordered.length > 3 ? 'sad' : 'laugh'));
+    const champ = ordered[0];
+    const rows: BoardRow[] = ranked.map((s) => ({
+      profile: byId.get(s.playerId)!.profile,
+      place: s.rank,
+      detail: `${s.wins} win${s.wins === 1 ? '' : 's'}`,
+      points: s.points,
+      crown: s.crown,
+    }));
+    if (champ) {
+      this.d.ui.showPodium(champ.profile, this.standings.get(champ.id)?.points ?? 0, rows, `Play again: VIP presses <b>START</b> · or press <kbd>G</kbd>`);
+      this.d.ui.announce(line('champion', { name: champ.profile.name }), 3);
+    }
+    this.d.audio.music('podium');
+    this.d.audio.play('fanfare');
+    this.d.tags.enabled = true;
+    this.broadcastPhase();
+    for (const s of ranked) {
+      const p = byId.get(s.playerId);
+      if (p) this.sendStatus(p, { place: s.rank, score: s.points });
+    }
+    this.podiumConfettiT = 0;
+  }
+
+  // ---- loop -----------------------------------------------------------------------------------------------
+  fixedStep(dt: number) {
+    this.time += dt;
+    this.phaseT += dt;
+    const rt = this.runtime;
+    rt?.fixedStep(dt);
+    if (this.busy) return;
+
+    switch (this.phase) {
+      case 'lobby':
+        if (this.autostartAt >= 0 && this.time >= this.autostartAt) {
+          this.autostartAt = -1;
+          this.requestStart();
+        }
+        break;
+      case 'round-intro':
+        if (this.phaseT >= this.D.intro) this.enterCountdown();
+        break;
+      case 'countdown': {
+        const step = Math.floor(this.phaseT);
+        if (step !== this.countdownStep && step < 3) {
+          this.countdownStep = step;
+          this.d.ui.countdown(3 - step);
+          this.d.audio.play('countdown-tick');
+        }
+        if (this.phaseT >= this.D.countdown) {
+          this.d.ui.countdown(0);
+          this.d.audio.play('countdown-go');
+          this.enterPlaying();
+        }
+        break;
+      }
+      case 'playing': {
+        if (!rt) break;
+        this.d.ui.setTimer(rt.timeLeft());
+        const n = rt.players.length;
+        if (rt.def.kind === 'survival') this.d.ui.setCounter(`Alive: ${rt.players.filter((p) => p.status === 'playing').length}/${n}`);
+        else if (rt.def.kind === 'race' || rt.def.kind === 'final') this.d.ui.setCounter(`Finished: ${rt.finishOrder.length}/${n}`);
+        else if (rt.teams.length) this.d.ui.setCounter(rt.teams.map((t) => `${t.name.replace('Team ', '')} ${t.score}`).join(' · '));
+        if (this.ending) {
+          this.endT += dt;
+          if (this.endT >= this.D.outro) this.enterResults();
+        }
+        break;
+      }
+      case 'round-results':
+        if (this.phaseT >= this.D.results) this.enterStandings();
+        break;
+      case 'standings':
+        if (this.phaseT >= this.D.standings) this.run(() => this.nextAfterStandings());
+        break;
+      case 'final-podium':
+        this.podiumConfettiT -= dt;
+        if (this.podiumConfettiT <= 0 && this.phaseT < 20) {
+          this.podiumConfettiT = 1.6;
+          const x = (Math.sin(this.time * 3.1) * 2.5) | 0;
+          this.d.art.effects.confetti(this.d.scene, new THREE.Vector3(x, 4, -1));
+        }
+        break;
+    }
+  }
+
+  render(dt: number, alpha: number) {
+    const rt = this.runtime;
+    if (rt) rt.render(dt, alpha);
+    else for (const p of this.players) p.renderIdle(dt);
+    this.d.camera.update(dt, rt && this.phase === 'playing' ? rt.framed() : (rt?.framed() ?? []));
+    this.d.tags.update(dt, this.d.camera.camera, rt?.players ?? [], window.innerWidth, window.innerHeight);
+    this.d.ui.tick(dt);
+  }
+}

@@ -28,7 +28,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export function portraitHtml(p: PlayerProfile, cls = 'portrait') {
   const initial = esc((p.name.trim()[0] ?? '?').toUpperCase());
-  const img = p.avatar.status === 'ready' && p.avatar.portraitUrl ? `<img src="${esc(p.avatar.portraitUrl)}" alt="">` : initial;
+  const img = p.avatar.portraitUrl ? `<img src="${esc(p.avatar.portraitUrl)}" alt="">` : initial;
   return `<div class="${cls}" style="--c:${esc(p.color)}">${img}</div>`;
 }
 
@@ -88,6 +88,11 @@ export class TvUi {
     this.netEl.textContent = text;
   }
 
+  clearCaptions() {
+    this.captions.replaceChildren();
+    this.captionToken++;
+  }
+
   clearScreen() {
     this.screen.innerHTML = '';
     this.lobbyEl = null;
@@ -142,10 +147,11 @@ export class TvUi {
 
   setLobbyPlayers(players: LobbyPlayer[]) {
     if (!this.lobbyEl) return;
-    const key = JSON.stringify(players.map((p) => [p.profile.id, p.profile.name, p.profile.color, p.profile.avatar.status, p.profile.avatar.portraitUrl, p.profile.connected, p.ready, p.vip]));
+    const key = JSON.stringify(players.map((p) => [p.profile.id, p.profile.name, p.profile.color, p.profile.avatar.status, p.profile.avatar.message, p.profile.avatar.portraitUrl, p.profile.connected, p.ready, p.vip]));
     if (key === this.lobbyKey) return;
     this.lobbyKey = key;
     const roster = this.lobbyEl.querySelector('.roster') as HTMLElement;
+    roster.classList.toggle('full', players.length > 9);
     const existing = new Map<string, HTMLElement>();
     roster.querySelectorAll<HTMLElement>('.pcard').forEach((el) => existing.set(el.dataset.id!, el));
     roster.innerHTML = '';
@@ -162,9 +168,12 @@ export class TvUi {
       else if (a.status === 'pending') {
         st = a.message ? a.message.slice(0, 22) : 'Drawing you…';
         cls = 'pending';
-      } else if (a.status === 'failed') st = 'Selfie failed';
+      } else if (a.status === 'failed') st = a.faceUrl ? 'Selfie mode' : 'Selfie failed';
       else if (a.status === 'none') st = 'Take a selfie!';
-      if (p.ready) {
+      if (!p.profile.connected) {
+        st = 'Reconnecting…';
+        cls = '';
+      } else if (p.ready && a.status !== 'pending' && a.status !== 'failed') {
         st = 'Ready ✓';
         cls = 'ready';
       }

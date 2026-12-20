@@ -112,6 +112,7 @@ export class Room {
     this.snapshot();
     for (const player of this.players.values()) this.welcome(player);
     log('host-online', { room: this.code, joinUrl: joinUrl(this.code) });
+    if (process.env.NODE_ENV === 'production') console.log(`Join room ${this.code}  ${joinUrl(this.code)}`);
   }
 
   private join(socket: WebSocket, msg: Extract<PhoneToServer, { t: 'join' }>) {

@@ -11,7 +11,7 @@ import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnP
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-function build(ctx: RoundContext): RoundInstance {
+function build(ctx: RoundContext, kind: RoundDefinition['kind']): RoundInstance {
   const R = ctx.RAPIER;
   const { physics, art, root } = ctx;
 
@@ -170,7 +170,16 @@ function build(ctx: RoundContext): RoundInstance {
   root.add(goalLine);
   physics.addSensor(R.ColliderDesc.cuboid(4.2, 2, 0.5), V(0, 6.5, finishZ - 0.4), {
     onEnter: (p) => {
-      ctx.finish(p);
+      // When the show has no installed rounds, this test track exercises all
+      // four plugin kinds. On the survival course reaching safety ends play.
+      if (kind === 'survival') ctx.endRound();
+      else {
+        if (p.team && p.status === 'playing') {
+          ctx.addScore(p.team, 1);
+          ctx.addScore(p, 1);
+        }
+        ctx.finish(p);
+      }
       art.effects.confetti(ctx.scene, p.position.clone().setY(p.position.y + 1.5));
     },
   });
@@ -246,7 +255,8 @@ function build(ctx: RoundContext): RoundInstance {
     camera: {
       mode: 'rail',
       rail: [V(0, 0.5, 3), V(0, 0.5, -8), V(0, 2.5, -18), V(0, 2.5, -45), V(0, 2.5, -58), V(0, 5.5, -64), V(0, 5.5, -72)],
-      offset: V(0, 9, 12.5),
+      offset: V(0, 8, -12),
+      lead: 3.5,
     },
     killY: -6,
     botPath: [
@@ -266,7 +276,7 @@ function build(ctx: RoundContext): RoundInstance {
       V(0, 5, -64.5),
       V(0, 5, -71.5),
     ],
-    introFlyover: [V(14, 16, -80), V(-10, 11, -55), V(9, 8, -30), V(-4, 8, -8), V(0, 9.5, 13)],
+    introFlyover: [V(14, 16, -80), V(-10, 11, -55), V(9, 8, -30), V(-4, 8, -18), V(0, 7, -11)],
     fixedUpdate(dt, time) {
       spinner.rotation.y += SPIN * dt;
       plat.position.z = -46.5 + Math.sin(time * 1.1) * 1.4;
@@ -283,10 +293,10 @@ const sandbox: RoundDefinition = {
   title: 'Sandbox Sprint',
   kind: 'race',
   tagline: 'A tiny test course with a bit of everything.',
-  howTo: 'Reach the finish arch! JUMP the spinning bar, slide across the ice, ride the platform and hit the bounce pad.',
+  howTo: 'Pull DOWN to race toward the TV! JUMP the spinning bar, slide across the ice, ride the platform and hit the bounce pad.',
   environment: 'snowy-day',
   timeLimitSec: 90,
-  create: (ctx) => build(ctx),
+  create(ctx) { return build(ctx, this.kind); },
 };
 
 export default sandbox;

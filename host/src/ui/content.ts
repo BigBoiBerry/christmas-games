@@ -1,44 +1,47 @@
-// Announcer lines. If the audio workstream adds shared/content/announcer.ts (or .json) exporting
-// `announcer` (or a default export) shaped like Partial<Record<AnnouncerKey, string[]>>, those
-// lines win; otherwise the built-ins below are used. `{name}` / `{round}` are substituted.
-export type AnnouncerKey =
-  | 'lobby-waiting'
-  | 'show-start'
-  | 'round-intro'
-  | 'final-intro'
-  | 'go'
-  | 'first-finish'
-  | 'time-up'
-  | 'round-over'
-  | 'results'
-  | 'standings'
-  | 'champion';
+// TV captions use the same line banks as the soundboard. Statistics are show-wide,
+// independent of points, and only include events while a round is live.
+import { ANNOUNCER_ROUND_IDS, pickAward, pickLine, pickRoundIntro, type AnnouncerAwardId } from '../../../shared/content/announcer';
+import type { RoundInfo } from '../../../shared/protocol';
+import type { RoundRuntime } from '../engine/runtime';
+import type { PlayerController } from '../player/controller';
 
-const BUILTIN: Record<AnnouncerKey, string[]> = {
-  'lobby-waiting': ['Grab your phone and scan to join!', 'The sleigh leaves soon — scan the code!'],
-  'show-start': ["Let the Christmas Games begin!", 'Places, everyone!'],
-  'round-intro': ['Next up: {round}!', 'Get ready for {round}!'],
-  'final-intro': ['The final round! Winner takes the crown!'],
-  go: ['GO!'],
-  'first-finish': ['{name} finishes first!', '{name} takes the lead!'],
-  'time-up': ["TIME'S UP!"],
-  'round-over': ['FINISH!', 'ROUND OVER!'],
-  results: ['Round results'],
-  standings: ['Standings'],
-  champion: ['{name} is the champion!'],
-};
-
-type Lines = Partial<Record<AnnouncerKey, string[]>>;
-let external: Lines = {};
-const mods = import.meta.glob<Record<string, unknown>>('../../../shared/content/announcer.{ts,json}', { eager: true });
-for (const m of Object.values(mods)) {
-  const lines = (m.announcer ?? m.default) as Lines | undefined;
-  if (lines && typeof lines === 'object') external = { ...external, ...lines };
+export function introduction(info: RoundInfo) {
+  const id = ANNOUNCER_ROUND_IDS.find(id => id === info.id);
+  if (id) return pickRoundIntro(id);
+  return info.kind === 'final' ? pickLine('final-round-hype') : pickLine('countdown');
 }
 
-let counter = 0;
-export function line(key: AnnouncerKey, vars: Record<string, string> = {}): string {
-  const pool = external[key]?.length ? external[key]! : BUILTIN[key];
-  const s = pool[counter++ % pool.length];
-  return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+export class Highlights {
+  private totals = new Map<string, Record<AnnouncerAwardId, number>>();
+
+  record(rt: RoundRuntime) {
+    for (const p of rt.players) {
+      const stats = this.totals.get(p.id) ?? { 'most-tumbles': 0, 'snow-angel': 0, 'team-player': 0, 'speed-demon': 0 };
+      stats['most-tumbles'] += p.tumbles;
+      stats['snow-angel'] += p.falls;
+      if (rt.def.kind === 'team') stats['team-player'] += rt.scores.get(p.id) ?? 0;
+      if (rt.def.kind === 'race') {
+        const time = rt.times.get(p.id) ?? rt.elapsed;
+        if (time > 0) stats['speed-demon'] = Math.max(stats['speed-demon'], p.progress / time);
+      }
+      this.totals.set(p.id, stats);
+    }
+  }
+
+  captions(players: PlayerController[]) {
+    const lines: string[] = [];
+    for (const award of ['most-tumbles', 'speed-demon', 'snow-angel', 'team-player'] as const) {
+      let best = 0;
+      let winner: PlayerController | undefined;
+      for (const p of players) {
+        const score = this.totals.get(p.id)?.[award] ?? 0;
+        if (score > best) {
+          best = score;
+          winner = p;
+        }
+      }
+      if (winner) lines.push(pickAward(award, { name: winner.profile.name }));
+    }
+    return lines;
+  }
 }

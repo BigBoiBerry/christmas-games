@@ -13,6 +13,7 @@ import type {
   RoundInstance,
   Team,
 } from '../rounds/types';
+import { pickLine } from '../../../shared/content/announcer';
 import { PhysicsWorld } from './physics';
 import { CameraDirector, Rail } from './camera';
 import { deriveRng, type Rng } from './rng';
@@ -76,6 +77,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
 
   private env: EnvironmentHandle | null = null;
   private progressRail: Rail | null = null;
+  private framePlayers: PlayerController[] = [];
   private hideAt = new Map<PlayerController, number>();
   private disposed = false;
 
@@ -127,7 +129,9 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (railPts && railPts.length > 1) this.progressRail = new Rail(railPts);
     if (inst.camera.center) this.wanderCenter.copy(inst.camera.center);
     const spawns = inst.getSpawnPoints(this.players.length);
-    this.players.forEach((p, i) => this.spawn(p, spawns[i] ?? spawns[spawns.length - 1]));
+    this.players.forEach((p, i) => {
+      if (p.status !== 'spectating') this.spawn(p, spawns[i] ?? spawns[spawns.length - 1]);
+    });
     if (!this.progressRail && spawns.length) {
       // Wander around the spawn centroid.
       this.wanderCenter.set(0, 0, 0);
@@ -148,8 +152,9 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
 
   /** Lobby: add a late joiner. */
   addPlayer(p: PlayerController) {
-    if (this.players.includes(p) || !this.instance) return;
+    if (this.players.includes(p)) return;
     this.players.push(p);
+    if (!this.instance) return; // load() will spawn everyone after async scenery loads.
     const spawns = this.instance.getSpawnPoints(Math.min(12, this.players.length));
     const sp = spawns[this.players.length - 1] ?? spawns[0];
     this.spawn(p, { position: this.findFreeSpot(sp.position, p), yaw: sp.yaw });
@@ -159,7 +164,11 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     const i = this.players.indexOf(p);
     if (i < 0) return;
     this.players.splice(i, 1);
-    p.detach();
+    if (p.attached) {
+      p.freeze('eliminated');
+      p.detach();
+      this.physics.removeBody(p.body);
+    }
     if (p.visual) p.visual.object.removeFromParent();
   }
 
@@ -184,7 +193,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     this.svc.feed(`${ordinal(place)} ${p.profile.name}`, p.profile.color);
     this.sfx('finish');
     this.art.effects.sparkle(this.scene, p.position.clone().setY(p.position.y + 1));
-    if (place === 1) this.svc.announce(`${p.profile.name} finishes first!`, 2.2);
+    if (place === 1) this.svc.announce(pickLine('first-finisher', { name: p.profile.name, place: '1st place' }), 2.2);
     this.svc.haptic(p, [60, 40, 60, 40, 200]);
     this.svc.statusChanged(p);
   }
@@ -232,18 +241,20 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       p.respawnAt(this.findFreeSpot(p.checkpoint.position, p), p.checkpoint.yaw);
       return;
     }
+    if (this.phase === 'playing') p.falls++;
     const decision = this.instance?.onPlayerOut?.(p) ?? (this.def.kind === 'survival' ? 'eliminate' : 'respawn');
     this.sfx('splash', { volume: 0.7 });
     if (decision === 'eliminate' && this.phase === 'playing') this.eliminate(p);
     else if (p.status === 'playing' || p.status === 'waiting') this.respawn(p);
   }
 
-  respawn(p: PlayerController) {
+  respawn(p: PlayerController, straggler = false) {
     let cp = p.checkpoint.position;
     let yaw = p.checkpoint.yaw;
     // Stragglers can't catch up from an off-screen checkpoint: use the furthest visible one.
-    if (this.svc.camera.mode === 'rail' && !this.svc.camera.isVisible(_v.copy(cp).setY(cp.y + 0.7), 0.85)) {
-      let bestS = -Infinity;
+    if (this.camera.mode === 'rail' && (straggler || !this.camera.isVisible(_v.copy(cp).setY(cp.y + 0.7), 0.85))) {
+      let bestS = straggler ? this.camera.railProgress(p.position) : -Infinity;
+      const original = cp;
       for (const o of this.players) {
         const c = o.checkpoint.position;
         const s = this.svc.camera.railProgress(c);
@@ -252,6 +263,21 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
           cp = c;
           yaw = o.checkpoint.yaw;
         }
+      }
+      // Before the first checkpoint, use a grounded pack member rather than
+      // repeatedly teleporting a lost runner to the same off-screen spawn.
+      if (straggler && cp === original) {
+        let nearest = Infinity;
+        for (const o of this.players) {
+          if (o === p || !o.active || !o.grounded || !this.camera.isVisible(o.position, 0.8)) continue;
+          const s = this.camera.railProgress(o.position);
+          if (s > bestS && s < nearest) {
+            nearest = s;
+            cp = o.position;
+            yaw = o.checkpoint.yaw;
+          }
+        }
+        if (cp === original) return;
       }
     }
     p.respawnAt(this.findFreeSpot(cp, p), yaw);
@@ -287,7 +313,9 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   // ---- loop -------------------------------------------------------------------------------
   /** Players the camera should frame. */
   framed(): PlayerController[] {
-    return this.players.filter((p) => p.active && p.attached);
+    this.framePlayers.length = 0;
+    for (const p of this.players) if (p.active) this.framePlayers.push(p);
+    return this.framePlayers;
   }
 
   fixedStep(dt: number) {
@@ -317,7 +345,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     }
 
     if (this.phase === 'playing') {
-      for (const p of this.svc.camera.stragglers(dt, this.framed())) this.respawn(p);
+      for (const p of this.svc.camera.stragglers(dt, this.framed())) this.respawn(p, true);
       this.checkEnd();
     }
   }
@@ -355,6 +383,8 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    // Return carried props to the round root before disposing the plugin.
+    for (const p of this.players) if (p.attached && p.carrying) p.drop();
     try {
       this.instance?.dispose();
     } catch (e) {

@@ -68,7 +68,9 @@ export function machines(ctx: RoundContext, factory: Factory) {
       const x = side * 3;
       p.box(ink, x, 0.012, z, 5.95, 0.02, 2.65);
       p.box(brass, x, 0.025, z, 5.7, 0.02, 2.22);
-      p.box(spruce, side * 7.1, 1, z, 1.7, 5, 2.65);
+      p.box(spruce, side * 7.1, -0.3, z, 1.7, 7.6, 2.65);
+      p.box(ink, side * 7.1, 3.09, z, 1.85, 0.52, 2.76);
+      p.box(brass, side * 7.1, 0.62, z, 1.85, 0.31, 2.76);
       for (const dz of sides) {
         p.drum(brass, side * 6.55, 1.75, z + dz * 0.94, 0.18, 3.6);
         p.bead(gold, side * 6.55, 3.6, z + dz * 0.94, 0.23);
@@ -91,7 +93,7 @@ export function machines(ctx: RoundContext, factory: Factory) {
         const reach = clamp(Math.min(u / 0.65, (2.35 - u) / 0.45), 0, 1);
         const stroke = clamp(Math.min((u - 0.74) / 0.18, (1.94 - u) / 0.32), 0, 1);
         arm.position.x = x + side * (1 - reach) * 5.95;
-        arm.position.y = 3.15 - stroke * stroke * 2.14;
+        arm.position.y = 3.15 - stroke * stroke * 1.98;
         const unsafe = arm.position.y < 1.4;
         const warning = u < 0.92;
         mat.color.setHex(unsafe ? 0xff3933 : warning ? gold : mint);
@@ -101,7 +103,7 @@ export function machines(ctx: RoundContext, factory: Factory) {
           ctx.art.effects.puff(ctx.scene, V(x, 0.18, z), { color: gold, size: 1.1 });
         }
         down = unsafe;
-        if (!near(z) || arm.position.y > 3) return;
+        if (arm.position.y > 3 || !near(z)) return;
         for (const racer of ctx.players) {
           const pos = racer.position;
           if (Math.abs(pos.x - x) > 3.14 || Math.abs(pos.z - z) > 1.09 || pos.y < -0.4) continue;

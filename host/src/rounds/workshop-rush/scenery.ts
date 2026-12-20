@@ -4,6 +4,33 @@ import { Parts, type Factory, berry, brass, cherry, cream, gold, ink, present, s
 
 const pine = 0x165352, walnut = 0x713846;
 
+function spool(p: Parts, x: number, z: number, color: number, height: number) {
+  p.drum(color, x, height / 2 - 1.71, z, 1.02, height);
+  for (let i = 0; i < 3; i++) {
+    p.drum(cream, x, height * (0.2 + 0.3 * i) - 1.71, z, 1.03, 0.12);
+  }
+  for (const y of [-1.66, height - 1.71]) p.drum(brass, x, y, z, 1.22, 0.2);
+  p.drum(gold, x, height - 1.58, z, 0.55, 0.19);
+  p.drum(walnut, x, height - 1.48, z, 0.32, 0.02);
+}
+
+function teddy(p: Parts, x: number, z: number, color: number) {
+  const fur = 0xbc704a;
+  p.bead(fur, x, -0.78, z, 1.01);
+  p.bead(0xffcd95, x, -0.78, z - 0.56, 0.62);
+  p.bead(fur, x, 0.69, z, 1.09);
+  p.bead(0xffcd95, x, 0.43, z - 0.83, 0.5);
+  p.bead(ink, x, 0.59, z - 1.26, 0.15);
+  p.drum(color, x, -0.03, z, 0.98, 0.32);
+  for (const s of sides) {
+    p.bead(fur, x + s * 0.8, 1.43, z, 0.44);
+    p.bead(0xffcd95, x + s * 0.8, 1.43, z - 0.2, 0.29);
+    p.bead(ink, x + s * 0.39, 0.88, z - 0.98, 0.105);
+    p.bead(fur, x + s * 0.93, -0.49, z, 0.46);
+    p.bead(fur, x + s * 0.62, -1.31, z - 0.65, 0.5);
+  }
+}
+
 // Life-size wind-up guards stand on plinths outside the playable track.
 function guard(p: Parts, x: number, y: number, z: number) {
   p.drum(walnut, x, y - 3.4, z, 1.32, 6.8);
@@ -45,9 +72,11 @@ export async function dress(ctx: RoundContext, f: Factory) {
       p.box(walnut, s * 15, -0.2, z, 0.8, 18, 16);
       p.box(0x40283c, s * 14.2, 0, z, 0.95, 16, 1.1);
       p.box(0x91483a, s * 13.97, height - 1.8, z, 1.36, 0.5, 16);
-      for (const dy of [0, 4]) {
-        p.box(0x2b3c59, s * 14.5, height + dy + 0.32, z + 4, 0.4, 3.8, 5.8);
-        p.box(0x2b3c59, s * 14.5, height + dy + 0.32, z - 4, 0.4, 3.8, 5.8);
+      for (const dz of [-4, 4]) {
+        p.box(0x294166, s * 14.5, height + 2.32, z + dz, 0.4, 7.8, 5.8);
+        p.box(walnut, s * 14.25, height + 2.32, z + dz, 0.14, 7.8, 0.16);
+        p.box(walnut, s * 14.25, height + 3.42, z + dz, 0.14, 0.15, 5.8);
+        p.box(0xdda269, s * 14.2, height + 6.22, z + dz, 0.41, 0.26, 6.18);
       }
       p.drum(brass, s * 13.24, height + 2.2, z, 0.22, 16, 'z');
       p.drum(gold, s * 13.24, height + 2.2, z, 0.36, 0.55, 'z');
@@ -62,13 +91,27 @@ export async function dress(ctx: RoundContext, f: Factory) {
       p.box(pine, s * 10, height - 5.44, z, 2.5, 6.1, 1.5);
       for (let j = 0; j < 4; j++) {
         const at = z + j * 4 - 6;
-        if ([259, 301, 343].some(track => Math.abs(at + track) < 3)) continue;
+        if ([259, 301, 343].some(track => Math.abs(at + track) < 3.2)) continue;
         const size = 1.2 + ctx.rng() * 1.35;
         const color = paper[Math.floor(ctx.rng() * paper.length)];
-        present(p, s * (9.7 + ctx.rng() * 0.6), height - 1.76, at, size, color, color === gold ? cherry : cream);
+        const x = s * (9.7 + ctx.rng() * 0.6);
+        if (d > 165 && d < 255) spool(p, x, at, color, size + 1.4);
+        else if (d > 80 && d < 165 && j % 2) teddy(p, x, at, color);
+        else {
+          p.box(0x172235, x, height - 1.76, at, size * 1.1, 0.02, size * 1.1);
+          present(p, x, height - 1.76, at, size, color, color === gold ? cherry : cream);
+        }
       }
     }
     lamps.mesh(bulbs, ctx.root);
+  }
+
+  for (const track of [259, 301, 343]) for (const s of sides) {
+    const p = f.bay(-track);
+    p.box(0x271f30, 13.72 * s, 1.52, -track, 0.47, 3.68, 3.8);
+    p.box(cherry, 13.28 * s, 3.46, -track, 1.32, 0.54, 4.38);
+    p.box(gold, 13.28 * s, 3.8, -track, 1.49, 0.19, 4.52);
+    for (const end of sides) p.box(cherry, 13.32 * s, 1.5, -track + 1.86 * end, 0.99, 3.53, 0.46);
   }
 
   const rear = f.bay(7);

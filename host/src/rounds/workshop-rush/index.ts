@@ -44,7 +44,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 
   // 1. Sorting line. Two fixed lanes and a reversing lane in each bank.
   f.deck(-7, 8);
-  f.rail(-7, 257);
+  for (let d = -7; d < 257; d += 24) f.rail(d, d + 24);
   ctx.physics.addStatic(R.cuboid(6, 1.5, 0.2), { position: V(0, 1.3, 6.85) });
   const route = [0, 4, -4, 0];
   for (let i = 0; i < 4; i++) {
@@ -62,7 +62,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
 
-  // 2. Stamp pairs alternate sides. A closed shoe leaves a 1.01 m dive slot.
+  // 2. Allow the 0.7 m dive capsule plus its initial hop under a closed shoe.
   checkpoint(83, 'DIVE under the stamps!');
   for (let i = 0; i < 5; i++) {
     const d = 93 + i * 17;
@@ -129,7 +129,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) {
     finish.box((i + j) % 2 ? ink : cream, (i - 7.5) * 0.75, dock + 0.018, -421 - j * 0.75, 0.75, 0.035, 0.75);
   }
-  ctx.physics.addSensor(R.cuboid(6.5, 3, 0.6), V(0, dock + 2.8, -421.2), {
+  ctx.physics.addSensor(R.cuboid(6.5, 3, 0.6), V(0, dock + 2.8, -421.58), {
     onEnter(player) {
       if (player.status !== 'playing') return;
       ctx.finish(player);
@@ -148,14 +148,29 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }));
     },
     camera: {
-      mode: 'rail', rail: [V(0, 0.4, 5), V(0, 0.4, -358), V(0, dock + 0.4, -395), V(0, dock + 0.4, -426)],
-      offset: V(0, 9, -12), fov: 52,
+      mode: 'rail', rail: [V(0, -4, 5), V(0, -4, -358), V(0, dock - 4, -395), V(0, dock - 4, -426)],
+      offset: V(0, 11, -18), fov: 56,
     },
     killY: -7,
     botPath: path,
     introFlyover: [V(-5, 10, -110), V(2, 5, -89), V(4, 5, -60), V(-4, 6, -32), V(0, 8.6, -18), V(0, 7, -10)],
-    fixedUpdate(_dt, time) { line.update(time); },
-    dispose() { disposeScenery(); line.dispose(); f.dispose(); },
+    fixedUpdate(_dt, time) {
+      line.update(time);
+      // Help a runner recover from a tumble before the camera has to respawn
+      // them. No boost within one second of the leader or on the last sprint.
+      let front = 0;
+      for (const p of ctx.players) if (p.status === 'playing') front = Math.max(front, -p.position.z);
+      for (const p of ctx.players) {
+        const deficit = front + p.position.z;
+        p.setSpeedMultiplier(p.position.z < -397 ? 1 : 1 + 0.18 * THREE.MathUtils.smoothstep(deficit, 7, 14));
+      }
+    },
+    dispose() {
+      for (const p of ctx.players) p.setSpeedMultiplier(1);
+      disposeScenery();
+      line.dispose();
+      f.dispose();
+    },
   };
 }
 

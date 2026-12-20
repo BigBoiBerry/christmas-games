@@ -117,7 +117,7 @@ export function factory(ctx: RoundContext) {
       const p = bay(z);
       p.drum(cherry, x, top + 0.54, z, 0.102, to - from, 'z');
       p.drum(cream, x, top + 0.23, z, 0.07, to - from, 'z');
-      for (let i = from; i <= to; i += 3) {
+      for (let i = from; i < to; i += 3) {
         p.drum(spruce, x, top + 0.19, -i, 0.154, 0.91);
         p.drum(gold, x, top + 0.61, -i, 0.18, 0.12);
         p.bead(cream, x, top + 0.71, -i, 0.13);

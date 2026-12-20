@@ -1,11 +1,11 @@
 // Thin Ice — survival round.
 //
-// A dusk-lit frozen lake of hexagonal floes around a small campfire island. Every floe cracks in
-// three visible stages under a player's weight and then goes under; floes refreeze after ~12 s so
-// the lake keeps recycling. At 30 s the outer ring starts melting inward, at 60 s snowmen on the
-// shore start lobbing snowballs. Last player still on the ice wins.
+// A dusk-lit frozen lake of organic, irregular ice floes around a small campfire island. Every
+// floe cracks in three visible stages under a player's weight and then goes under; floes refreeze
+// after ~12 s so the lake keeps recycling. At 30 s the outer ring starts melting inward, at 60 s
+// snowmen on the shore start lobbing snowballs. Last player still on the ice wins.
 //
-// The camera is a high arena shot from the +Z side, so players spawn facing the TV.
+// The camera is a low-ish arena shot from the +Z side, so players spawn facing the TV and faces read.
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
 import { IceField, LAKE_R, TILE_TOP, WATER_Y } from './iceField';
@@ -233,14 +233,14 @@ function build(ctx: RoundContext): RoundInstance {
     camera: {
       mode: 'arena',
       center: V(0, 0, 0),
-      offset: V(0, 26, 22),
-      fov: 55,
+      offset: V(0, 17, 19),
+      fov: 52,
     },
     killY: WATER_Y + 0.3,
     botTarget: (p: PlayerHandle) => field.botTarget(p),
     // The flyover looks a few metres ahead along its path, so aim it steeply down at the lake:
     // descend from high above the front-right shore and settle exactly on the arena pose.
-    introFlyover: [V(14, 40, 48), V(7, 36, 40), V(1, 33, 31), V(0, 26, 22)],
+    introFlyover: [V(13, 33, 46), V(7, 29, 38), V(2, 25, 29), V(0, 17, 19)],
     start() {
       started = true;
       say('Keep moving — every step cracks the ice!', 3, true);

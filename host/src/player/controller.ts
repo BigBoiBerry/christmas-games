@@ -114,6 +114,8 @@ export class PlayerController implements PhysPlayer {
   private stunT = 0;
   private invulnT = 0;
   private idleT = 0;
+  tumbles = 0;
+  falls = 0;
   private prevVy = 0;
   private grabCooldown = 0;
   private holdT = 0;
@@ -184,6 +186,8 @@ export class PlayerController implements PhysPlayer {
     this.holding = this.heldBy = null;
     this.hidden = false;
     this.progress = 0;
+    this.idleT = this.tumbles = this.falls = 0;
+    this.visual?.stopEmote();
     this.tilt.identity();
     this.teleport(p, spawn.yaw);
     this.setCheckpoint(p, spawn.yaw);
@@ -569,6 +573,7 @@ export class PlayerController implements PhysPlayer {
     if (this.heldBy) this.heldBy.releaseHold();
     this.setDiveShape(false);
     this.motor = 'tumbling';
+    if (this.w!.controlEnabled) this.tumbles++;
     this.tumbleT = sec;
     this.tumbleElapsed = 0;
     this.grounded = false;

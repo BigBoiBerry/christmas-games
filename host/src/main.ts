@@ -14,6 +14,9 @@ import { pointsFormat } from './show/format';
 import { Roster } from './show/roster';
 import { TagLayer } from './ui/tags';
 import { TvUi } from './ui/ui';
+import icon from '../../phone/src/pip.svg';
+
+document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: icon }));
 
 declare global {
   interface Window {
@@ -47,7 +50,7 @@ async function main() {
 
   const tags = new TagLayer(app);
   const ui = new TvUi(app);
-  const roster = new Roster(scene, params.quality === 'low' ? 'low' : 'high', params.seed);
+  const roster = new Roster(scene, params.quality === 'high' ? 'high' : 'low', params.seed);
 
   let net: HostNet | null = null;
   const director: ShowDirector = new ShowDirector({ scene, art, audio, camera, ui, tags, net: null, roster, params, format: pointsFormat });
@@ -115,7 +118,7 @@ async function main() {
     startBench: () => stats.startBench(),
     endBench: () => stats.endBench(),
     start: () => director.requestStart(),
-    info: () => ({ calls: renderer.info.render.calls, programs: renderer.info.programs?.length ?? 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
+    info: () => ({ calls: stats.sample().calls, programs: renderer.info.programs?.length ?? 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
   };
   window.__game = api;
   if (!params.shot) loop.start();

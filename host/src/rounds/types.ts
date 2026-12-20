@@ -56,6 +56,8 @@ export interface CameraSetup {
    */
   mode: 'rail' | 'arena' | 'fixed';
   rail?: THREE.Vector3[];
+  /** Metres to look ahead along the rail. Defaults to 3.5 for a front camera. */
+  lead?: number;
   center?: THREE.Vector3;
   /** Camera offset from focus point (rail: in rail-local space, -Z = course forward).
    *  Default (0, 10, 13) = behind. Races should use a front camera, e.g. (0, 9, -12). */

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "concurrently -k -n server,vite -c green,cyan \"tsx watch --env-file-if-exists=.env server/index.ts\" \"vite\"",
     "build": "vite build",
+    "party": "npm run build && PORT=3000 npm start",
     "start": "NODE_ENV=production tsx --env-file-if-exists=.env server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

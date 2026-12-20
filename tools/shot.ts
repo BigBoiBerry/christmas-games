@@ -48,7 +48,7 @@ async function up(): Promise<boolean> {
 async function ensureVite(): Promise<ChildProcess | null> {
   if (await up()) return null;
   console.log(`starting vite on :${port}…`);
-  const child = spawn('npx', ['vite', '--port', String(port), '--strictPort'], {
+  const child = spawn(process.execPath, [resolve(import.meta.dirname, '../node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort'], {
     cwd: resolve(import.meta.dirname, '..'),
     env: { ...process.env, VITE_PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -97,7 +97,7 @@ async function main() {
   const glArgs = args.gpu
     ? ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=default']
     : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-  const browser = await chromium.launch({ headless: !args.headed, args: glArgs });
+  const browser = await chromium.launch({ channel: args.gpu ? 'chrome' : undefined, headless: !args.headed, args: glArgs });
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('pageerror', (e) => console.error('[pageerror]', e.message));
   page.on('console', (m) => {
@@ -109,7 +109,15 @@ async function main() {
 
   try {
     if (bench) {
-      await page.waitForTimeout(3000);
+      const device = await page.evaluate(() => {
+        const gl = document.querySelector('canvas')!.getContext('webgl2')!;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) as string : 'unknown';
+      });
+      console.log('renderer', device);
+      if (args.gpu && /swiftshader|llvmpipe|software|unknown/i.test(device)) throw new Error('No hardware WebGL renderer');
+      await page.waitForFunction(() => window.__game!.phase() === 'playing' || !location.search.includes('round='));
+      await page.waitForTimeout(1000);
       await page.evaluate(() => window.__game!.startBench());
       await page.waitForTimeout(bench * 1000);
       const res = await page.evaluate(() => ({ bench: window.__game!.endBench(), info: window.__game!.info() }));

@@ -90,16 +90,16 @@ function rowSpawns(count: number, z0: number, spacing = 1.5, perRow = 6): SpawnP
   const out: SpawnPoint[] = [];
   for (let i = 0; i < count; i++) {
     const row = Math.floor(i / perRow);
-    const inRow = Math.min(perRow, count - row * perRow);
+    // Stable centre-out slots: live joins get the same positions as a room snapshot.
     const col = i % perRow;
-    const x = (col - (inRow - 1) / 2) * spacing + (row % 2) * 0.4;
-    out.push({ position: new THREE.Vector3(x, 0.05, z0 + row * 1.6), yaw: FACE_CAMERA });
+    const x = (Math.floor(col / 2) + 0.5) * (col % 2 ? 1 : -1) * spacing;
+    out.push({ position: new THREE.Vector3(x - 1.25 + row * 0.65, 0.05, z0 - row * 2.8), yaw: FACE_CAMERA });
   }
   return out;
 }
 
-export const PODIUM_CAMERA = { position: new THREE.Vector3(0, 2.9, 8.6), lookAt: new THREE.Vector3(0, 1.55, -1.2) };
-export const LOBBY_CAMERA = { position: new THREE.Vector3(0, 5.2, 15.5), lookAt: new THREE.Vector3(0, 1.8, -1) };
+export const PODIUM_CAMERA = { position: new THREE.Vector3(0, 3.25, 10.8), lookAt: new THREE.Vector3(1.25, 1.6, -1.2) };
+export const LOBBY_CAMERA = { position: new THREE.Vector3(0, 5.3, 12.8), lookAt: new THREE.Vector3(0, 1.1, -1) };
 
 export const lobbyStage: RoundDefinition = {
   id: 'lobby',
@@ -113,7 +113,7 @@ export const lobbyStage: RoundDefinition = {
     await buildSquare(ctx);
     const star = ctx.root.getObjectByName('square-star');
     return {
-      getSpawnPoints: (count) => rowSpawns(count, 0.5),
+      getSpawnPoints: (count) => rowSpawns(count, 1.4, 1.8),
       camera: { mode: 'fixed', position: LOBBY_CAMERA.position, lookAt: LOBBY_CAMERA.lookAt, fov: 50 },
       killY: -10,
       botTarget: () => null,
@@ -167,7 +167,8 @@ export function podiumStage(): RoundDefinition {
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
         const plate = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-        plate.position.set(b.x, Math.min(b.h / 2, b.h - 0.45), z + 1.01);
+        plate.position.set(b.x, b.h / 2, z + 1.01);
+        if (b.h < 0.9) plate.scale.setScalar(b.h / 0.9);
         ctx.root.add(plate);
       }
       const spots: SpawnPoint[] = blocks.map((b) => ({ position: new THREE.Vector3(b.x, b.h + 0.02, z), yaw: FACE_CAMERA }));
@@ -178,7 +179,7 @@ export function podiumStage(): RoundDefinition {
           for (let i = 0; i < Math.max(0, count - 3); i++) {
             const side = i % 2 === 0 ? -1 : 1;
             const k = Math.floor(i / 2);
-            const x = side * (4.2 + k * 1.15);
+            const x = side * (4 + k * 1.02);
             rest.push({ position: new THREE.Vector3(x, 0.05, -0.6 - k * 0.45), yaw: FACE_CAMERA - side * 0.35 });
           }
           return [...spots, ...rest].slice(0, count);

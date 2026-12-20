@@ -20,7 +20,7 @@ const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 
 const MELT_START = 30;
-const MELT_RATE = 0.07; // metres of ice lost per second, inward from the shore
+const MELT_RATE = 0.1; // metres of ice lost per second, inward from the shore
 const SNOWBALL_START = 60;
 
 function build(ctx: RoundContext): RoundInstance {
@@ -33,7 +33,7 @@ function build(ctx: RoundContext): RoundInstance {
   owned.push(crackTex, waterTex);
 
   // More players crack the lake faster in total, so give each floe a little more stamina.
-  const crackSeconds = 1.3 * THREE.MathUtils.clamp(ctx.players.length / 8, 0.8, 1.5);
+  const crackSeconds = 1.7 * THREE.MathUtils.clamp(ctx.players.length / 8, 0.8, 1.5);
 
   const iceMaterial = art.material('ice');
   const field = new IceField({
@@ -67,9 +67,11 @@ function build(ctx: RoundContext): RoundInstance {
   shore.receiveShadow = true;
   root.add(shore);
 
-  const bankMat = art.material('packed-snow', { color: '#5d7085' });
+  // Clone so setting DoubleSide never mutates a material shared by the art kit.
+  const bankMat = art.material('packed-snow', { color: '#5d7085' }).clone();
+  bankMat.side = THREE.DoubleSide;
+  owned.push(bankMat);
   const bank = new THREE.Mesh(new THREE.CylinderGeometry(BANK_R, BANK_R - 0.55, SHORE_Y - WATER_Y + 0.4, 80, 1, true), bankMat);
-  bank.material.side = THREE.DoubleSide;
   bank.position.y = (SHORE_Y + WATER_Y) / 2 - 0.2;
   root.add(bank);
 
@@ -191,19 +193,16 @@ function build(ctx: RoundContext): RoundInstance {
   const trees: [number, number, number][] = [
     [0.2, 21, 1.5],
     [0.9, 19.5, 1.25],
-    [1.6, 22.5, 1.7],
-    [2.4, 20, 1.35],
-    [3.1, 23.5, 1.6],
-    [3.8, 19.8, 1.2],
-    [4.6, 22.2, 1.5],
-    [5.4, 20.5, 1.4],
+    [1.7, 22.5, 1.7],
+    [2.9, 20.5, 1.4],
+    [3.9, 23, 1.6],
+    [5.1, 20.2, 1.35],
   ];
   for (const [a, r, s] of trees) {
     addProp('pine-tree-snowy', Math.cos(a) * r, SHORE_Y, Math.sin(a) * r, s, true);
   }
   addProp('cabin', -21, SHORE_Y, -6, 1.1, true);
   addProp('rock-snowy', 18.5, SHORE_Y, 4, 1.1);
-  addProp('rock-snowy', -17.5, SHORE_Y, 8.5, 0.9);
   addProp('lamp-post', 14, SHORE_Y, 12, 1);
   addProp('lamp-post', -13, SHORE_Y, 12.5, 1);
 
@@ -239,7 +238,9 @@ function build(ctx: RoundContext): RoundInstance {
     },
     killY: WATER_Y + 0.3,
     botTarget: (p: PlayerHandle) => field.botTarget(p),
-    introFlyover: [V(19, 13, 24), V(13, 11, -13), V(-14, 11, -10), V(-9, 9, 15), V(0, 26, 22)],
+    // The flyover looks a few metres ahead along its path, so aim it steeply down at the lake:
+    // descend from high above the front-right shore and settle exactly on the arena pose.
+    introFlyover: [V(14, 40, 48), V(7, 36, 40), V(1, 33, 31), V(0, 26, 22)],
     start() {
       started = true;
       say('Keep moving — every step cracks the ice!', 3, true);
@@ -299,7 +300,7 @@ function build(ctx: RoundContext): RoundInstance {
       once('late', 90, '30 seconds left!', 2.2);
       once('last', 114, 'LAST FEW SECONDS!', 2.2);
     },
-    update(dt: number, time: number) {
+    update(_dt: number, time: number) {
       field.sync();
       waterTex.offset.x = time * 0.006;
       waterTex.offset.y = time * 0.004;
@@ -310,7 +311,6 @@ function build(ctx: RoundContext): RoundInstance {
         f.scale.set(1 + Math.sin(time * 9 + i) * 0.09, flick * (1 + Math.sin(time * 13 + i * 2) * 0.16), 1);
         f.rotation.y = time * (1.2 + i * 0.4);
       }
-      art.effects.update(dt);
     },
     dispose() {
       disposed.value = true;

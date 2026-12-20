@@ -49,10 +49,10 @@ export class Snowballers {
    * Launch one snowball at `target`. Flight time is derived from the distance, then the velocity
    * is solved so the arc lands on the target (a flat lob, easy to read on screen).
    */
-  private launch(target: THREE.Vector3, man: Snowman, lead = 0) {
+  private launch(target: THREE.Vector3, man: Snowman, leadX = 0, leadZ = 0) {
     const deps = this.deps;
     const from = new THREE.Vector3(man.x, man.y + 1.9, man.z);
-    const aim = target.clone().add(new THREE.Vector3((deps.rng() - 0.5) * 1.1 + lead, 0, (deps.rng() - 0.5) * 1.1));
+    const aim = target.clone().add(new THREE.Vector3((deps.rng() - 0.5) * 1.1 + leadX, 0, (deps.rng() - 0.5) * 1.1 + leadZ));
     const dist = Math.hypot(aim.x - from.x, aim.z - from.z);
     const t = THREE.MathUtils.clamp(dist / 13, 0.85, 1.65);
     const v = new THREE.Vector3((aim.x - from.x) / t, (aim.y - from.y) / t + 0.5 * G * t, (aim.z - from.z) / t);
@@ -119,7 +119,7 @@ export class Snowballers {
     if (this.balls.length < MAX_BALLS) {
       const man = this.men[this.next % this.men.length];
       this.next++;
-      this.launch(target.position.clone(), man, target.velocity.x * 0.18 + target.velocity.z * 0.0);
+      this.launch(target.position.clone(), man, target.velocity.x * 0.22, target.velocity.z * 0.22);
     }
     this.cooldown = 2.6 - Math.min(1.1, alive.length * 0.09) + this.deps.rng() * 0.5;
     void time;

@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Christmas Games — Audio Soundboard (dev)</title>
+    <style>
+      :root {
+        --bg: #0e2a22;
+        --bg2: #143a2e;
+        --card: #f8f1e3;
+        --ink: #1a2b24;
+        --muted: #5d6f66;
+        --red: #c62f2f;
+        --red-dark: #9b2020;
+        --green: #1f7a4d;
+        --gold: #e9b949;
+        --line: rgba(26, 43, 36, 0.14);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        font-family: ui-rounded, 'Segoe UI', system-ui, -apple-system, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(1200px 500px at 15% -10%, rgba(233, 185, 73, 0.22), transparent 60%),
+          radial-gradient(900px 500px at 100% 0%, rgba(198, 47, 47, 0.26), transparent 55%),
+          linear-gradient(160deg, var(--bg), var(--bg2));
+        padding: 28px 22px 60px;
+      }
+      header {
+        max-width: 1240px;
+        margin: 0 auto 18px;
+        color: #fff7e6;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 12px 18px;
+      }
+      header h1 {
+        margin: 0;
+        font-size: clamp(26px, 3.2vw, 38px);
+        letter-spacing: -0.02em;
+      }
+      .badge {
+        background: var(--gold);
+        color: #3b2a05;
+        font-weight: 800;
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      header p {
+        margin: 0;
+        opacity: 0.82;
+        font-size: 14px;
+      }
+      .bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        max-width: 1240px;
+        margin: 0 auto 20px;
+        background: rgba(248, 241, 227, 0.96);
+        border-radius: 18px;
+        padding: 14px 18px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px 20px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      }
+      .pill {
+        font-size: 13px;
+        font-weight: 700;
+        padding: 7px 12px;
+        border-radius: 999px;
+        background: #ece2cf;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .pill.running {
+        background: #d8f0e2;
+        color: #125638;
+        border-color: #9fd3b6;
+      }
+      .pill.locked {
+        background: #fbe4d8;
+        color: #8a3216;
+        border-color: #efb59c;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        border: 0;
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-weight: 700;
+        color: var(--ink);
+        background: #eadfc9;
+        transition:
+          transform 0.06s ease,
+          filter 0.12s ease,
+          background 0.12s ease;
+      }
+      button:hover {
+        filter: brightness(1.04);
+      }
+      button:active {
+        transform: translateY(1px) scale(0.99);
+      }
+      button.primary {
+        background: var(--red);
+        color: #fff;
+        box-shadow: 0 3px 0 var(--red-dark);
+      }
+      button.primary:active {
+        box-shadow: 0 1px 0 var(--red-dark);
+      }
+      button.ghost {
+        background: transparent;
+        border: 1px solid var(--line);
+      }
+      button.flash {
+        background: var(--gold);
+      }
+      .vol {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 14px;
+        margin-left: auto;
+      }
+      .vol input[type='range'] {
+        width: min(220px, 34vw);
+        accent-color: var(--red);
+      }
+      .vol output {
+        min-width: 44px;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 1240px;
+        margin: 0 auto;
+        display: grid;
+        gap: 22px;
+      }
+      section {
+        background: var(--card);
+        border-radius: 20px;
+        padding: 18px 20px 20px;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+      }
+      section h2 {
+        margin: 0 0 4px;
+        font-size: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      section h2 small {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .hint {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .grid {
+        display: grid;
+        gap: 10px;
+      }
+      .sfx-grid {
+        grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      }
+      .track-grid {
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      }
+      .sfx-btn {
+        text-align: left;
+        padding: 12px 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        border: 1px solid var(--line);
+        background: #fffaf0;
+        min-height: 84px;
+      }
+      .sfx-btn .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .sfx-btn .label {
+        font-size: 15px;
+      }
+      .sfx-btn code {
+        font-size: 11px;
+        color: var(--muted);
+        background: #f0e6d2;
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .sfx-btn .desc {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.35;
+        font-weight: 500;
+      }
+      .sfx-btn .meta {
+        font-size: 11px;
+        color: #8b6a2c;
+        font-weight: 700;
+      }
+      .track-btn {
+        text-align: left;
+        padding: 14px 15px;
+        background: #fffaf0;
+        border: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .track-btn.active {
+        background: #fff2c8;
+        border-color: var(--gold);
+        box-shadow: 0 0 0 2px rgba(233, 185, 73, 0.55) inset;
+      }
+      .track-btn .top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        justify-content: space-between;
+      }
+      .track-btn .title {
+        font-size: 15px;
+      }
+      .mood {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        background: var(--green);
+        color: #fff;
+        padding: 2px 7px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .track-btn .carol {
+        font-size: 12px;
+        color: var(--ink);
+        opacity: 0.85;
+      }
+      .track-btn .desc {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.35;
+        font-weight: 500;
+      }
+      .track-btn .meta {
+        font-size: 11px;
+        color: #8b6a2c;
+        font-weight: 700;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .caption {
+        margin-top: 12px;
+        background: #fffaf0;
+        border: 1px dashed #cbb88f;
+        border-radius: 14px;
+        padding: 16px 18px;
+        font-size: 18px;
+        font-weight: 700;
+        min-height: 56px;
+        display: flex;
+        align-items: center;
+      }
+      select {
+        font: inherit;
+        padding: 9px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: #fffaf0;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      #verify-out {
+        margin-top: 12px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      #verify-out .good {
+        color: var(--green);
+        font-weight: 700;
+      }
+      #verify-out .bad {
+        color: var(--red);
+        font-weight: 700;
+      }
+      #verify-out ul {
+        margin: 6px 0 0;
+        padding-left: 20px;
+      }
+      #track-now {
+        margin-top: 12px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      footer {
+        max-width: 1240px;
+        margin: 22px auto 0;
+        color: rgba(255, 247, 230, 0.65);
+        font-size: 12px;
+      }
+      a {
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>🎄 Christmas Games — Audio Soundboard</h1>
+      <span class="badge">dev only</span>
+      <p>Every <code>SfxName</code> and <code>MusicTrack</code> in the AudioKit, plus announcer caption previews.</p>
+    </header>
+
+    <div class="bar">
+      <button id="unlock" class="primary" type="button">Unlock audio</button>
+      <span id="status" class="pill locked">Audio locked — click Unlock audio</span>
+      <label class="vol">
+        Master volume
+        <input id="master" type="range" min="0" max="100" step="1" value="80" />
+        <output id="master-out">80%</output>
+      </label>
+    </div>
+
+    <main>
+      <section>
+        <h2>💥 Sound effects <small id="sfx-count"></small></h2>
+        <p class="hint">Click to unlock (if needed) and play. Each click adds a small random pitch variation.</p>
+        <div id="sfx-grid" class="grid sfx-grid"></div>
+      </section>
+
+      <section>
+        <h2>🎵 Music tracks <small>Web Audio sequencer · crossfade ~1 s</small></h2>
+        <p class="hint">Original arrangements of public-domain carols, synthesized live. Switching tracks (or pressing Stop) crossfades.</p>
+        <div id="track-grid" class="grid track-grid"></div>
+        <div class="row">
+          <button id="stop-music" class="ghost" type="button">■ Stop music</button>
+        </div>
+        <div id="track-now">No music playing.</div>
+      </section>
+
+      <section>
+        <h2>📣 Announcer captions <small>shared/content/announcer.ts</small></h2>
+        <p class="hint">Preview lines from every caption bank (no repeats in a row).</p>
+        <div class="row">
+          <select id="ann-category" aria-label="Announcer category"></select>
+          <button id="ann-next" type="button">Next line</button>
+          <button id="ann-reset" class="ghost" type="button">Reset history</button>
+        </div>
+        <div id="ann-caption" class="caption">—</div>
+      </section>
+
+      <section>
+        <h2>✅ Asset check <small>files exist, decode, and music definitions validate</small></h2>
+        <p class="hint">Fetches and decodes every mapped SFX file in this browser, and validates all music track definitions.</p>
+        <div class="row">
+          <button id="verify" class="primary" type="button">Verify all audio</button>
+        </div>
+        <div id="verify-out"></div>
+      </section>
+    </main>
+
+    <footer>
+      Assets: Kenney CC0 packs + synthesized originals + public-domain carol arrangements. See assets/LICENSES.md. Run the
+      automated check with <code>npx tsx host/src/audio/dev/check-audio.ts</code>.
+    </footer>
+
+    <script type="module" src="./soundboard.ts"></script>
+  </body>
+</html>

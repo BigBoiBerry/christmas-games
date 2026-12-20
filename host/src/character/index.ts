@@ -236,7 +236,7 @@ class ChibiCharacter implements CharacterVisual {
     const scale = a.size / (2 * HEAD_R * FACE_FIT);
     u.uFace.value = f.texture;
     u.uEdge.value = f.edgeTexture;
-    u.uFaceXf.value.set(a.cx, 1 - a.cy + FACE_DROP * scale, scale, 0);
+    u.uFaceXf.value.set(a.cx, 1 - a.cy + FACE_DROP * scale, scale, a.chin < 1 ? 1 - a.chin : 0);
     const hair = a.hair.clone();
     const skin = a.skin.clone();
     if (this.palette?.hair) hair.lerp(new THREE.Color(this.palette.hair), 0.3);

@@ -362,7 +362,7 @@ const HEAD_FRAG_PARS = /* glsl */ `
 varying vec3 vHP;
 uniform sampler2D uFace;
 uniform sampler2D uEdge;
-uniform vec4 uFaceXf; // xy: image uv at head centre, z: uv per metre, w: unused
+uniform vec4 uFaceXf; // xy: image uv at head centre, z: uv per metre, w: chin cut (uv, y up; 0 = none)
 uniform vec3 uHair;
 uniform vec3 uSkin;
 uniform float uFaceGlow;
@@ -376,7 +376,7 @@ vec3 hn = normalize(vHP);
 vec2 fuv = uFaceXf.xy + vHP.xy * uFaceXf.z;
 vec4 face = texture2D(uFace, fuv);
 vec2 inside = step(vec2(0.0), fuv) * step(fuv, vec2(1.0));
-face.a *= inside.x * inside.y;
+face.a *= inside.x * inside.y * smoothstep(uFaceXf.w - 0.012, uFaceXf.w + 0.004, fuv.y);
 float front = smoothstep(-0.04, 0.34, hn.z);
 float ang = atan(hn.y, hn.x);
 vec3 edge = texture2D(uEdge, vec2(ang * 0.15915494 + 0.5, 0.5)).rgb;

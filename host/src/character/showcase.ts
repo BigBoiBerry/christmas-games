@@ -5,7 +5,7 @@
 //   emote=wave|dance|laugh|cry|celebrate|sad|taunt   (all characters, repeating)
 //   n=12            number of characters
 //   cam=front|three|side|back|top|close|hero   camera preset   (orbit=<deg> to rotate)
-//   faces=mixed|test|fallback
+//   faces=mixed|test|fallback|glb|neck (neck: an AI-style crop with neck+shoulders vs the clean one)
 //   t=<sec>         simulate this many seconds at 60 Hz, render once and pause (screenshots)
 //   deco=crown|team|ghost   decorations on some characters
 //   quality=high|low  env=lobby|snowy-day|...  hud=0  layout=rows|ring|line
@@ -124,6 +124,7 @@ interface Sim {
 }
 
 function avatarFor(i: number): AvatarRef {
+  if (FACES === 'neck') return { status: 'ready', faceUrl: i % 2 ? '/assets/characters/test-faces/leo-neck.png' : TEST_FACES[2] };
   if (FACES === 'glb') return { status: 'ready', faceUrl: TEST_FACES[i % TEST_FACES.length], headModelUrl: '/assets/characters/test-faces/test-head.glb' };
   const fallback = FACES === 'fallback' || (FACES === 'mixed' && i % 3 === 2);
   if (fallback) return { status: i % 2 ? 'pending' : 'none' };
@@ -426,7 +427,7 @@ function buildHud() {
     row('anim', ['cycle', 'idle', 'walk', 'run', 'circle', 'jump', 'fall', 'dive', 'tumble', 'getup', 'grab', 'carry', 'finished', 'eliminated'], 'anim', EMOTE ? null : ANIM, { emote: null }),
     row('emote', Object.keys(EMOTE_DURATION), 'emote', EMOTE, { anim: 'idle' }),
     row('cam', ['three', 'front', 'side', 'back', 'top', 'close', 'hero', 'tv'], 'cam', CAM),
-    row('faces', ['mixed', 'test', 'fallback', 'glb'], 'faces', FACES),
+    row('faces', ['mixed', 'test', 'fallback', 'glb', 'neck'], 'faces', FACES),
     row('deco', ['none', 'crown', 'team', 'ghost', 'all'], 'deco', DECO ?? 'none'),
     row('n', ['1', '3', '6', '12'], 'n', String(N)),
   );
@@ -470,9 +471,33 @@ function measureDrawCalls() {
   return { base, all, perCharacter: actors.length ? (all - base) / actors.length : 0 };
 }
 
+async function leakTest(w: Record<string, unknown>) {
+  // create → render → dispose a few times; GPU resource counts must return to baseline
+  post.render(0);
+  const before = { ...renderer.info.memory };
+  for (let k = 0; k < 3; k++) {
+    await build();
+    for (let i = 0; i < 30; i++) step(1 / 60);
+    actors.forEach((a) => a.visual.setDecoration({ crown: true, ghost: true }));
+    for (let i = 0; i < 10; i++) step(1 / 60);
+    post.render(0);
+    actors.forEach((a) => a.visual.dispose());
+    actors.length = 0;
+    post.render(0);
+  }
+  await new Promise((r) => setTimeout(r, 50));
+  post.render(0);
+  const after = { ...renderer.info.memory };
+  w.__stats = { before, after, leak: after.geometries !== before.geometries || after.textures !== before.textures };
+  stats.textContent = `leak test: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`;
+  w.__ready = true;
+}
+
 async function main() {
   buildHud();
   placeCamera();
+  const w0 = window as unknown as Record<string, unknown>;
+  if (q.get('leaktest')) return leakTest(w0);
   await build();
   const w = window as unknown as Record<string, unknown>;
   if (FIXED_T !== null) {

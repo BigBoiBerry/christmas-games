@@ -16,6 +16,8 @@ export interface FaceAnalysis {
   cy: number;
   /** max(bbox width, bbox height) in uv units. */
   size: number;
+  /** Bottom of the head in image uv (y down) when a neck/shoulders were cut off; 1 = no cut. */
+  chin: number;
   /** Edge colours by angle (atan2(y_up, x) mapped to 0..1), sRGB bytes RGBA. */
   edge: Uint8Array;
   hair: THREE.Color;
@@ -65,6 +67,66 @@ export function analyzeFace(img: CanvasImageSource, srcW: number, srcH: number):
       }
     }
   }
+  let neckCut = false;
+  // If the image includes a neck / shoulders below the chin, cut the bbox at the neck:
+  // find the widest row (cheeks/ears) and walk down until the silhouette narrows sharply.
+  if (x1 >= 0) {
+    const rowW = new Array<number>(N).fill(0);
+    for (let y = y0; y <= y1; y++) {
+      let a = -1;
+      let b = -1;
+      for (let x = 0; x < N; x++) {
+        if (A(x, y) > 128) {
+          if (a < 0) a = x;
+          b = x;
+        }
+      }
+      rowW[y] = a < 0 ? 0 : b - a + 1;
+    }
+    // scan down with a running max (shoulders may be wider than the head, so no global max);
+    // the first sharp narrowing in the lower part of the head is the chin/neck
+    let maxW = 0;
+    let ny = -1;
+    for (let y = y0; y <= y1; y++) {
+      if (rowW[y] > maxW) maxW = rowW[y];
+      else if (rowW[y] < maxW * 0.6 && y - y0 > (y1 - y0) * 0.4) {
+        ny = y;
+        break;
+      }
+    }
+    if (ny >= 0) {
+      let neckW = rowW[ny];
+      let widenY = -1;
+      for (let y = ny; y <= y1; y++) {
+        if (rowW[y] < neckW) neckW = rowW[y];
+        if (rowW[y] > neckW * 1.5 && rowW[y] > maxW * 0.5) {
+          widenY = y;
+          break;
+        }
+      }
+      const offBottom = y1 >= N - 2 && rowW[y1] > maxW * 0.2;
+      if (neckW > 0 && (widenY >= 0 || offBottom)) {
+        // jaw/neck junction: where the profile stops narrowing; the chin overlaps the neck a bit
+        let jy = ny;
+        while (jy < y1 && rowW[jy] > neckW * 1.15) jy++;
+        const cut = Math.min(y1, jy + Math.round((jy - y0) * 0.05));
+        if (cut < y1) {
+          y1 = cut;
+          neckCut = true;
+          x0 = N;
+          x1 = -1;
+          for (let y = y0; y <= y1; y++) {
+            for (let x = 0; x < N; x++) {
+              if (A(x, y) > 128) {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
   const fullyOpaque = opaque > N * N * 0.97;
   if (x1 < 0 || opaque < N * N * 0.04) return null;
   if (fullyOpaque) {
@@ -83,7 +145,7 @@ export function analyzeFace(img: CanvasImageSource, srcW: number, srcH: number):
     let rr = 0,
       gg = 0,
       bb = 0;
-    for (let y = Math.max(0, Math.floor(sy - r)); y <= Math.min(N - 1, Math.ceil(sy + r)); y++) {
+    for (let y = Math.max(0, Math.floor(sy - r)); y <= Math.min(y1, Math.ceil(sy + r)); y++) {
       for (let x = Math.max(0, Math.floor(sx - r)); x <= Math.min(N - 1, Math.ceil(sx + r)); x++) {
         if ((x - sx) ** 2 + (y - sy) ** 2 > r * r) continue;
         const i = (y * N + x) * 4;
@@ -115,7 +177,7 @@ export function analyzeFace(img: CanvasImageSource, srcW: number, srcH: number):
     for (let r = 0; r < maxR; r += 0.5) {
       const x = Math.round(cx + dx * r * (w / Math.max(w, h)));
       const y = Math.round(cy + dy * r * (h / Math.max(w, h)));
-      if (x < 0 || y < 0 || x >= N || y >= N) break;
+      if (x < 0 || y < 0 || x >= N || y >= N || y > y1) break;
       if (A(x, y) > 160) last = r;
     }
     let col = [200, 160, 130];
@@ -181,6 +243,7 @@ export function analyzeFace(img: CanvasImageSource, srcW: number, srcH: number):
     cx: cx / N,
     cy: cy / N,
     size: Math.max(w, h) / N,
+    chin: neckCut ? (y1 + 1) / N : 1,
     edge,
     hair: toColor(hairAcc, hn, '#4a2f1d'),
     skin: toColor(skinAcc, sn, '#f1c3a1'),
@@ -212,7 +275,7 @@ function configureFaceTexture(t: THREE.Texture) {
 // ---------------------------------------------------------------------------
 // Loading AI faces (ref-counted by URL so re-created characters reuse the GPU texture)
 
-const faceCache = new Map<string, { refs: number; promise: Promise<FaceAsset> }>();
+const faceCache = new Map<string, { refs: number; promise: Promise<FaceAsset>; value?: FaceAsset }>();
 
 export function acquireFace(url: string): Promise<FaceAsset> {
   let e = faceCache.get(url);
@@ -238,9 +301,13 @@ export function acquireFace(url: string): Promise<FaceAsset> {
         },
       };
     });
-    e = { refs: 0, promise };
-    faceCache.set(url, e);
-    promise.catch(() => faceCache.delete(url));
+    const entry: { refs: number; promise: Promise<FaceAsset>; value?: FaceAsset } = { refs: 0, promise };
+    e = entry;
+    faceCache.set(url, entry);
+    promise.then(
+      (v) => (entry.value = v),
+      () => faceCache.delete(url),
+    );
   }
   e.refs++;
   return e.promise;
@@ -251,7 +318,8 @@ export function releaseFace(url: string) {
   if (!e) return;
   if (--e.refs <= 0) {
     faceCache.delete(url);
-    e.promise.then((f) => f.dispose()).catch(() => {});
+    if (e.value) e.value.dispose();
+    else e.promise.then((f) => f.dispose()).catch(() => {});
   }
 }
 

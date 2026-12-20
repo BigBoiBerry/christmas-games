@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="220" viewBox="0 0 860 220" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="hill" x2="0" y2="1"><stop stop-color="#6397c9"/><stop offset="1" stop-color="#28457f"/></linearGradient>
+    <linearGradient id="snow" x2="0" y2="1"><stop stop-color="#c2e6fa"/><stop offset="1" stop-color="#74a4d6"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#ffbc59" stop-opacity=".6"/><stop offset="1" stop-color="#ffbc59" stop-opacity="0"/></radialGradient>
+    <g id="tree">
+      <path fill="#103358" d="M-6 0v-23q-20 2-38-8l24-35-12-1 19-31-8 1L0-139l21 42-8-1 19 31-12 1 24 35q-17 10-38 8V0Z"/>
+      <path fill="url(#snow)" d="M0-141q-7 22-23 44-1 6 20-2 25 9 26 2Q7-119 0-141m-15 55q-9 13-20 22 4 7 27-1 18 10 42 0L15-86Q7-80-1-85q-10 6-14-1M-21-52l-26 25q2 7 30-1 18 8 31-1 24 8 33 1L21-52q-15 9-22 2-11 6-20-2"/>
+    </g>
+    <g id="house">
+      <path fill="#783b52" d="M-45 0v-51L0-88l45 37V0Z"/><path fill="#482e50" d="M-38-58v-29h13v27M-10 0v-31h20V0Z"/>
+      <path fill="#ed7453" d="M-55-47L0-97l55 50-6 10L0-79l-49 42Z"/>
+      <path fill="#dfedfb" d="M-59-46q-3-7 51-52 8-7 16 0 55 46 52 52-2 8-15 1L0-84l-45 40q-12 6-14-2"/>
+      <circle r="77" cy="-22" fill="url(#light)"/>
+      <path fill="#ffdb82" d="M-36-34h17v20h-17zm55 0h17v20H19ZM-8-58H8v14H-8Z"/>
+      <path fill="none" stroke="#a45a45" stroke-width="2" d="M-28-34v20m56-20v20M0-58v14m-36 20h17m38 0h17"/>
+    </g>
+    <g id="grove"><use href="#tree" transform="scale(.68)"/><use href="#tree" transform="translate(38) scale(.44)"/><use href="#tree" transform="translate(62) scale(.85)"/></g>
+  </defs>
+  <path fill="#305589" d="M0 118 122 46l74 38 82-65 154 125L590 46l45 32 79-55 146 95v102H0Z"/>
+  <path fill="#406ba0" d="M0 78q197-39 458 86Q714 46 860 78v142H0Z"/>
+  <g opacity=".64"><use href="#grove" x="55" y="140"/><use href="#grove" x="224" y="165"/><use href="#grove" x="570" y="162"/><use href="#grove" x="729" y="140"/></g>
+  <path fill="url(#hill)" d="M0 108q152-12 419 61 240-78 441-66v117H0Z"/>
+  <use href="#house" x="166" y="154"/><use href="#house" x="682" y="163"/>
+  <use href="#tree" x="87" y="162"/><use href="#tree" x="749" y="167"/>
+  <use href="#house" transform="translate(317 170) scale(.71)"/><use href="#house" transform="translate(529 176) scale(.55)"/>
+  <path fill="url(#snow)" d="M0 134q125-12 308 29 132 26 330-4 111-23 222-16v77H0Z"/>
+  <use href="#tree" x="248" y="195"/><use href="#tree" x="612" y="190"/>
+  <use href="#grove" transform="translate(22 214) scale(1.35)"/><use href="#grove" transform="translate(783 211) scale(1.28)"/>
+  <path fill="#9dc4e8" d="M0 158q128 37 310 31 304-23 550 1v30H0Z"/>
+  <path fill="#e2f4ff" d="M0 203q204-31 396-1 168 21 464-36v54H0Z"/>
+</svg>

@@ -3,11 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b1d3a" />
+    <meta name="theme-color" content="#081634" />
     <title>Join the Christmas Games</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div class="sky" aria-hidden="true"><div class="lights"></div><div class="snow"></div></div>
+    <main id="app"></main>
+    <div role="status" id="toast" hidden></div>
+    <input id="selfie" type="file" accept="image/*" capture="user" hidden />
     <script type="module" src="/phone/src/main.ts"></script>
   </body>
 </html>

@@ -1,0 +1,393 @@
+// Camera director: rail / arena / fixed framing of the active pack, zoom-to-fit, shake,
+// intro flyovers and scripted shots, plus straggler detection for races.
+import * as THREE from 'three';
+import type { CameraSetup } from '../rounds/types';
+
+export interface Framable {
+  readonly id: string;
+  readonly position: THREE.Vector3;
+}
+
+type Mode = 'rail' | 'arena' | 'fixed' | 'flyover' | 'shot';
+
+const DEFAULT_OFFSET = new THREE.Vector3(0, 10, 13);
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _ndc = new THREE.Vector3();
+
+export class Rail {
+  readonly cum: number[] = [0];
+  readonly total: number;
+  constructor(readonly pts: THREE.Vector3[]) {
+    for (let i = 1; i < pts.length; i++) this.cum.push(this.cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    this.total = this.cum[this.cum.length - 1];
+  }
+  /** Arc length of the closest point on the polyline. */
+  project(p: THREE.Vector3): { s: number; dist: number } {
+    let bestS = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < this.pts.length - 1; i++) {
+      const a = this.pts[i];
+      const b = this.pts[i + 1];
+      _v.subVectors(b, a);
+      const len2 = _v.lengthSq() || 1;
+      const t = Math.max(0, Math.min(1, _v2.subVectors(p, a).dot(_v) / len2));
+      _v2.copy(a).addScaledVector(_v, t);
+      const d = _v2.distanceToSquared(p);
+      if (d < bestD) {
+        bestD = d;
+        bestS = this.cum[i] + t * Math.sqrt(len2);
+      }
+    }
+    if (this.pts.length === 1) return { s: 0, dist: p.distanceTo(this.pts[0]) };
+    return { s: bestS, dist: Math.sqrt(bestD) };
+  }
+  at(s: number, out: THREE.Vector3): THREE.Vector3 {
+    if (this.pts.length === 1) return out.copy(this.pts[0]);
+    s = Math.max(0, Math.min(this.total, s));
+    let i = 0;
+    while (i < this.cum.length - 2 && this.cum[i + 1] < s) i++;
+    const segLen = this.cum[i + 1] - this.cum[i] || 1;
+    return out.lerpVectors(this.pts[i], this.pts[i + 1], (s - this.cum[i]) / segLen);
+  }
+  /** Yaw of the rail direction relative to -Z (0 = course runs toward -Z). */
+  yawAt(s: number): number {
+    if (this.pts.length < 2) return 0;
+    const a = this.at(s - 4, new THREE.Vector3());
+    const b = this.at(s + 4, new THREE.Vector3());
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (Math.hypot(dx, dz) < 0.5) return 0;
+    return Math.atan2(-dx, -dz);
+  }
+}
+
+export class CameraDirector {
+  readonly camera: THREE.PerspectiveCamera;
+  /** Ground-plane camera basis for camera-relative controls. */
+  readonly forward = new THREE.Vector3(0, 0, -1);
+  readonly right = new THREE.Vector3(1, 0, 0);
+  mode: Mode = 'shot';
+  private setup: CameraSetup | null = null;
+  private rail: Rail | null = null;
+  private readonly offset = DEFAULT_OFFSET.clone();
+  private readonly focus = new THREE.Vector3();
+  private readonly pos = new THREE.Vector3(0, 8, 14);
+  private readonly look = new THREE.Vector3();
+  private readonly tgtPos = new THREE.Vector3();
+  private readonly tgtLook = new THREE.Vector3();
+  private zoom = 1;
+  private yaw = 0;
+  private railS = 0;
+  private blendRate = 8;
+  private snapNext = true;
+  private shakeI = 0;
+  private shakeT = 0;
+  private shakeDur = 1;
+  private shakeClock = 0;
+  private fly: { curve: THREE.CatmullRomCurve3; t: number; dur: number; done?: () => void } | null = null;
+  private shotPos = new THREE.Vector3();
+  private shotLook = new THREE.Vector3();
+  private orbit = 0;
+  private offscreen = new Map<string, number>();
+  private baseFov = 50;
+  private readonly scratch = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+
+  constructor(aspect: number) {
+    this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 600);
+    this.camera.position.copy(this.pos);
+  }
+
+  /** Current rail focus arc length (rail mode). */
+  get focusS() {
+    return this.railS;
+  }
+
+  setRound(setup: CameraSetup, snap = true) {
+    this.setup = setup;
+    this.mode = setup.mode;
+    this.rail = setup.rail && setup.rail.length ? new Rail(setup.rail) : null;
+    if (this.mode === 'rail' && !this.rail) this.mode = 'arena';
+    this.offset.copy(setup.offset ?? DEFAULT_OFFSET);
+    this.baseFov = setup.fov ?? 50;
+    this.camera.fov = this.baseFov;
+    this.camera.updateProjectionMatrix();
+    this.zoom = 1;
+    this.railS = 0;
+    this.offscreen.clear();
+    this.fly = null;
+    if (snap) this.snapNext = true;
+    else this.blendRate = 1.5;
+  }
+
+  /** Static (optionally slowly orbiting) shot. */
+  setShot(position: THREE.Vector3, lookAt: THREE.Vector3, opts?: { fov?: number; snap?: boolean; orbit?: number }) {
+    this.mode = 'shot';
+    this.fly = null;
+    this.shotPos.copy(position);
+    this.shotLook.copy(lookAt);
+    this.orbit = opts?.orbit ?? 0;
+    this.camera.fov = opts?.fov ?? 50;
+    this.camera.updateProjectionMatrix();
+    if (opts?.snap ?? true) this.snapNext = true;
+    else this.blendRate = 1.5;
+  }
+
+  /** Return to the round's framing mode (after a flyover or shot). */
+  resume(snap = false) {
+    if (this.setup) {
+      this.mode = this.setup.mode === 'rail' && !this.rail ? 'arena' : this.setup.mode;
+      this.camera.fov = this.baseFov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.fly = null;
+    if (snap) this.snapNext = true;
+    else this.blendRate = 1.2;
+  }
+
+  flyover(points: THREE.Vector3[], durationSec: number, done?: () => void) {
+    if (points.length < 2) {
+      done?.();
+      return;
+    }
+    this.mode = 'flyover';
+    this.fly = { curve: new THREE.CatmullRomCurve3(points, false, 'centripetal'), t: 0, dur: durationSec, done };
+    this.snapNext = true;
+  }
+
+  shake(intensity: number, durationSec: number) {
+    if (intensity * 1 >= this.shakeI * (this.shakeT / this.shakeDur)) {
+      this.shakeI = Math.min(1, intensity);
+      this.shakeDur = Math.max(0.05, durationSec);
+      this.shakeT = this.shakeDur;
+    }
+  }
+
+  railProgress(p: THREE.Vector3): number {
+    return this.rail ? this.rail.project(p).s : 0;
+  }
+
+  setAspect(aspect: number) {
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+  }
+
+  update(dt: number, players: readonly Framable[]) {
+    const smooth = (rate: number) => 1 - Math.exp(-rate * dt);
+    switch (this.mode) {
+      case 'flyover': {
+        const f = this.fly!;
+        f.t = Math.min(1, f.t + dt / f.dur);
+        const e = f.t < 0.5 ? 2 * f.t * f.t : 1 - Math.pow(-2 * f.t + 2, 2) / 2;
+        f.curve.getPointAt(e, this.tgtPos);
+        f.curve.getPointAt(Math.min(1, e + 0.08), this.tgtLook);
+        if (e > 0.92) {
+          // Look a bit further along the final direction.
+          _v.subVectors(this.tgtLook, this.tgtPos);
+          if (_v.lengthSq() < 0.01) f.curve.getTangentAt(1, _v);
+          this.tgtLook.copy(this.tgtPos).add(_v.normalize().multiplyScalar(5));
+        }
+        this.tgtLook.y -= 1.5;
+        if (f.t >= 1) {
+          const done = f.done;
+          this.fly = null;
+          this.resume(false);
+          done?.();
+        }
+        break;
+      }
+      case 'shot': {
+        this.tgtLook.copy(this.shotLook);
+        if (this.orbit) {
+          _v.subVectors(this.shotPos, this.shotLook).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.orbit * dt);
+          this.shotPos.copy(this.shotLook).add(_v);
+        }
+        this.tgtPos.copy(this.shotPos);
+        break;
+      }
+      case 'fixed': {
+        this.tgtPos.copy(this.setup?.position ?? DEFAULT_OFFSET);
+        this.tgtLook.copy(this.setup?.lookAt ?? new THREE.Vector3());
+        break;
+      }
+      case 'rail':
+        this.updateRail(dt, players, smooth);
+        break;
+      case 'arena':
+        this.updateArena(dt, players, smooth);
+        break;
+    }
+
+    if (this.snapNext) {
+      this.pos.copy(this.tgtPos);
+      this.look.copy(this.tgtLook);
+      this.snapNext = false;
+      this.blendRate = 8;
+    } else {
+      const fast = this.mode === 'flyover' ? 30 : 8;
+      this.blendRate = Math.min(fast, this.blendRate + dt * 4);
+      const k = smooth(this.blendRate);
+      this.pos.lerp(this.tgtPos, k);
+      this.look.lerp(this.tgtLook, k);
+    }
+
+    this.camera.position.copy(this.pos);
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      this.shakeClock += dt;
+      const a = this.shakeI * 0.45 * Math.max(0, this.shakeT / this.shakeDur);
+      const c = this.shakeClock * 40;
+      this.camera.position.x += Math.sin(c * 1.1) * a;
+      this.camera.position.y += Math.sin(c * 1.7 + 1) * a * 0.7;
+      this.camera.position.z += Math.sin(c * 1.3 + 2) * a * 0.5;
+    }
+    this.camera.lookAt(this.look);
+    this.camera.updateMatrixWorld();
+
+    // Ground-plane basis for controls.
+    this.camera.getWorldDirection(_v);
+    _v.y = 0;
+    if (_v.lengthSq() < 0.01) _v.set(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0);
+    if (_v.lengthSq() > 1e-4) {
+      this.forward.copy(_v.normalize());
+      this.right.set(-this.forward.z, 0, this.forward.x);
+    }
+  }
+
+  /** Screen-space extent of `players` seen from focus + offVec·zoom (1 = touching the safe frame). */
+  private extent(focus: THREE.Vector3, offVec: THREE.Vector3, zoom: number, players: readonly Framable[]): number {
+    const c = this.scratch;
+    c.fov = this.camera.fov;
+    c.aspect = this.camera.aspect;
+    c.updateProjectionMatrix();
+    c.position.copy(focus).addScaledVector(offVec, zoom);
+    c.lookAt(focus);
+    c.updateMatrixWorld();
+    let ext = 0;
+    for (const p of players) {
+      for (const h of [0.1, 2.0]) {
+        _ndc.copy(p.position);
+        _ndc.y += h;
+        _ndc.project(c);
+        if (_ndc.z > 1) return 3;
+        // Keep clear of the HUD at the top and leave room for name tags.
+        ext = Math.max(ext, Math.abs(_ndc.x) / 0.82, _ndc.y > 0 ? _ndc.y / 0.68 : -_ndc.y / 0.84);
+      }
+    }
+    return ext;
+  }
+
+  /** Zoom (offset scale) that fits everyone on screen; converges over frames (or instantly on snap). */
+  private fitZoom(focus: THREE.Vector3, offVec: THREE.Vector3, players: readonly Framable[], min: number, max: number) {
+    let z = this.zoom;
+    if (!players.length) return z;
+    const iters = this.snapNext ? 8 : 2;
+    for (let i = 0; i < iters; i++) {
+      const e = this.extent(focus, offVec, z, players);
+      z = THREE.MathUtils.clamp(z * Math.pow(Math.max(e, 0.3), 0.8), min, max);
+    }
+    return z;
+  }
+
+  private smoothZoom(target: number, dt: number) {
+    if (this.snapNext) {
+      this.zoom = target;
+      return;
+    }
+    // Zoom out quickly (don't lose anyone), zoom in gently.
+    const rate = target > this.zoom ? 2.4 : 0.9;
+    this.zoom += (target - this.zoom) * (1 - Math.exp(-rate * dt));
+  }
+
+  private updateRail(dt: number, players: readonly Framable[], smooth: (r: number) => number) {
+    const rail = this.rail!;
+    const WINDOW = 18;
+    if (players.length) {
+      let maxS = -Infinity;
+      let minS = Infinity;
+      const ss: number[] = [];
+      for (const p of players) {
+        const s = rail.project(p.position).s;
+        ss.push(s);
+        maxS = Math.max(maxS, s);
+        minS = Math.min(minS, s);
+      }
+      const lo = Math.max(minS, maxS - WINDOW);
+      const centerS = (lo + maxS) / 2 + 1.0;
+      const base = rail.at(centerS, new THREE.Vector3());
+      // Lateral/vertical offset of the framed players from the rail.
+      const lat = new THREE.Vector3();
+      const framed: Framable[] = [];
+      players.forEach((p, i) => {
+        if (ss[i] < lo - 0.5) return;
+        rail.at(ss[i], _v);
+        lat.add(_v2.subVectors(p.position, _v));
+        framed.push(p);
+      });
+      if (framed.length) lat.divideScalar(framed.length);
+      lat.y *= 0.5;
+      if (lat.length() > 6) lat.setLength(6);
+      const target = base.add(lat);
+      const firstFrame = this.snapNext;
+      const k = firstFrame ? 1 : smooth(3.2);
+      this.railS += (centerS - this.railS) * k;
+      this.focus.lerp(target, k);
+      if (firstFrame) this.focus.copy(target);
+      const yawT = rail.yawAt(this.railS);
+      this.yaw += wrap(yawT - this.yaw) * (firstFrame ? 1 : smooth(1.5));
+      const offVec = _v.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw).clone();
+      this.smoothZoom(this.fitZoom(target, offVec, framed, 0.8, 1.9), dt);
+    }
+    _v.copy(this.offset).multiplyScalar(this.zoom).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+    this.tgtPos.copy(this.focus).add(_v);
+    this.tgtLook.copy(this.focus);
+  }
+
+  private updateArena(dt: number, players: readonly Framable[], smooth: (r: number) => number) {
+    const center = this.setup?.center ?? new THREE.Vector3();
+    const target = new THREE.Vector3();
+    if (players.length) {
+      for (const p of players) target.add(p.position);
+      target.divideScalar(players.length);
+      target.lerp(center, 0.3);
+    } else target.copy(center);
+    const firstFrame = this.snapNext;
+    if (firstFrame) this.focus.copy(target);
+    else this.focus.lerp(target, smooth(2.5));
+    this.smoothZoom(this.fitZoom(target, this.offset, players, 0.7, 2.2), dt);
+    this.tgtPos.copy(this.focus).addScaledVector(this.offset, this.zoom);
+    this.tgtLook.copy(this.focus);
+  }
+
+  /** Rail mode: players behind the camera window and off-screen for > `limit` seconds. */
+  stragglers<T extends Framable>(dt: number, players: readonly T[], limit = 2): T[] {
+    if (this.mode !== 'rail' || !this.rail) {
+      this.offscreen.clear();
+      return [];
+    }
+    const out: T[] = [];
+    for (const p of players) {
+      _ndc.copy(p.position).setY(p.position.y + 0.7).project(this.camera);
+      const off = _ndc.z > 1 || Math.abs(_ndc.x) > 1.08 || Math.abs(_ndc.y) > 1.12;
+      const behind = this.rail.project(p.position).s < this.railS - 3;
+      const t = off && behind ? (this.offscreen.get(p.id) ?? 0) + dt : 0;
+      if (t > limit) {
+        out.push(p);
+        this.offscreen.set(p.id, 0);
+      } else this.offscreen.set(p.id, t);
+    }
+    return out;
+  }
+
+  /** Is a world point inside the current view (with margin)? */
+  isVisible(p: THREE.Vector3, margin = 0.9): boolean {
+    _ndc.copy(p).project(this.camera);
+    return _ndc.z < 1 && Math.abs(_ndc.x) < margin && Math.abs(_ndc.y) < margin;
+  }
+}
+
+function wrap(a: number) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}

@@ -117,6 +117,13 @@ async function run(tv: Page) {
     await phone.tap('[data-key=jump]');
     await tv.waitForFunction(() => (window as any).__game.roster.players[0].source.latch.jump);
     await advance(1);
+    // A phone tap is a short hop (~0.9 m): it lands below the 7 m/s the 'land' sound needs, and
+    // what the first real round's ground does varies. Drop the player 4 m so landing is deterministic.
+    await tv.evaluate(() => {
+      const p = (window as any).__game.director.runtime.players[0];
+      p.teleport(p.position.clone().setY(p.position.y + 4));
+    });
+    await advance(1.5);
     await tv.evaluate(() => {
       const rt = (window as any).__game.director.runtime;
       const p = rt.players[0];
@@ -146,7 +153,8 @@ async function run(tv: Page) {
       }
     }
     const sounds: string[] = await tv.evaluate(() => [...(window as any).__game.sounds]);
-    for (const s of ['join', 'countdown-tick', 'countdown-go', 'jump', 'land', 'bonk']) assert(sounds.includes(s), s);
+    const missing = ['join', 'countdown-tick', 'countdown-go', 'jump', 'land', 'bonk'].filter(s => !sounds.includes(s));
+    assert.deepEqual(missing, [], `sounds never played: ${missing.join(', ')} (played: ${sounds.join(', ')})`);
     if (late) assert(sounds.includes('finish'));
     if (!values.rounds && sounds.includes('splash')) console.log('Fall and respawn audio verified');
     await tv.reload();

@@ -8,7 +8,7 @@ export interface Framable {
   readonly position: THREE.Vector3;
 }
 
-type Mode = 'rail' | 'arena' | 'fixed' | 'flyover' | 'shot';
+type Mode = 'rail' | 'arena' | 'fixed' | 'flyover' | 'shot' | 'spotlight';
 
 const DEFAULT_OFFSET = new THREE.Vector3(0, 10, 13);
 const _v = new THREE.Vector3();
@@ -98,7 +98,10 @@ export class CameraDirector {
   private readonly lateral = new THREE.Vector3();
   private readonly railOffset = new THREE.Vector3();
   private trailingEdge = 0;
+  private fitSpan = 8;
   private lift = 0;
+  private spot: { target: Framable; offset: THREE.Vector3; height: number; fov: number } | null = null;
+  private spotYaw = 0;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 600);
@@ -108,6 +111,24 @@ export class CameraDirector {
   /** Current rail focus arc length (rail mode). */
   get focusS() {
     return this.railS;
+  }
+
+  /** Where the framed action is (for the shadow camera). False during flyovers and shots. */
+  shadowFocus(out: THREE.Vector3): boolean {
+    switch (this.mode) {
+      case 'rail':
+      case 'arena':
+        out.copy(this.focus);
+        return true;
+      case 'fixed':
+        out.copy(this.setup?.lookAt ?? this.look);
+        return true;
+      case 'spotlight':
+        out.copy(this.look);
+        return true;
+      default:
+        return false;
+    }
   }
 
   setRound(setup: CameraSetup, snap = true) {
@@ -142,8 +163,30 @@ export class CameraDirector {
     else this.blendRate = 1.5;
   }
 
+  /**
+   * Close-up on one player (final-round winner): the camera sits `offset` away in rail-local
+   * space (-Z = course forward) and holds until resume(). The default is just behind and above
+   * the winner: whatever they reached (the star) is the backdrop, and the standing celebrate
+   * emote turns them to face the camera.
+   */
+  spotlight(target: Framable, opts?: { offset?: THREE.Vector3; height?: number; fov?: number }) {
+    this.mode = 'spotlight';
+    this.fly = null;
+    this.spot = {
+      target,
+      offset: (opts?.offset ?? new THREE.Vector3(1.0, 1.5, 4.4)).clone(),
+      height: opts?.height ?? 1.25,
+      fov: opts?.fov ?? 42,
+    };
+    this.spotYaw = this.rail ? this.rail.yawAt(this.rail.project(target.position).s) : this.yaw;
+    this.camera.fov = this.spot.fov;
+    this.camera.updateProjectionMatrix();
+    this.blendRate = 1.2;
+  }
+
   /** Return to the round's framing mode (after a flyover or shot). */
   resume(snap = false) {
+    this.spot = null;
     if (this.setup) {
       this.mode = this.setup.mode === 'rail' && !this.rail ? 'arena' : this.setup.mode;
       this.camera.fov = this.baseFov;
@@ -212,6 +255,13 @@ export class CameraDirector {
           this.shotPos.copy(this.shotLook).add(_v);
         }
         this.tgtPos.copy(this.shotPos);
+        break;
+      }
+      case 'spotlight': {
+        const sp = this.spot!;
+        this.tgtLook.copy(sp.target.position).y += sp.height;
+        _v.copy(sp.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.spotYaw);
+        this.tgtPos.copy(sp.target.position).add(_v);
         break;
       }
       case 'fixed': {
@@ -305,7 +355,11 @@ export class CameraDirector {
   private updateRail(dt: number, players: readonly Framable[], smooth: (r: number) => number) {
     const rail = this.rail!;
     const front = this.offset.z < 0;
+    // Zoom-to-fit only keeps `fitWindow` metres behind the leader in frame, so the leading pack
+    // stays big enough to read faces. Runners further back may sit off the top of the screen;
+    // they are only sent back to the pack beyond `windowLength`.
     const windowLength = front ? 15 : 18;
+    const fitWindow = Math.min(windowLength, this.setup?.window ?? (front ? 11 : 18));
     if (players.length) {
       let maxS = -Infinity;
       let minS = Infinity;
@@ -317,7 +371,16 @@ export class CameraDirector {
         minS = Math.min(minS, s);
       }
       this.trailingEdge = maxS - windowLength;
-      const lo = Math.max(minS, this.trailingEdge);
+      // Leaders first, but never leave most of the room off-screen: widen the fit (up to +4 m)
+      // until at least half of the runners are in frame.
+      let fit = fitWindow;
+      if (ss.length > 2) {
+        const sorted = [...ss].sort((a, b) => b - a);
+        const median = maxS - sorted[Math.ceil(ss.length / 2) - 1];
+        fit = Math.min(windowLength, fitWindow + 4, Math.max(fitWindow, median + 0.5));
+      }
+      this.fitSpan += (fit - this.fitSpan) * (this.snapNext ? 1 : smooth(1.2));
+      const lo = Math.max(minS, maxS - this.fitSpan);
       const lead = this.setup?.lead ?? (front ? 3.5 : 1);
       const centerS = Math.min(rail.total, (lo + maxS) / 2 + lead);
       const base = rail.at(centerS, this.base);
@@ -346,7 +409,8 @@ export class CameraDirector {
       this.lift += (THREE.MathUtils.clamp(rise * 1.6, 0, 5) - this.lift) * k;
       const offVec = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
       offVec.y += this.lift;
-      this.smoothZoom(this.fitZoom(this.focus, offVec, framed, front ? 0.72 : 0.8, 2.3, front ? 3.6 : 0), dt);
+      const minZoom = this.setup?.minZoom ?? (front ? 0.72 : 0.8);
+      this.smoothZoom(this.fitZoom(this.focus, offVec, framed, minZoom, this.setup?.maxZoom ?? 2.3, front ? 3.6 : 0), dt);
     }
     _v.copy(this.railOffset).multiplyScalar(this.zoom);
     this.tgtPos.copy(this.focus).add(_v);
@@ -364,7 +428,7 @@ export class CameraDirector {
     const firstFrame = this.snapNext;
     if (firstFrame) this.focus.copy(target);
     else this.focus.lerp(target, smooth(2.5));
-    this.smoothZoom(this.fitZoom(target, this.offset, players, 0.7, 2.2), dt);
+    this.smoothZoom(this.fitZoom(target, this.offset, players, this.setup?.minZoom ?? 0.7, this.setup?.maxZoom ?? 2.2), dt);
     this.tgtPos.copy(this.focus).addScaledVector(this.offset, this.zoom);
     this.tgtLook.copy(this.focus);
   }

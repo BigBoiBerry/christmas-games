@@ -148,8 +148,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }));
     },
     camera: {
-      mode: 'rail', rail: [V(0, -4, 5), V(0, -4, -358), V(0, dock - 4, -395), V(0, dock - 4, -426)],
-      offset: V(0, 11, -18), fov: 56,
+      // Rail at face height so the focus sits on the pack (not metres below it).
+      mode: 'rail', rail: [V(0, 0.9, 5), V(0, 0.9, -358), V(0, dock + 0.9, -395), V(0, dock + 0.9, -426)],
+      offset: V(0, 6.8, -12), fov: 54, window: 8, minZoom: 0.8,
     },
     killY: -7,
     botPath: path,
@@ -181,6 +182,7 @@ export default {
   howTo: 'Ride the green belts. DIVE under stamps, JUMP the rolls and beat the trains to the sleigh!',
   environment: 'workshop',
   kind: 'race',
+  props: ['sleigh'],
   timeLimitSec: 100,
   create: build,
 } satisfies RoundDefinition;

@@ -33,8 +33,11 @@ export interface ShowDeps {
   roster: Roster;
   params: Params;
   format: ShowFormat;
+  /** Compile the character shader variants (crown, team colours, FX) once, so nothing compiles mid-round. */
+  warmVisual?: (p: PlayerController) => void;
 }
 
+const _focus = new THREE.Vector3();
 const MUSIC: Record<string, MusicTrack> = { race: 'race', survival: 'survival', team: 'team', final: 'final' };
 
 // A stalled dynamic import or round asset should never lock out the TV controls.
@@ -71,7 +74,12 @@ export class ShowDirector {
   private join: { url?: string; room?: string } = {};
   private netState: NetState = 'connecting';
   private autostartAt = -1;
-  private readonly D: { intro: number; countdown: number; outro: number; results: number; standings: number };
+  private readonly D: { intro: number; countdown: number; outro: number; finalOutro: number; results: number; standings: number };
+  private outroLen = 0;
+  private winner: PlayerController | null = null;
+  private winnerT = 0;
+  private winnerFx = 0;
+  private warmed = false;
   private podiumConfettiT = 0;
   private svc: RuntimeServices;
   private awaitingRoom = true;
@@ -79,7 +87,7 @@ export class ShowDirector {
 
   constructor(private d: ShowDeps) {
     const f = d.params.fast ? 0.5 : 1;
-    this.D = { intro: 7 * f, countdown: 3, outro: 2.5 * f, results: 8 * f, standings: 6 * f };
+    this.D = { intro: 7 * f, countdown: 3, outro: 2.5 * f, finalOutro: 6.5 * f, results: 8 * f, standings: 6 * f };
     this.svc = {
       scene: d.scene,
       art: d.art,
@@ -403,6 +411,8 @@ export class ShowDirector {
     const rt = new RoundRuntime(def, participants, this.svc, { teams });
     rt.onEnded = () => this.onRoundEnded();
     this.runtime = rt;
+    this.winner = null;
+    if (def.props?.length) await loadWithTimeout(this.d.art.preload([...def.props]), entry.id).catch(() => {});
     await loadWithTimeout(rt.load(), entry.id);
     this.info = { id: def.id, title: def.title, kind: def.kind, tagline: def.tagline, howTo: def.howTo, index: i + 1, total };
     this.isFinal = isFinal;
@@ -485,8 +495,40 @@ export class ShowDirector {
     this.ending = true;
     this.endT = 0;
     this.highlights.record(rt);
+    this.outroLen = this.D.outro;
+    this.winner = null;
+    // Finals: hold on the winner (close-up, celebrate, confetti) instead of following the pack.
+    const champ = rt.def.kind === 'final' ? rt.finishOrder[0] : undefined;
+    if (champ?.visual && champ.attached) {
+      this.winner = champ;
+      this.winnerT = 0;
+      this.winnerFx = 0;
+      this.outroLen = this.D.finalOutro;
+      rt.keepVisible(champ);
+      this.d.camera.spotlight(champ);
+      champ.visual.emote('celebrate');
+      this.d.ui.announce(`${champ.profile.name} wins the star!`, this.outroLen - 0.6);
+      return;
+    }
     this.d.ui.announce(pickLine('round-over'), Math.min(2, this.D.outro - 0.4));
     this.d.camera.shake(0.15, 0.3);
+  }
+
+  /** Winner moment: keep celebrating and throwing confetti while the outro runs. */
+  private winnerMoment(dt: number) {
+    const w = this.winner;
+    if (!w?.visual) return;
+    this.winnerT += dt;
+    this.winnerFx -= dt;
+    if (this.winnerFx <= 0) {
+      this.winnerFx = 0.75;
+      const a = this.winnerT * 2.4;
+      this.d.art.effects.confetti(this.d.scene, w.position.clone().add(new THREE.Vector3(Math.cos(a) * 0.9, 2.3, Math.sin(a) * 0.9)));
+    }
+    // Re-trigger the emote when it ends: celebrate, then a dance.
+    if (this.winnerT > 0.1 && Math.floor(this.winnerT / 2.2) !== Math.floor((this.winnerT - dt) / 2.2)) {
+      w.visual.emote(Math.floor(this.winnerT / 2.2) % 2 ? 'dance' : 'celebrate');
+    }
   }
 
   private enterResults() {
@@ -633,11 +675,19 @@ export class ShowDirector {
         }
         const n = rt.players.length;
         if (rt.def.kind === 'survival') this.d.ui.setCounter(`Alive: ${rt.players.filter((p) => p.status === 'playing').length}/${n}`);
-        else if (rt.def.kind === 'race' || rt.def.kind === 'final') this.d.ui.setCounter(`Finished: ${rt.finishOrder.length}/${n}`);
+        else if (rt.def.kind === 'final') {
+          // One slot: whoever grabs it wins.
+          const champ = rt.finishOrder[0];
+          this.d.ui.setCounter(champ ? `★ ${champ.profile.name}` : '★ Winner: ?');
+        } else if (rt.def.kind === 'race') {
+          const need = Math.max(1, Math.min(n, rt.def.raceQualifyCount?.(n) ?? n));
+          this.d.ui.setCounter(`Finished: ${rt.finishOrder.length}/${need}`);
+        }
         else if (rt.teams.length) this.d.ui.setCounter(rt.teams.map((t) => `${t.name.replace('Team ', '')} ${t.score}`).join(' · '));
         if (this.ending) {
           this.endT += dt;
-          if (this.endT >= this.D.outro) this.enterResults();
+          this.winnerMoment(dt);
+          if (this.endT >= (this.outroLen || this.D.outro)) this.enterResults();
         }
         break;
       }
@@ -665,9 +715,22 @@ export class ShowDirector {
 
   render(dt: number, alpha: number) {
     const rt = this.runtime;
+    if (!this.warmed && this.d.warmVisual) {
+      // Once the first character is in the scene, compile its shader variants (see main.ts).
+      const p = this.players.find((q) => q.visual?.object.parent);
+      if (p) {
+        this.warmed = true;
+        this.d.warmVisual(p);
+      }
+    }
     if (rt) rt.render(dt, alpha);
     else for (const p of this.players) p.renderIdle(dt);
     this.d.camera.update(dt, rt?.framed() ?? []);
+    if (rt && this.d.camera.shadowFocus(_focus)) {
+      // Keep the shadow box on the action: tight = crisp shadows on the faces we care about.
+      const dist = this.d.camera.camera.position.distanceTo(_focus);
+      rt.setShadowFocus(_focus, THREE.MathUtils.clamp(dist * 1.4 + 6, 20, 30));
+    }
     this.d.tags.update(dt, this.d.camera.camera, rt?.players ?? [], window.innerWidth, window.innerHeight);
     this.d.ui.tick(dt);
   }

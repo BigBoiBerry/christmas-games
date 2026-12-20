@@ -451,7 +451,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   physics.addSensor(R.ColliderDesc.ball(TOUCH_REACH), STAR_CENTER, { onEnter: (p) => win(p) });
 
   return {
-    camera: { mode: 'rail', rail: courseRail(summit), offset: v(3.5, 7.5, -20), fov: 52 },
+    camera: { mode: 'rail', rail: courseRail(summit), offset: v(2.4, 5.6, -12), fov: 52, window: 9, minZoom: 0.8 },
     introFlyover: flyover(),
     botPath: bots,
     killY: -3.8,
@@ -588,6 +588,7 @@ const round: RoundDefinition = {
   tagline: 'The crown waits at the top of the tallest tree.',
   howTo: 'Race up the branches. Jump the gaps and touch or GRAB the star.',
   environment: 'starry-night',
+  props: ['star', 'ornament'],
   timeLimitSec: TIME_LIMIT,
   raceQualifyCount: () => 1,
   create,

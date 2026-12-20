@@ -72,19 +72,19 @@ void main() {
     col += vec3(0.85, 0.9, 1.0) * star * tw * (1.2 + big * 3.0) * smoothstep(0.02, 0.25, h) * uStars;
   }
 
-  // aurora curtains
-  if (uAurora > 0.0 && h > 0.02) {
+  // aurora: wavy ribbons seen on stacked layers, with vertical ray streaks
+  if (uAurora > 0.0 && h > 0.0) {
     vec3 acc = vec3(0.0);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 10; i++) {
       float fi = float(i);
-      float ht = 1.0 + fi * 0.09;
-      vec2 p = d.xz * (ht / h) * 0.55;
-      float n = fbm2(p * vec2(0.9, 2.2) + vec2(uTime * 0.025, fi * 0.13 + uTime * 0.01));
-      float band = smoothstep(0.52, 0.8, n) * (1.0 - smoothstep(0.8, 1.0, n));
-      vec3 ac = mix(vec3(0.15, 1.0, 0.55), vec3(0.55, 0.3, 1.0), fi / 8.0);
-      acc += ac * band * (1.0 - fi / 9.0) * 0.32;
+      vec2 q = d.xz / (h + 0.18) * (1.0 + fi * 0.035);
+      float wave = q.y * 1.1 + sin(q.x * 0.55 + uTime * 0.06) * 0.9 + (fbm2(q * 0.45 + vec2(uTime * 0.02, 0.0)) - 0.5) * 1.6 - 1.4;
+      float ribbon = exp(-abs(wave) * 5.5);
+      float rays = 0.55 + 0.45 * vn(vec2(q.x * 9.0 + q.y * 2.0, fi * 0.5 + uTime * 0.15));
+      vec3 ac = mix(vec3(0.1, 1.0, 0.55), vec3(0.6, 0.25, 1.0), smoothstep(2.0, 9.0, fi));
+      acc += ac * ribbon * rays * (1.0 - fi / 11.0) * 0.14;
     }
-    float aMask = smoothstep(0.03, 0.25, h) * (1.0 - smoothstep(0.55, 0.95, h));
+    float aMask = smoothstep(0.02, 0.2, h) * (1.0 - smoothstep(0.6, 0.95, h));
     col += acc * aMask * uAurora;
   }
 

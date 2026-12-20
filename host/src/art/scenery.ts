@@ -144,9 +144,11 @@ export function mountainRing(p: MountainParams): THREE.Mesh {
         const fade = THREE.MathUtils.clamp(1 - (y - bot) / (L.h - bot), 0, 1); // haze near the foot
         return cc.lerp(haze, L.haze + fade * 0.35);
       };
+      // lit / shadow side of each slope (fake key light from the left)
+      const shade = 1 + THREE.MathUtils.clamp((h1 - h0) / 6, -1, 1) * 0.16;
       const push = (x: number, y: number, z: number) => {
         pos.push(x, y, z);
-        const cc = c(y);
+        const cc = c(y).multiplyScalar(shade);
         col.push(cc.r, cc.g, cc.b);
       };
       const m0 = Math.min(h0, snowLine);

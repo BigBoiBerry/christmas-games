@@ -41,6 +41,7 @@ export interface PresetConfig {
   scatter: ScatterParams | null;
   ground: { material: MaterialName; tile: number; drop: number } | null;
   hall?: boolean;
+  bakeGround?: THREE.ColorRepresentation;
 }
 
 const deg = THREE.MathUtils.degToRad;
@@ -284,7 +285,8 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
     try {
       const pm = new THREE.PMREMGenerator(ctx.renderer);
       const s2 = new THREE.Scene();
-      const bake = new Sky(cfg.sky, 50);
+      // below the horizon the env map sees lit snow (so metals/gold don't reflect a black void)
+      const bake = new Sky({ ...cfg.sky, ground: cfg.bakeGround ?? new THREE.Color(cfg.hemi.ground).lerp(new THREE.Color(cfg.fog.color), 0.5).lerp(new THREE.Color('#ffffff'), 0.35) }, 50);
       bake.sunDir.set(0.3, 0.6, -0.75).normalize();
       s2.add(bake.mesh);
       // a bright warm "bounce" patch low on the horizon so metals catch a highlight
@@ -498,14 +500,15 @@ function buildHall() {
   group.name = 'art:hall';
   const R = 70;
   const H = 34;
-  const wallMat = createMaterial('dark-wood', { tileSize: 5 });
+  const wallMat = createMaterial('dark-wood', { tileSize: 5, color: '#9a7a62' });
   wallMat.side = THREE.BackSide;
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 32, 1, true), wallMat);
   wall.position.y = H / 2;
   group.add(wall);
   // tall glowing windows showing a snowy night outside + warm lamp globes hung high
-  const winGeo = new THREE.PlaneGeometry(6, 12);
-  const winMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#5d86d8').multiplyScalar(1.6), side: THREE.DoubleSide, fog: true });
+  const winGeo = new THREE.PlaneGeometry(6, 11);
+  const winTex = windowTexture();
+  const winMat = new THREE.MeshBasicMaterial({ map: winTex, color: new THREE.Color(1.5, 1.5, 1.5), side: THREE.DoubleSide, fog: true });
   const N = 20;
   const wins = new THREE.InstancedMesh(winGeo, winMat, N);
   const m = new THREE.Matrix4();
@@ -568,6 +571,7 @@ function buildHall() {
       wallMat.dispose();
       winGeo.dispose();
       winMat.dispose();
+      winTex.dispose();
       lampGeo.dispose();
       lampMat.dispose();
       cordGeo.dispose();
@@ -577,4 +581,72 @@ function buildHall() {
       cords.dispose();
     },
   };
+}
+
+/** Arched factory window: snowy night outside, mullions, snow on the sill. Opaque canvas. */
+function windowTexture(): THREE.CanvasTexture {
+  const W = 128;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#2a1810';
+  g.fillRect(0, 0, W, H);
+  const pad = 10;
+  const arch = (inset: number) => {
+    g.beginPath();
+    g.moveTo(pad + inset, H - pad - inset);
+    g.lineTo(pad + inset, W / 2);
+    g.arc(W / 2, W / 2, W / 2 - pad - inset, Math.PI, 0);
+    g.lineTo(W - pad - inset, H - pad - inset);
+    g.closePath();
+  };
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#16224f');
+  sky.addColorStop(0.7, '#3f5fae');
+  sky.addColorStop(1, '#8fb0e8');
+  arch(0);
+  g.fillStyle = sky;
+  g.fill();
+  g.save();
+  arch(0);
+  g.clip();
+  // distant snowy hills + flakes
+  g.fillStyle = '#c9d8f4';
+  g.beginPath();
+  g.moveTo(0, H);
+  for (let x = 0; x <= W; x += 8) g.lineTo(x, H - 46 - Math.sin(x * 0.07) * 10 - Math.sin(x * 0.19) * 4);
+  g.lineTo(W, H);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 37.7) % W;
+    const y = (i * 91.3) % (H - 40);
+    g.globalAlpha = 0.5 + ((i * 13) % 10) / 20;
+    g.fillRect(x, y, 2, 2);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+  // mullions
+  g.strokeStyle = '#3a2216';
+  g.lineWidth = 7;
+  arch(0);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(W / 2, 12);
+  g.lineTo(W / 2, H - pad);
+  for (const y of [W / 2, H * 0.55, H * 0.78]) {
+    g.moveTo(pad, y);
+    g.lineTo(W - pad, y);
+  }
+  g.stroke();
+  // snow on the sill
+  g.fillStyle = '#f4f8ff';
+  g.beginPath();
+  g.ellipse(W / 2, H - pad - 2, W / 2 - 4, 9, 0, Math.PI, 0);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

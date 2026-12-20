@@ -69,10 +69,13 @@ const CATALOGUE: Record<PropName, Source> = {
 
 // ---- Kenney material ---------------------------------------------------------------------------
 
-let kenneyMat: THREE.MeshStandardMaterial | null = null;
-function kenneyMaterial(): THREE.MeshStandardMaterial {
-  if (kenneyMat) return kenneyMat;
-  const tex = new THREE.TextureLoader().load(COLORMAP);
+let kenneyMat: Promise<THREE.MeshStandardMaterial> | null = null;
+function kenneyMaterial(): Promise<THREE.MeshStandardMaterial> {
+  kenneyMat ??= makeKenneyMaterial();
+  return kenneyMat;
+}
+async function makeKenneyMaterial(): Promise<THREE.MeshStandardMaterial> {
+  const tex = await new THREE.TextureLoader().loadAsync(COLORMAP);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
@@ -82,7 +85,6 @@ function kenneyMaterial(): THREE.MeshStandardMaterial {
   m.name = 'art:kenney';
   // slightly richer palette + snow glints on near-white texels
   applyArtShader(m, { sparkle: 0.8, sparkleWhiteOnly: true, rim: 1.0 });
-  kenneyMat = m;
   return m;
 }
 
@@ -91,9 +93,8 @@ manager.setURLModifier((url) => (url.endsWith('colormap.png') ? COLORMAP : url))
 const loader = new GLTFLoader(manager);
 
 async function loadKenney(url: string): Promise<THREE.Object3D> {
-  const gltf = await loader.loadAsync(url);
+  const [gltf, mat] = await Promise.all([loader.loadAsync(url), kenneyMaterial()]);
   const root = gltf.scene;
-  const mat = kenneyMaterial();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;

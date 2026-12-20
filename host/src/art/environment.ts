@@ -64,14 +64,14 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     },
     skyAzimuth: 25,
     skyElevation: 2,
-    fog: { color: '#8f86b4', near: 40, far: 210 },
-    hemi: { sky: '#8ea0e8', ground: '#4a3a52', intensity: 1.05 },
+    fog: { color: '#9890b8', near: 40, far: 210 },
+    hemi: { sky: '#98a8e4', ground: '#4f4150', intensity: 1.05 },
     key: { color: '#ffc792', intensity: 2.3, azimuth: 35, elevation: 38 },
     envIntensity: 0.55,
     rim: { color: '#ffb98a', strength: 0.55 },
     sparkle: 0.8,
     glowScale: 1.3,
-    grade: { exposure: 1.05, saturation: 1.12, contrast: 1.04, tint: '#fff4ec', lift: '#0d0a1c', vignette: 0.35, bloom: 0.9, bloomThreshold: 1.0 },
+    grade: { exposure: 1.05, saturation: 1.1, contrast: 1.04, tint: '#fff6ee', lift: '#0d0a1c', vignette: 0.35, bloom: 0.9, bloomThreshold: 1.0 },
     snow: { count: 2600, color: '#ffffff', size: 0.09, fall: 0.9, sway: 0.5, opacity: 0.85 },
     mountains: { near: '#5c5a93', far: '#8a7fb2', snow: '#d9d4f0', haze: '#a690b8', height: 70, seed: 3 },
     scatter: { pines: 0.5, houses: 0.12, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3.5, wallTints: ['#ffe7c9', '#f6b1a0', '#c9e1c1', '#bcd2f2', '#ffd890'], radius: 220, cell: 11 },
@@ -256,8 +256,10 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
   // sky
   const sky = new Sky(cfg.sky);
   group.add(sky.mesh);
-  scene.background = new THREE.Color(cfg.fog.color);
-  scene.fog = new THREE.Fog(cfg.fog.color, cfg.fog.near, cfg.fog.far);
+  const background = new THREE.Color(cfg.fog.color);
+  const fog = new THREE.Fog(cfg.fog.color, cfg.fog.near, cfg.fog.far);
+  scene.background = background;
+  scene.fog = fog;
 
   // lights
   const hemi = new THREE.HemisphereLight(cfg.hemi.sky, cfg.hemi.ground, cfg.hemi.intensity);
@@ -392,6 +394,9 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
       if ((frames === 2 || frames === 20 || frames === 90 || frames === 300) && boundsDone < 4) {
         boundsDone++;
         measurePlayArea();
+        // pre-compile every program in the scene (incl. off-screen course parts and late props)
+        // so nothing compiles mid-race. Same HDR target state as the post-FX scene pass.
+        if (ctx.renderer) warmPrograms(ctx.renderer, scene, camera);
       }
       globalUniforms.uArtTime.value += dt;
       sky.update(dt, camera);
@@ -466,11 +471,26 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
         scene.environment = prev.environment;
         scene.environmentIntensity = prev.envI;
       }
-      scene.fog = prev.fog;
-      scene.background = prev.background;
+      // only restore if a newer environment hasn't taken over in the meantime
+      if (scene.fog === fog) scene.fog = prev.fog;
+      if (scene.background === background) scene.background = prev.background;
     },
   };
   return handle;
+}
+
+let warmRT: THREE.WebGLRenderTarget | null = null;
+function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  warmRT ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const prev = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(warmRT);
+    renderer.compileAsync(scene, camera).catch(() => {});
+  } catch {
+    /* best effort */
+  } finally {
+    renderer.setRenderTarget(prev);
+  }
 }
 
 const _lp = new THREE.Vector3();

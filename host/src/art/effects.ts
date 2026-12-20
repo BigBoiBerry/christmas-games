@@ -323,10 +323,17 @@ export class Effects {
       tmp.add(o);
       o.visible = true;
     }
+    // compile into an HDR target like the post-FX scene pass does (programs differ per target)
+    const prevTarget = renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
     try {
+      renderer.setRenderTarget(rt);
       renderer.compile(tmp, new THREE.PerspectiveCamera(), scene);
     } catch {
       /* best effort */
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      rt.dispose();
     }
     for (const { o, parent, visible } of state) {
       o.visible = visible;

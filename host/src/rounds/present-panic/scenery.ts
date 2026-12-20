@@ -161,7 +161,7 @@ export function buildScenery(ctx: RoundContext): Scenery {
     const roofH = 2.2 + h.w * 0.12;
     hRoof.push(local(h, 0, h.h + roofH / 2, 0, (h.w * 0.78) / 1, roofH, (h.d * 0.78) / 1, Math.PI / 4));
     hRoofC.push(h.roof);
-    hSnow.push(local(h, 0, h.h + roofH / 2 + 0.28, 0, h.w * 0.66, roofH * 0.9, h.d * 0.66, Math.PI / 4));
+    hSnow.push(local(h, 0, h.h + roofH - roofH * 0.25 + 0.12, 0, h.w * 0.78 * 0.62, roofH * 0.5, h.d * 0.78 * 0.62, Math.PI / 4));
     hChim.push(local(h, h.w * 0.22, h.h + roofH * 0.45, h.d * 0.1, 0.7, 1.9, 0.7));
     const cols = Math.max(2, Math.floor(h.w / 2.2));
     for (let i = 0; i < cols; i++) {

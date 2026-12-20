@@ -21,7 +21,7 @@ const GOLD_SIZE = 0.74;
 const CARRY_SPEED = 0.75;
 const GOLD_CARRY_SPEED = 0.68;
 const DELIVER_RADIUS = 2.15; // from sack centre, horizontal
-const SLEIGH_Y = 7.6;
+const SLEIGH_Y = 5.6;
 const SLEIGH_SPEED = 13;
 const SLEIGH_SCALE = 1.35;
 const GRAV = 22;
@@ -79,8 +79,8 @@ interface Marker {
 
 function sackPositions(n: number): [number, number][] {
   if (n <= 2) return [[-10.4, 0.5], [10.4, 0.5]];
-  if (n === 3) return [[-10.4, 2.2], [10.4, 2.2], [0, -6.2]];
-  return [[-10.4, 2.5], [10.4, 2.5], [-4.5, -6.2], [4.5, -6.2]];
+  if (n === 3) return [[-8.8, 2.8], [8.8, 2.8], [0, -8]];
+  return [[-9, 3], [9, 3], [-4.5, -8], [4.5, -8]];
 }
 
 function build(ctx: RoundContext): RoundInstance {
@@ -102,7 +102,7 @@ function build(ctx: RoundContext): RoundInstance {
   ringGeo.rotateX(-Math.PI / 2);
   const discGeo = new THREE.CircleGeometry(DELIVER_RADIUS, 40);
   discGeo.rotateX(-Math.PI / 2);
-  const beamGeo = new THREE.CylinderGeometry(0.95, 1.05, 7, 20, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(0.95, 1.05, 4.6, 20, 1, true);
   const teamViews = teams.length ? teams : (Array.from({ length: nTeams }, (_, i) => ({ id: i, name: `Team ${i + 1}`, color: ['#e63946', '#3a86ff', '#2b9348', '#f4b400'][i], players: [], score: 0 })) as Team[]);
   teamViews.forEach((team, i) => {
     const [sx, sz] = spots[i % spots.length];
@@ -120,9 +120,9 @@ function build(ctx: RoundContext): RoundInstance {
     ring.position.set(sx, 0.1, sz);
     ring.renderOrder = 2;
     root.add(ring);
-    const beamMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(team.color).multiplyScalar(1.3), transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    const beamMat = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(team.color).multiplyScalar(1.3), transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(sx, 3.5 + 2.2, sz);
+    beam.position.set(sx, 2.3, sz);
     root.add(beam);
     // score sprite
     const canvas = document.createElement('canvas');
@@ -130,8 +130,9 @@ function build(ctx: RoundContext): RoundInstance {
     canvas.height = 256;
     const tex = own(new THREE.CanvasTexture(canvas));
     tex.colorSpace = THREE.SRGBColorSpace;
-    const sprite = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })));
+    const sprite = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false })));
     sprite.scale.set(4.4, 2.2, 1);
+    sprite.renderOrder = 10; // always readable, even when the sleigh flies past
     sprite.position.set(sx, 4.5, sz);
     root.add(sprite);
     // solid ball collider so players can't walk through the sack
@@ -345,7 +346,7 @@ function build(ctx: RoundContext): RoundInstance {
       drops.push(lo + ((i + 0.5) / k) * (hi - lo) + (rnd() - 0.5) * 1.8);
     }
     drops.sort((a, b) => dir * (a - b));
-    pass = { dir, z: -4 + rnd() * 3.5, x: -dir * 30, drops, next: 0 };
+    pass = { dir, z: -HZ + 1.2 + rnd() * 2, x: -dir * 30, drops, next: 0 };
     sleigh.group.visible = true;
     sleigh.group.rotation.y = dir === 1 ? 0 : Math.PI;
     sleighVisX = pass.x;
@@ -454,7 +455,7 @@ function build(ctx: RoundContext): RoundInstance {
       fov: 46,
     },
     killY: -10,
-    introFlyover: [V(-30, 11, -20), V(-16, 7, -12), V(8, 8, -10), V(24, 12, 4), V(0, 15, 17.5)],
+    introFlyover: [V(-22, 17, -22), V(-9, 10, -10), V(8, 8, -6), V(18, 12, 6), V(0, 15, 17.5)],
     botTarget(p) {
       return botTarget(p);
     },

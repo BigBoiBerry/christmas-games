@@ -314,6 +314,27 @@ export class Effects {
     }
   }
 
+  /** Compile the effect programs against `scene`'s lights so the first burst doesn't hitch. */
+  warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+    const tmp = new THREE.Scene();
+    const objs = [this.puffs.points, this.sparkles.points, this.confettiFx.mesh];
+    const state = objs.map((o) => ({ o, parent: o.parent, visible: o.visible }));
+    for (const o of objs) {
+      tmp.add(o);
+      o.visible = true;
+    }
+    try {
+      renderer.compile(tmp, new THREE.PerspectiveCamera(), scene);
+    } catch {
+      /* best effort */
+    }
+    for (const { o, parent, visible } of state) {
+      o.visible = visible;
+      if (parent) parent.add(o);
+      else tmp.remove(o);
+    }
+  }
+
   update(dt: number) {
     const d = Math.min(dt, 0.1);
     this.puffs.update(d);

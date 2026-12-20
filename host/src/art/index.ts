@@ -47,6 +47,7 @@ export function createArtKit(opts: ArtKitOptions = {}): ArtKit {
         },
       });
       envs.add(h);
+      if (renderer) effects.warm(renderer, scene);
       const dispose = h.dispose.bind(h);
       h.dispose = () => {
         envs.delete(h);

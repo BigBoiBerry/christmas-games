@@ -34,7 +34,7 @@ const K = {
 };
 const COLORMAP = new URL('../../../assets/art/kenney-holiday/Textures/colormap.png', import.meta.url).href;
 
-type Source = { glb: string; height: number } | { build: () => THREE.Object3D; height: number } | { compose: () => Promise<THREE.Object3D>; height: number };
+type Source = { glb: string; height: number; rotY?: number } | { build: () => THREE.Object3D; height: number } | { compose: () => Promise<THREE.Object3D>; height: number };
 
 /** Target heights in metres (characters are ~1.4 m). */
 const CATALOGUE: Record<PropName, Source> = {
@@ -54,8 +54,8 @@ const CATALOGUE: Record<PropName, Source> = {
   cabin: { build: buildCabin, height: 4.6 },
   sleigh: { build: buildSleigh, height: 1.35 },
   reindeer: { glb: K.reindeer, height: 1.7 },
-  'toy-train': { glb: K.loco, height: 1.3 },
-  'train-wagon': { glb: K.wagon, height: 1.1 },
+  'toy-train': { glb: K.loco, height: 1.3, rotY: -Math.PI / 2 },
+  'train-wagon': { glb: K.wagon, height: 1.1, rotY: -Math.PI / 2 },
   nutcracker: { glb: K.nutcracker, height: 2.0 },
   ornament: { build: buildOrnament, height: 0.5 },
   star: { build: buildStar, height: 1.0 },
@@ -389,7 +389,11 @@ export function loadTemplate(name: PropName): Promise<THREE.Group> {
     const make = async (): Promise<THREE.Group> => {
       if (!src) return finalize(fallback(name), 1);
       try {
-        if ('glb' in src) return finalize(await loadKenney(src.glb), src.height);
+        if ('glb' in src) {
+          const o = await loadKenney(src.glb);
+          if (src.rotY) o.rotation.y = src.rotY;
+          return finalize(o, src.height);
+        }
         if ('compose' in src) return finalize(await src.compose(), src.height);
         return finalize(src.build(), src.height);
       } catch (e) {

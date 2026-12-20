@@ -1,0 +1,112 @@
+# Art kit — cheat-sheet for round authors
+
+One look for the whole game: soft 3D cartoon, warm key light, cool fill, rim light, gentle
+bloom on glowing things, snowfall, sparkly snow and ice. Use `ctx.art` for everything you
+can see, and the look stays consistent across rounds.
+
+Gallery (every material, prop and preset, with real characters):
+`/host/src/art/gallery.html?preset=snowy-day&cam=front|wide|hero|props|sky&fx=1`
+
+## Materials — `ctx.art.material(name, { color?, tileSize? })`
+
+Cached and shared. Never mutate a returned material; ask for a new `color`/`tileSize` instead.
+Textures are **box-mapped in object space**: `tileSize` = metres per tile, and the pattern
+sticks to moving/rotating objects. They work on any geometry (no UVs needed).
+
+| Name | Use it for | Default tile |
+|---|---|---|
+| `snow` | ground, platforms, snow caps. Glints in the key light | 3 m |
+| `packed-snow` | trodden paths, start/finish areas (greyer, so paths read) | 2.5 m |
+| `ice` | slippery surfaces (pair with `setSurface('ice')`), thin-ice tiles. Glossy with deep cracks | 3 m |
+| `water` | open water / lake below thin ice. Dark, glossy, reflects the sky | — |
+| `candy-stripe` | poles, hammers, rails, bars. Helical stripes around the object's **local Y axis** (CylinderGeometry). `color` = stripe colour | 0.55 m per turn |
+| `gingerbread` | blocks, walls, stairs. Piped-icing border per tile, so tile ≈ block size | 1.6 m |
+| `icing` | ramps, trims, rims, roofs | 1.5 m |
+| `wood` / `dark-wood` | planks, platforms, posts, crates (planks run along the texture V) | 1.6 m |
+| `metal` | machinery, frames, conveyor sides (brushed, reflective) | 1 m |
+| `gold` | coins, trophies, trims, rings (very shiny, catches highlights) | 0.6 m |
+| `red-plastic` / `green-plastic` | bumpers, pads, toy parts. `color` works for any plastic colour | 2 m |
+| `felt-red` / `felt-green` | banners, sacks, cushions, soft things. Strong fuzzy rim | 0.6 m |
+| `pine` | hedges, garlands, wreaths on primitives | 0.8 m |
+| `rubber` | conveyor belts, tyres, cables (ridged) | 1.2 m |
+| `glow-warm` / `glow-cold` | bulbs, lanterns, windows, goal lines: anything that should **bloom**. `color` changes the glow colour | — |
+
+`ctx.art.giftWrap(color, ribbon?)`: wrapping paper (dots, stripes, stars or snowflakes, picked
+from the colour) with a ribbon cross on every face. Centre the box geometry on its origin so the
+ribbon sits in the middle. Use it for presents, crates and anything "parcel".
+
+Tips:
+- Ground under a race: `snow` or `packed-snow` at tile 4–6. Big flat floors look best at 4+.
+- Anything dangerous should read at a glance. Use the saturated plastics, candy stripes or `glow-*` edges.
+- Use `glow-*` sparingly (bulbs, edges, goal lines), so bloom stays special.
+
+## Props — `await ctx.art.prop(name)`
+
+Each call returns a cheap clone (shared geometry and materials). Origin = base centre, +Y up,
+front = +Z, real metres. Shadows are already on. `preload([...])` in `create()` so nothing pops in.
+
+| Prop | Height | Notes |
+|---|---|---|
+| `pine-tree`, `pine-tree-snowy` | 3.2 / 3.3 m | ~2 m wide. Scale 1.5–2.6 for big trees |
+| `tree-decorated` | 3.4 m | baubles + star, ~1.9 m wide |
+| `present`, `present-tall`, `present-round` | 0.55 / 0.8 / 0.6 m | 0.43 / 1.24×0.86 / 0.7 m footprint |
+| `present-stack` | 1.15 m | 3 presents, 1.5 × 1.1 m |
+| `candy-cane`, `candy-cane-green` | 1.5 m | hook along X |
+| `snowman` | 1.6 m | |
+| `lamp-post` | 3.0 m | glowing lantern (blooms at night) |
+| `fence` | 1.0 m | one section, 2.75 m long along X |
+| `rock-snowy` | 1.3 m | 2.4 × 2 m cluster |
+| `cabin` | 4.6 m | log cabin, 5 × 4 m footprint, glowing windows, door at +Z |
+| `sleigh` | 1.35 m | red with gold runners, 1.1 × 2.3 m (long along Z) |
+| `reindeer` | 1.7 m | |
+| `toy-train`, `train-wagon` | 1.3 / 1.1 m | 2.0 / 2.5 m long along Z |
+| `nutcracker` | 2.0 m | |
+| `ornament` | 0.5 m | glossy red bauble |
+| `star` | 1.0 m | gold, glows. Origin at the bottom tip, faces +Z |
+| `stocking` | 0.7 m | |
+| `gingerbread-man` | 1.0 m | |
+| `wreath` | 0.9 m | |
+| `fairy-lights` | — | 4 m string along X, centred, sags 0.45 m. Hang it from its ends |
+| `snow-pile` | 0.6 m | wide soft mound, 3 × 3.3 m |
+| `bench` | 0.9 m | 1.4 m long along X |
+
+**Many copies, one draw call**: `await ctx.art.propInstanced('pine-tree-snowy', matrices)`
+returns a Group of InstancedMeshes (one per material). Use it for rows of trees, fences,
+candy canes and so on. The budget is ≤ 250 draw calls with 12 players.
+
+## Environment presets (`RoundDefinition.environment`)
+
+The kit adds the sky, fog, lights (ONE shadow-casting key light), the env map, distant mountains,
+a forest/village **outside your play area**, a far ground and snowfall. You don't add lights.
+
+| Preset | Mood | Ground |
+|---|---|---|
+| `lobby` | blue hour, peach horizon, glowing village windows, gentle snow | snow at your floor level |
+| `snowy-day` | crisp blue sky, bright sun, clouds, light snow | snow 12 m below your lowest geometry (falls read as falls) |
+| `workshop` | indoor toy factory: warm tungsten, wooden hall with arched night windows, hanging lamps, dust motes | wood floor 12 m below |
+| `frozen-lake-dusk` | pink/purple dusk, low sun glow, glossy ice | dark water 4 m below |
+| `village-night` | moonlit night, stars, cosy houses, heavy snow, strong bloom | snow at your floor level |
+| `starry-night` | dramatic finale: aurora, moon, dense stars | snow 20 m below |
+
+- The play area is measured automatically from `ctx.root` a few frames after `create()`. Huge
+  planes (>150 m) are ignored. Override it with `ctx.scene.userData.artPlayArea = new THREE.Box3(...)`
+  and the env ground height with `ctx.scene.userData.artGroundY = y`. Set both in `create()`.
+- **Lighting is "faces first"**: the key light's direction slowly follows the camera azimuth, so
+  the faces turned toward the camera are always 3/4 front-lit. The sun/moon glow sits in front
+  of the camera.
+- **Shadows**: tight 2048² box (1024² on low), ~22 m radius, auto-centred where the camera looks.
+  Core can pin it with `env.setShadowFocus(center, radius)`.
+- Your own emissive bits: `glow-*` materials, or any material with emissive/colour > 1 (HDR),
+  will bloom. Night presets bloom more.
+
+## Effects
+
+`ctx.art.effects.puff(scene, at, { color?, size? })` for landings, hits and snow bursts.
+`confetti(scene, at)` for wins and goals (also sparkles). `sparkle(scene, at)` for pickups,
+checkpoints and magic. All three are pooled, cost no allocations, and take at most 3 draw calls.
+
+## Performance (Iris Xe, 1080p, medium, sandbox + 12 bots)
+
+About 125 draw calls in total. Uncapped ~7 ms/frame. The env costs about 8 draw calls (sky,
+mountains, ground, forest, houses+windows, snow, shadow). `?quality=low` gives a 1024² shadow,
+fewer flakes and trees, and smaller bloom. `high` gives SMAA.

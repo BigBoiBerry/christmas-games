@@ -159,7 +159,11 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     const i = this.players.indexOf(p);
     if (i < 0) return;
     this.players.splice(i, 1);
-    p.detach();
+    if (p.attached) {
+      p.freeze('eliminated');
+      p.detach();
+      this.physics.removeBody(p.body);
+    }
     if (p.visual) p.visual.object.removeFromParent();
   }
 

@@ -58,7 +58,8 @@ export class ShowDirector {
   private readonly D: { intro: number; countdown: number; outro: number; results: number; standings: number };
   private podiumConfettiT = 0;
   private svc: RuntimeServices;
-  private lobbyTargetPlayers = new Set<string>();
+  private awaitingRoom = true;
+  private phaseEndsAt?: number;
 
   constructor(private d: ShowDeps) {
     const f = d.params.fast ? 0.5 : 1;
@@ -108,9 +109,10 @@ export class ShowDirector {
 
   private run(task: () => Promise<void>) {
     const p = task()
-      .catch((e) => {
+      .catch(async (e) => {
         console.error(e);
-        this.d.ui.announce('Oops! Something broke.', 3);
+        await this.enterLobby();
+        this.d.ui.announce('Round unavailable. Back to the lobby!', 3);
       })
       .finally(() => {
         if (this.busy === p) this.busy = null;
@@ -122,6 +124,7 @@ export class ShowDirector {
   // ---- net ------------------------------------------------------------------------------------
   onNetState(s: NetState) {
     this.netState = s;
+    if (s !== 'online') this.awaitingRoom = true;
     this.d.ui.setNetStatus(s === 'online' ? '' : s === 'connecting' ? 'Reconnecting to server…' : this.d.params.offline ? 'Offline mode' : 'Server not reachable — offline mode');
     this.refreshLobby();
   }
@@ -136,11 +139,15 @@ export class ShowDirector {
         // Drop phone players the server no longer knows about.
         for (const p of [...r.players]) if (!r.localKind(p) && !msg.players.some((q) => q.id === p.id)) r.remove(p.id);
         this.refreshLobby();
-        this.broadcastPhase();
+        // A preset claim also sends a snapshot. Only a new socket needs phase replay.
+        if (this.awaitingRoom) {
+          this.awaitingRoom = false;
+          this.publishPhase();
+          for (const p of this.players) this.sendStatus(p);
+        }
         break;
       case 'player-joined':
         r.upsertNet(msg.player);
-        this.d.audio.play('join');
         break;
       case 'player-updated':
         r.upsertNet(msg.player);
@@ -180,19 +187,36 @@ export class ShowDirector {
     return t ? { id: t.id, name: t.name, color: t.color } : undefined;
   }
 
-  private sendStatus(p: PlayerController, extra?: { place?: number; score?: number }) {
+  private sendStatus(p: PlayerController) {
     if (!this.d.net || !this.d.roster.netInputs.has(p.id)) return;
-    let place = extra?.place;
-    if (place === undefined && p.status === 'finished' && this.runtime) place = this.runtime.finishOrder.indexOf(p) + 1;
-    this.d.net.toPlayer(p.id, { t: 'status', status: p.status, place, score: extra?.score, team: this.teamInfo(p.team) });
+    let place: number | undefined;
+    let score: number | undefined;
+    if (this.phase === 'round-results') {
+      place = this.result?.placements.find(r => r.playerId === p.id)?.place;
+      score = this.awards.get(p.id)?.points;
+    } else if (this.phase === 'standings' || this.phase === 'final-podium') {
+      const row = this.standings.get(p.id);
+      place = row?.rank;
+      score = row?.points;
+    } else if (this.runtime && p.status === 'finished') {
+      place = this.runtime.finishOrder.indexOf(p) + 1;
+    } else if (this.runtime?.def.kind === 'survival' && p.status === 'eliminated') {
+      place = this.runtime.players.length - this.runtime.elimOrder.indexOf(p);
+    }
+    this.d.net.toPlayer(p.id, { t: 'status', status: p.status, place, score, team: this.teamInfo(p.team) });
   }
 
   private broadcastPhase(endsInSec?: number) {
+    this.phaseEndsAt = endsInSec === undefined ? undefined : Date.now() + Math.round(endsInSec * 1000);
+    this.publishPhase();
+  }
+
+  private publishPhase() {
     this.d.net?.broadcast({
       t: 'show',
       phase: this.phase,
       round: this.phase === 'lobby' ? undefined : (this.info ?? undefined),
-      endsAt: endsInSec !== undefined ? Date.now() + endsInSec * 1000 : undefined,
+      endsAt: this.phaseEndsAt,
     });
   }
 
@@ -201,7 +225,16 @@ export class ShowDirector {
     const a = this.d.audio;
     a.unlock().catch(() => {});
     if (code === 'KeyG') this.requestStart();
-    else if (code === 'Escape' && this.phase !== 'lobby' && !this.d.params.round) this.run(() => this.enterLobby());
+    else if (code === 'KeyN' && !this.busy) {
+      switch (this.phase) {
+        case 'countdown': this.phaseT = this.D.countdown; break;
+        case 'playing': this.runtime?.endRound(); break;
+        case 'round-results': this.enterStandings(); break;
+        case 'standings': this.run(() => this.nextAfterStandings()); break;
+        default: this.requestStart();
+      }
+    }
+    else if (code === 'Escape' && !this.busy && this.phase !== 'lobby' && !this.d.params.round) this.run(() => this.enterLobby());
     else if (code === 'KeyM') {
       this.muted = !this.muted;
       a.setMasterVolume(this.muted ? 0 : 1);
@@ -209,7 +242,7 @@ export class ShowDirector {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       else document.documentElement.requestFullscreen().catch(() => {});
     } else if (code === 'End' && this.phase === 'playing') this.runtime?.endRound();
-    else if (this.phase === 'lobby' && this.d.params.keyboard) {
+    else if (this.phase === 'lobby' && this.d.params.keyboard && this.players.length < 12) {
       if (code === 'Space' && !this.d.roster.get('kb1')) this.d.roster.addKeyboard(1);
       if (KEYMAP_P2.jump.includes(code) && !this.d.roster.get('kb2') && keymapActive(KEYMAP_P2)) this.d.roster.addKeyboard(2);
     }
@@ -229,7 +262,7 @@ export class ShowDirector {
       this.runtime.addPlayer(p);
       p.visual?.emote('wave');
       this.d.audio.play('join');
-    } else if (this.phase !== 'lobby') {
+    } else if (this.phase !== 'lobby' || this.runtime && !this.runtime.opts.freeRoam) {
       p.status = 'spectating';
       this.sendStatus(p);
     }
@@ -238,6 +271,7 @@ export class ShowDirector {
 
   private onPlayerRemoved(p: PlayerController) {
     this.d.tags.remove(p.id);
+    this.standings.delete(p.id);
     const rt = this.runtime;
     if (!rt || !rt.players.includes(p)) return;
     if (rt.opts.freeRoam) rt.removePlayer(p);
@@ -295,7 +329,7 @@ export class ShowDirector {
 
   private async startShow() {
     if (this.phase !== 'lobby') return;
-    if (!this.players.length) {
+    if (!this.players.some(p => p.profile.connected)) {
       this.d.ui.announce('Waiting for players!', 2);
       return;
     }
@@ -326,7 +360,9 @@ export class ShowDirector {
     const isFinal = def.kind === 'final' || (i === total - 1 && total > 1);
     // Participants (format decides), the rest spectate.
     for (const p of this.players) if (!this.standings.has(p.id)) this.standings.set(p.id, newStanding(p.id));
-    const ids = this.d.format.participants(i, total, this.players.map((p) => p.id), this.standings);
+    const available = this.players.filter(p => p.profile.connected).slice(0, 12);
+    if (!available.length && !this.d.params.round) return this.enterLobby();
+    const ids = this.d.format.participants(i, total, available.map((p) => p.id), this.standings);
     const participants = this.players.filter((p) => ids.includes(p.id));
     for (const p of this.players) {
       p.team = null;
@@ -412,6 +448,7 @@ export class ShowDirector {
     this.d.ui.setTimer(rt.timeLeft());
     this.broadcastPhase(rt.def.timeLimitSec);
     for (const p of rt.players) {
+      if (!p.active) continue;
       p.status = 'playing';
       this.sendStatus(p);
       this.haptic(p, [120]);
@@ -445,13 +482,14 @@ export class ShowDirector {
       rows.push({ profile: p.profile, place: r.place, detail: r.detail, points: a?.points ?? 0, extra: a?.note ? `★ ${a.note}` : 'pts', crown: this.standings.get(p.id)?.crown });
       // Celebrate / sulk.
       if (p.visual && p.attached && !p.hidden) p.visual.emote(r.place === 1 ? 'celebrate' : r.place <= 3 ? 'dance' : r.place === result.placements.length && result.placements.length > 2 ? 'cry' : 'laugh');
-      this.sendStatus(p, { place: r.place, score: this.standings.get(p.id)?.points });
+
     }
     const teams = result.teams.map((t) => ({ name: `${ordinal(t.place)} · ${t.name}`, color: t.color, score: t.score }));
     this.d.tags.enabled = false;
     this.d.ui.showResults(info.title, `Round ${info.index} of ${info.total} · results`, rows, teams);
     this.d.audio.music('results');
     this.broadcastPhase(this.D.results);
+    for (const p of this.players) this.sendStatus(p);
   }
 
   private enterStandings() {
@@ -477,6 +515,7 @@ export class ShowDirector {
     const left = this.plan.length - (this.roundIdx + 1);
     this.d.ui.showStandings(line('standings'), left > 0 ? `${left} round${left > 1 ? 's' : ''} to go` : 'Final standings', rows);
     this.broadcastPhase(this.D.standings);
+    for (const p of this.players) this.sendStatus(p);
   }
 
   private async nextAfterStandings() {
@@ -489,6 +528,7 @@ export class ShowDirector {
   private async enterPodium() {
     const ranked = rankStandings(this.d.format, this.standings);
     const byId = new Map(this.players.map((p) => [p.id, p]));
+    if (!ranked.length) return this.enterLobby();
     const ordered = ranked.map((s) => byId.get(s.playerId)).filter((p): p is PlayerController => !!p);
     this.disposeRuntime();
     this.d.ui.hideHud();
@@ -515,17 +555,14 @@ export class ShowDirector {
       crown: s.crown,
     }));
     if (champ) {
-      this.d.ui.showPodium(champ.profile, this.standings.get(champ.id)?.points ?? 0, rows, `Play again: VIP presses <b>START</b> · or press <kbd>G</kbd>`);
+      this.d.ui.showPodium(champ.profile, this.standings.get(champ.id)?.points ?? 0, rows, `Press <kbd>G</kbd> to return to the lobby`);
       this.d.ui.announce(line('champion', { name: champ.profile.name }), 3);
     }
     this.d.audio.music('podium');
     this.d.audio.play('fanfare');
     this.d.tags.enabled = true;
     this.broadcastPhase();
-    for (const s of ranked) {
-      const p = byId.get(s.playerId);
-      if (p) this.sendStatus(p, { place: s.rank, score: s.points });
-    }
+    for (const p of this.players) this.sendStatus(p);
     this.podiumConfettiT = 0;
   }
 

@@ -10,6 +10,12 @@ import { deriveRng } from '../engine/rng';
 
 const BOT_NAMES = ['Tinsel', 'Sprout', 'Nutmeg', 'Pudding', 'Jingles', 'Biscuit', 'Clove', 'Sprocket', 'Mistle', 'Pepper', 'Juniper', 'Fudge'];
 
+// The generator supplies a usable selfie cutout even on a failed model call.
+// Keep the failure visible in the UI, and give the visual the available texture.
+function visualAvatar({ avatar }: PlayerProfile) {
+  return avatar.status === 'failed' && avatar.faceUrl ? { ...avatar, status: 'none' as const } : avatar;
+}
+
 export type LocalKind = 'keyboard' | 'bot' | null;
 
 export class Roster {
@@ -53,13 +59,17 @@ export class Roster {
     this.players.push(p);
     if (kind) this.local.set(p.id, kind);
     this.joined.set(p.id, this.joinOrder++);
-    createCharacterVisual({ profile: p.profile, quality: this.quality })
+    const initial = p.profile;
+    createCharacterVisual({ profile: { ...initial, avatar: visualAvatar(initial) }, quality: this.quality })
       .then((v) => {
         if (!this.players.includes(p)) {
           v.dispose();
           return;
         }
         p.visual = v;
+        if (initial.avatar.faceUrl !== p.profile.avatar.faceUrl || initial.avatar.headModelUrl !== p.profile.avatar.headModelUrl) {
+          v.setAvatar(visualAvatar(p.profile)).catch(e => console.warn('setAvatar failed', e));
+        }
         v.object.name = `player:${p.id}`;
         // If the player is already in a world, show it now.
         if (p.attached) this.scene.add(v.object);
@@ -99,7 +109,7 @@ export class Roster {
       const a = profile.avatar;
       const b = prev.avatar;
       if (existing.visual && (a.faceUrl !== b.faceUrl || a.headModelUrl !== b.headModelUrl || a.status !== b.status)) {
-        existing.visual.setAvatar(a).catch((e) => console.warn('setAvatar failed', e));
+        existing.visual.setAvatar(visualAvatar(profile)).catch((e) => console.warn('setAvatar failed', e));
       }
       this.onChanged?.();
       return existing;

@@ -150,6 +150,7 @@ function receive(msg: ServerToPhone) {
       joining = gone = offline = uploading = false;
       retry = 0;
       persist();
+      send({ t: 'ready', ready: accepted });
       void wake();
       break;
     case 'presets':

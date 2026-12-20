@@ -12,9 +12,36 @@ const STAR_CENTER = v(0, SUMMIT_Y + 1.52, 0);
 const UP = v(0, 1, 0);
 const TOUCH_REACH = 0.89;
 const GRAB_REACH = 1.35;
+const BRIDGE_PERIOD = 5.5;
+const GUST_PERIOD = 6.5;
+const WIND_ACCEL = 16.5;
 
 type FloorStyle = 'branch' | 'ladder' | 'tinsel' | 'landing';
 type Checkpoint = { at: THREE.Vector3; yaw: number };
+type GustZone = {
+  center: THREE.Vector3;
+  baseY: number;
+  phase: number;
+  radius: number;
+  active: boolean;
+  flakes: { angle: number; radius: number; y: number; speed: number; size: number }[];
+};
+
+const _wind = new THREE.Vector3();
+const _fm = new THREE.Matrix4();
+const _fv = new THREE.Vector3();
+const _fq = new THREE.Quaternion();
+const _fs = new THREE.Vector3();
+const _axisX = v(1, 0, 0);
+
+function smooth01(t: number) {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+}
+
+function gustTime(phase: number, time: number) {
+  return ((time + phase) % GUST_PERIOD + GUST_PERIOD) % GUST_PERIOD;
+}
 
 async function create(ctx: RoundContext): Promise<RoundInstance> {
   const { art, physics, root, RAPIER: R } = ctx;
@@ -24,6 +51,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const moving: ((time: number, dt: number) => void)[] = [];
   const checkpoints: Checkpoint[] = [];
   const reached = new Map<PlayerHandle, Checkpoint>();
+  const gustZones: GustZone[] = [];
   const bots: THREE.Vector3[] = [pathPoint(2.6, 0.13)];
 
   // Both the artwork and the primitive collision use the same tilted frame.
@@ -125,22 +153,28 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     physics.setSurface(pad, { type: 'bouncy', strength: 15 });
   }
 
-  function swing(at: THREE.Vector3, yaw: number, phase: number) {
+  function swing(
+    at: THREE.Vector3, yaw: number, phase: number,
+    opts?: { speed?: number; amplitude?: number; radius?: number; rope?: number },
+  ) {
+    const rope = opts?.rope ?? 3.0;
+    const radius = opts?.radius ?? 1.05;
+    const speed = opts?.speed ?? 1.77;
+    const amplitude = opts?.amplitude ?? 0.85;
     const pivot = new THREE.Group();
     const mount = new THREE.Group();
-    const rope = 3.0;
-    const radius = 1.05;
     const baseRotation = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
     const arm = v(radius * 0.55, 0, 0).applyAxisAngle(UP, yaw);
-    pivot.position.copy(at).add(arm).add(v(0, 4.38, 0));
+    pivot.position.copy(at).add(arm).add(v(0, rope + 1.38, 0));
     pivot.quaternion.copy(baseRotation);
-    const bob = normalizeProp(ornament.clone(true), 2.2);
+    const bob = normalizeProp(ornament.clone(true), radius * 2.1);
     bob.position.y = -rope;
     pivot.add(bob);
     root.add(pivot, mount);
     mount.position.copy(pivot.position);
     mount.quaternion.copy(baseRotation);
-    visuals.rod(mount, 'dark-wood', v(-4.1, 0, 0), v(0.28, 0, 0), 0.11);
+    const span = rope + 1.1;
+    visuals.rod(mount, 'dark-wood', v(-span, 0, 0), v(0.28, 0, 0), 0.11);
     visuals.shape(mount, 'bulb', 'glow-warm', v(0, 0, 0), v(0.18, 0.18, 0.18));
     visuals.rod(pivot, 'gold', v(0, 0, 0), v(0, -rope + 0.8, 0), 0.047);
     const kinematic = physics.addKinematic(pivot, [R.ColliderDesc.ball(radius).setTranslation(0, -rope, 0)]);
@@ -148,7 +182,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     const axis = v(0, 0, 1);
     const lateral = v(1, 0, 0).applyQuaternion(baseRotation);
     moving.push((time) => {
-      const angle = Math.sin(time * 1.77 + phase) * 0.85;
+      const angle = Math.sin(time * speed + phase) * amplitude;
       pivot.quaternion.copy(baseRotation).multiply(tilt.setFromAxisAngle(axis, angle));
     });
     physics.onPlayerContact(kinematic.body.collider(0), (player, normal) => {
@@ -160,6 +194,123 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     });
   }
 
+  function drawbridge(near: THREE.Vector3, far: THREE.Vector3, phase: number) {
+    const delta = far.clone().sub(near);
+    const length = delta.length();
+    const along = delta.clone().normalize();
+    const across = UP.clone().cross(along).normalize();
+    const normal = along.clone().cross(across);
+    const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, normal, along));
+    const pivot = new THREE.Group();
+    pivot.name = 'Gingerbread drawbridge';
+    pivot.position.copy(near);
+    pivot.quaternion.copy(rotation);
+    root.add(pivot);
+    const width = PATH_WIDTH;
+    const depth = 0.34;
+    const half = length / 2;
+    visuals.shape(pivot, 'box', 'gingerbread', v(0, -depth / 2, half), v(width, depth, length));
+    visuals.shape(pivot, 'box', 'icing', v(0, 0.018, half), v(width * 0.88, 0.07, length * 0.9));
+    for (const side of [-1, 1]) {
+      const x = side * (width / 2 - 0.12);
+      visuals.shape(pivot, 'box', 'icing', v(x, 0.04, half), v(0.16, 0.09, length));
+      visuals.rod(pivot, 'candy-stripe', v(x, 0.58, 0.12), v(x, 0.58, length - 0.12), 0.065);
+      for (const z of [0.16, half, length - 0.16]) visuals.rod(pivot, 'gold', v(x, 0.02, z), v(x, 0.58, z), 0.05);
+    }
+    for (const z of [0.1, length - 0.1]) {
+      for (const x of [-1.4, 0, 1.4]) visuals.shape(pivot, 'bulb', 'red-plastic', v(x, 0.1, z), v(0.17, 0.17, 0.17));
+    }
+    const collider = R.ColliderDesc.cuboid(width / 2, depth / 2, half).setTranslation(0, -depth / 2, half);
+    physics.addKinematic(pivot, [collider]);
+    const tilt = new THREE.Quaternion();
+    let wasOpen = false;
+    moving.push((time) => {
+      const t = ((time + phase) % BRIDGE_PERIOD + BRIDGE_PERIOD) % BRIDGE_PERIOD;
+      let open: number;
+      if (t < 3.0) open = 0;
+      else if (t < 3.5) open = smooth01((t - 3.0) / 0.5);
+      else if (t < 5.0) open = 1;
+      else open = 1 - smooth01((t - 5.0) / 0.5);
+      pivot.quaternion.copy(rotation).multiply(tilt.setFromAxisAngle(_axisX, -open * 1.28));
+      const openNow = open > 0.5;
+      if (openNow !== wasOpen) {
+        wasOpen = openNow;
+        const nearby = ctx.players.some((p) => p.status === 'playing' && p.position.distanceToSquared(near) < 14 * 14);
+        if (nearby) ctx.audio.play('whoosh', { volume: 0.35, rate: 1.25 });
+      }
+    });
+  }
+
+  function march(at: THREE.Vector3, yaw: number, phase: number) {
+    const group = new THREE.Group();
+    group.name = 'Toy-soldier parade float';
+    const base = at.clone();
+    group.position.copy(base);
+    group.quaternion.setFromAxisAngle(UP, yaw);
+    root.add(group);
+
+    // Float deck with gold trim and four little wheels.
+    visuals.shape(group, 'box', 'felt-red', v(0, 0.16, 0), v(1.9, 0.32, 1.35));
+    visuals.shape(group, 'box', 'gold', v(0, 0.33, 0), v(1.94, 0.06, 1.39));
+    const wheelRotation = new THREE.Quaternion().setFromAxisAngle(v(0, 0, 1), Math.PI / 2);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        visuals.shape(group, 'cylinder', 'dark-wood', v(sx * 0.62, 0.16, sz * 0.5), v(0.22, 0.16, 0.22), wheelRotation);
+      }
+    }
+    // Toy soldier standing on the float, facing the front camera (-Z).
+    for (const side of [-1, 1]) {
+      visuals.shape(group, 'box', 'dark-wood', v(side * 0.16, 0.52, 0), v(0.22, 0.36, 0.26));
+      visuals.shape(group, 'box', 'rubber', v(side * 0.16, 0.41, -0.05), v(0.24, 0.16, 0.36));
+      visuals.shape(group, 'box', 'red-plastic', v(side * 0.43, 1.05, 0), v(0.16, 0.55, 0.22));
+      visuals.shape(group, 'box', 'rubber', v(side * 0.12, 1.56, -0.205), v(0.07, 0.09, 0.05));
+    }
+    visuals.shape(group, 'box', 'red-plastic', v(0, 1.02, 0), v(0.68, 0.68, 0.44));
+    visuals.shape(group, 'box', 'icing', v(0, 0.85, 0), v(0.70, 0.10, 0.46));
+    visuals.shape(group, 'box', 'gold', v(0, 1.14, -0.225), v(0.09, 0.09, 0.03));
+    visuals.shape(group, 'box', 'gold', v(0, 1.00, -0.225), v(0.09, 0.09, 0.03));
+    visuals.shape(group, 'bulb', 'packed-snow', v(0, 1.55, 0), v(0.23, 0.23, 0.22));
+    visuals.shape(group, 'box', 'rubber', v(0, 2.02, 0), v(0.44, 0.62, 0.42));
+    visuals.shape(group, 'box', 'gold', v(0, 1.76, 0), v(0.46, 0.08, 0.44));
+    visuals.shape(group, 'bulb', 'glow-warm', v(0, 2.38, 0), v(0.14, 0.18, 0.14));
+
+    const deckDesc = R.ColliderDesc.cuboid(0.95, 0.16, 0.72).setTranslation(0, 0.16, 0);
+    const bodyDesc = R.ColliderDesc.cuboid(0.4, 0.92, 0.34).setTranslation(0, 1.38, 0);
+    const kinematic = physics.addKinematic(group, [deckDesc, bodyDesc]);
+    const lateral = v(1, 0, 0).applyAxisAngle(UP, yaw);
+    const amp = 1.4;
+    const speed = 1.65;
+    moving.push((time) => {
+      const slide = Math.sin(time * speed + phase) * amp;
+      group.position.copy(base).addScaledVector(lateral, slide);
+    });
+    const onContact = (player: PlayerHandle, normal: THREE.Vector3) => {
+      if (normal.y > 0.55) return;
+      const push = v(normal.x, 0, normal.z);
+      if (push.lengthSq() < 0.04) push.copy(lateral);
+      push.normalize().multiplyScalar(5.0).setY(2.5);
+      physics.hit(player, push, 0.38);
+      ctx.fx.shake(0.2, 0.25);
+      ctx.audio.play('bonk', { volume: 0.6 });
+    };
+    physics.onPlayerContact(kinematic.body.collider(0), onContact);
+    physics.onPlayerContact(kinematic.body.collider(1), onContact);
+  }
+
+  function gust(at: THREE.Vector3, baseY: number, phase: number) {
+    const zone: GustZone = { center: at.clone(), baseY, phase, radius: 5.2, active: false, flakes: [] };
+    for (let i = 0; i < 32; i++) {
+      zone.flakes.push({
+        angle: ctx.rng() * Math.PI * 2,
+        radius: 1.1 + ctx.rng() * 4.6,
+        y: 0.3 + ctx.rng() * 4.4,
+        speed: (0.75 + ctx.rng() * 0.9) * (ctx.rng() < 0.5 ? -1 : 1),
+        size: 0.55 + ctx.rng() * 0.75,
+      });
+    }
+    gustZones.push(zone);
+  }
+
   const start = pathPoint(0, 0);
   const startYaw = pathYaw(0);
   deck(start, startYaw, 8.4, 7.4);
@@ -167,6 +318,11 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const padBase = start.clone().add(v(0, -2.3, 0));
   visuals.shape(root, 'cylinder', 'pine', padBase, v(4.5, 3.58, 4.5));
   visuals.shape(root, 'cylinder', 'gold', padBase.clone().add(v(0, 0.95, 0)), v(4.56, 0.16, 4.56));
+
+  const bridgeTiers = new Set([4, 6, 8, 11, 14, 16]);
+  const soldierTiers = new Set([5, 9, 12, 15]);
+  const gustTiers = new Set([7, 10, 13]);
+  const ladderTiers = new Set([2, 5, 8, 11, 14, 16]);
 
   for (let tier = 0; tier < TIER_COUNT; tier++) {
     const s = tier * TIER_LENGTH;
@@ -208,24 +364,44 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       bots.push(branch[1], branch[2], point(10.5, 1.88));
     }
 
-    const landing = [firstFixed, point(12.15, 2.66), point(14.05, 3.56), point(15.7, TIER_RISE)];
-    for (let i = 1; i < landing.length; i++) {
-      fixedFloor(landing[i - 1], landing[i], PATH_WIDTH, tier === 2 || tier === 5 ? 'ladder' : 'branch');
-    }
-    if (tier === 1 || tier === 4) giftPad(point(8.35, 1.21, -2.9), pathYaw(s + 8.35));
-    if (tier === 1 || tier === 3 || tier === 6) swing(point(12.05, 2.6), pathYaw(s + 12.05), ctx.rng() * Math.PI);
     const station = pathPoint(s + TIER_LENGTH, y + TIER_RISE);
+    const ladder = ladderTiers.has(tier);
+
+    if (bridgeTiers.has(tier)) {
+      const near = point(11.75, 2.48);
+      const far = point(14.85, 3.46);
+      fixedFloor(firstFixed, near, PATH_WIDTH, ladder ? 'ladder' : 'branch', 0.2);
+      drawbridge(near, far, ctx.rng() * BRIDGE_PERIOD);
+      fixedFloor(far, station, PATH_WIDTH, 'landing', 0.2);
+      bots.push(near, far, station);
+    } else {
+      const landing = [firstFixed, point(12.15, 2.66), point(14.05, 3.56), point(15.7, TIER_RISE)];
+      for (let i = 1; i < landing.length; i++) {
+        fixedFloor(landing[i - 1], landing[i], PATH_WIDTH, ladder ? 'ladder' : 'branch');
+      }
+      bots.push(landing[1], landing[2], station);
+    }
+
+    if (soldierTiers.has(tier)) march(point(13.0, 3.06), pathYaw(s + 13.0), ctx.rng() * Math.PI * 2);
+    if (gustTiers.has(tier)) gust(point(13.2, 3.1), y, ctx.rng() * GUST_PERIOD);
+    if (tier === 1 || tier === 4 || tier === 10) giftPad(point(8.35, 1.21, -2.9), pathYaw(s + 8.35));
+    if (tier === 1 || tier === 3 || tier === 6) swing(point(12.05, 2.6), pathYaw(s + 12.05), ctx.rng() * Math.PI);
     checkpoint(station, pathYaw(s + TIER_LENGTH));
-    bots.push(landing[1], landing[2], station);
   }
 
+  // Ornament gauntlet: launch ramp, a small island over a gap, then the star disc.
   const last = checkpoints[checkpoints.length - 1];
   const summit = summitPath();
-  let previous = last.at;
-  for (const point of summit) {
-    fixedFloor(previous, point, 4.5, 'branch');
-    previous = point;
-  }
+  const [p1, p2, rim] = summit;
+  fixedFloor(last.at, p1, 4.0, 'landing', 0.1);
+  const yawP1 = yawBetween(p1, p2);
+  deck(p1, yawP1, 3.4, 1.9);
+  markDirection(p1.clone().add(v(0, 0.05, 0)), yawP1, 0.75);
+  const yawP2 = yawBetween(p2, rim);
+  deck(p2, yawP2, 2.9, 2.2);
+  markDirection(p2.clone().add(v(0, 0.05, 0)), yawP2, 0.65);
+  swing(p1, yawP1, 0.6, { speed: 1.9, amplitude: 0.68, radius: 0.95 });
+  swing(p2, yawP2, 2.7, { speed: 2.05, amplitude: 0.66, radius: 0.9 });
   const summitYaw = yawBetween(summit[summit.length - 2], summit[summit.length - 1]);
   physics.addStatic(R.ColliderDesc.cylinder(0.31, 2.55), { position: v(0, SUMMIT_Y - 0.31, 0) });
   visuals.shape(root, 'cylinder', 'dark-wood', v(0, SUMMIT_Y - 0.34, 0), v(2.65, 0.58, 2.65));
@@ -244,10 +420,21 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   root.add(topper);
   visuals.flush();
 
+  const flakeCount = gustZones.reduce((n, zone) => n + zone.flakes.length, 0);
+  let windMesh: THREE.InstancedMesh | null = null;
+  if (flakeCount > 0) {
+    windMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), visuals.material('snow'), flakeCount);
+    windMesh.name = 'Swirling snow gusts';
+    windMesh.frustumCulled = false;
+    root.add(windMesh);
+  }
+
   let started = false;
   let winner: PlayerHandle | undefined;
   let timeoutWin = false;
   let announced = false;
+  let midAnnounced = false;
+  let finalAnnounced = false;
   let visualTime = 0;
   let lastStep = -1;
   let liveStep = false;
@@ -295,16 +482,48 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         if (highest) win(highest, true);
         return;
       }
+      for (const zone of gustZones) {
+        const t = gustTime(zone.phase, time);
+        const gusting = t >= 4.5 && t < 6.0;
+        if (gusting && !zone.active) {
+          const nearby = ctx.players.some((p) => p.status === 'playing' && p.position.distanceToSquared(zone.center) < 16 * 16);
+          if (nearby) ctx.audio.play('whoosh', { volume: 0.42, rate: 0.8 });
+        }
+        zone.active = gusting;
+        if (!gusting) continue;
+        const ramp = Math.min(1, (t - 4.5) / 0.15, (6.0 - t) / 0.15);
+        for (const p of ctx.players) {
+          if (p.status !== 'playing') continue;
+          if (p.position.y < zone.baseY + 1.1 || p.position.y > zone.baseY + 3.75) continue;
+          const dx = p.position.x - zone.center.x;
+          const dz = p.position.z - zone.center.z;
+          if (dx * dx + dz * dz > zone.radius * zone.radius) continue;
+          const r = Math.hypot(p.position.x, p.position.z) || 1;
+          const amount = WIND_ACCEL * ramp * dt;
+          _wind.set(p.position.x / r * amount, 0, p.position.z / r * amount);
+          physics.hit(p, _wind);
+        }
+      }
       for (const p of ctx.players) {
         if (p.status !== 'playing') continue;
         const saved = reached.get(p);
-        for (const cp of checkpoints) {
+        for (let i = 0; i < checkpoints.length; i++) {
+          const cp = checkpoints[i];
           if (saved && cp.at.y <= saved.at.y) continue;
           if (!p.grounded || Math.abs(p.position.y - cp.at.y) >= 0.24 || p.position.distanceToSquared(cp.at) >= 2.5 ** 2) continue;
           reached.set(p, cp);
           p.setCheckpoint(cp.at.clone().add(v(0, 0.08, 0)), cp.yaw);
           ctx.audio.play('checkpoint', { volume: 0.42, rate: 0.92 + cp.at.y * 0.013 });
           ctx.fx.floatText(p, 'Checkpoint!', '#9af6ff');
+          if (i === Math.floor(TIER_COUNT / 2) && !midAnnounced) {
+            midAnnounced = true;
+            ctx.fx.announce('Halfway up the tree!', 2.2);
+          }
+          if (i === checkpoints.length - 1 && !finalAnnounced) {
+            finalAnnounced = true;
+            ctx.fx.announce("Someone's near the star!", 2.4);
+            ctx.audio.play('jingle', { volume: 0.55 });
+          }
           break;
         }
         if (saved && p.position.y < saved.at.y - 2.45) {
@@ -319,10 +538,36 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         }
       }
     },
-    update(dt) {
+    update(dt, time) {
       visualTime += dt;
       topper.rotation.y = summitYaw + visualTime * 0.68;
       halo.scale.setScalar(1 + Math.sin(visualTime * 2.1) * 0.06);
+      if (windMesh) {
+        let index = 0;
+        for (const zone of gustZones) {
+          const t = gustTime(zone.phase, time);
+          const telegraph = t >= 3.2 && t < 4.5;
+          const gusting = t >= 4.5 && t < 6.0;
+          const strength = gusting ? Math.min(1, (t - 4.5) / 0.15, (6.0 - t) / 0.15) : 0;
+          const energy = 0.45 + (telegraph ? 0.9 : 0) + strength * 1.5;
+          const boost = 0.55 + (telegraph ? 0.55 : 0) + strength * 0.8;
+          for (const flake of zone.flakes) {
+            const angle = flake.angle + time * flake.speed * energy;
+            const radius = flake.radius * (1 + strength * 0.25);
+            _fv.set(
+              zone.center.x + Math.cos(angle) * radius,
+              zone.baseY + 0.45 + flake.y + Math.sin(angle * 2 + time * 2) * 0.25,
+              zone.center.z + Math.sin(angle) * radius,
+            );
+            _fq.setFromAxisAngle(UP, angle);
+            const s = flake.size * boost;
+            _fs.set(s, s * 0.75, s);
+            _fm.compose(_fv, _fq, _fs);
+            windMesh.setMatrixAt(index++, _fm);
+          }
+        }
+        windMesh.instanceMatrix.needsUpdate = true;
+      }
       if (winner && !announced) {
         announced = true;
         ctx.fx.announce(timeoutWin ? `${winner.profile.name} climbed highest!` : `${winner.profile.name} takes the star!`, 2.5);

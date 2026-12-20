@@ -77,6 +77,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
 
   private env: EnvironmentHandle | null = null;
   private progressRail: Rail | null = null;
+  private framePlayers: PlayerController[] = [];
   private hideAt = new Map<PlayerController, number>();
   private disposed = false;
 
@@ -310,7 +311,9 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   // ---- loop -------------------------------------------------------------------------------
   /** Players the camera should frame. */
   framed(): PlayerController[] {
-    return this.players.filter((p) => p.active && p.attached);
+    this.framePlayers.length = 0;
+    for (const p of this.players) if (p.active) this.framePlayers.push(p);
+    return this.framePlayers;
   }
 
   fixedStep(dt: number) {

@@ -7,7 +7,7 @@ import {
   type ServerToPhone,
 } from '../../../shared/protocol';
 
-export type NetState = 'connecting' | 'online' | 'offline';
+export type NetState = 'connecting' | 'online' | 'offline' | 'replaced' | 'room-required';
 
 export interface NetHandlers {
   message(msg: ServerToHost): void;
@@ -26,6 +26,11 @@ export class HostNet {
   private everConnected = false;
 
   constructor(private h: NetHandlers) {
+    const requested = new URL(location.href).searchParams.get('room')?.toUpperCase();
+    if (requested && /^[A-Z]{4}$/.test(requested)) {
+      this.room = requested;
+      return;
+    }
     try {
       this.room = sessionStorage.getItem(ROOM_KEY);
     } catch {
@@ -49,10 +54,7 @@ export class HostNet {
     }, 2500);
     ws.onopen = () => {
       window.clearTimeout(openTimeout);
-      this.retry = 0;
-      this.everConnected = true;
       this.send({ t: 'host-hello', room: this.room ?? undefined });
-      this.setState('online');
     };
     ws.onmessage = (ev) => {
       let msg: ServerToHost;
@@ -63,6 +65,9 @@ export class HostNet {
       }
       if (msg.t === 'room') {
         this.room = msg.room;
+        this.retry = 0;
+        this.everConnected = true;
+        this.setState('online');
         try {
           sessionStorage.setItem(ROOM_KEY, msg.room);
         } catch {
@@ -71,10 +76,16 @@ export class HostNet {
       }
       this.h.message(msg);
     };
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       window.clearTimeout(openTimeout);
       if (this.ws !== ws) return;
       this.ws = null;
+      // A replacement TV must not enter a reconnect fight with the original tab.
+      if (event.code === 4001 || event.code === 4004) {
+        this.closed = true;
+        this.setState(event.code === 4001 ? 'replaced' : 'room-required');
+        return;
+      }
       this.setState(this.everConnected ? 'connecting' : 'offline');
       this.scheduleRetry();
     };

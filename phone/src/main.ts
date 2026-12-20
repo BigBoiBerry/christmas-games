@@ -3,6 +3,9 @@ import { WS_PATH, type AvatarPreset, type EmoteId, type PhoneToServer, type Play
 import { bindPad, pad } from './pad';
 import { selfie } from './selfie';
 import * as view from './views';
+import icon from './pip.svg';
+
+document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: icon }));
 
 const root = document.querySelector<HTMLElement>('#app')!;
 const toast = document.querySelector<HTMLElement>('#toast')!;

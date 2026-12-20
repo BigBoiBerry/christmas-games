@@ -129,7 +129,15 @@ export class ShowDirector {
   onNetState(s: NetState) {
     this.netState = s;
     if (s !== 'online') this.awaitingRoom = true;
-    this.d.ui.setNetStatus(s === 'online' ? '' : s === 'connecting' ? 'Reconnecting to server…' : this.d.params.offline ? 'Offline mode' : 'Server not reachable — offline mode');
+    const messages: Record<NetState, string> = {
+      online: '',
+      connecting: 'Reconnecting to server…',
+      offline: this.d.params.offline ? 'Offline mode' : 'Server not reachable — offline mode',
+      replaced: 'Another TV tab took over. Close this tab.',
+      'room-required': 'Room already open. Add ?room=ABCD to the TV URL using the code in the terminal.',
+    };
+    this.d.ui.setNetStatus(messages[s]);
+    if (s !== 'online') for (const input of this.d.roster.netInputs.values()) input.reset();
     this.refreshLobby();
   }
 
@@ -649,7 +657,7 @@ export class ShowDirector {
     const rt = this.runtime;
     if (rt) rt.render(dt, alpha);
     else for (const p of this.players) p.renderIdle(dt);
-    this.d.camera.update(dt, rt && this.phase === 'playing' ? rt.framed() : (rt?.framed() ?? []));
+    this.d.camera.update(dt, rt?.framed() ?? []);
     this.d.tags.update(dt, this.d.camera.camera, rt?.players ?? [], window.innerWidth, window.innerHeight);
     this.d.ui.tick(dt);
   }

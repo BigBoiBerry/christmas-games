@@ -1,8 +1,16 @@
-// STUB — the net agent replaces this with the real server (rooms, WS relay, avatar upload, static).
-import { createServer } from 'node:http';
+import path from 'node:path';
+import { createAvatarGenerator } from './avatar/index';
+import { gameServer } from './http';
+import { log } from './network';
+import { Room } from './room';
 
-const PORT = Number(process.env.PORT ?? 3000);
-createServer((_req, res) => {
-  res.writeHead(200, { 'content-type': 'text/plain' });
-  res.end('ok');
-}).listen(PORT, () => console.log(`server on :${PORT}`));
+const port = Number(process.env.PORT ?? 3000);
+const dataDir = path.resolve('data');
+const dist = process.env.NODE_ENV === 'production' ? path.resolve('dist') : undefined;
+const generator = createAvatarGenerator({ dataDir, env: process.env });
+const presets = await generator.listPresets().catch(() => {
+  log('presets-unavailable');
+  return [];
+});
+const server = gameServer(new Room(presets, generator), dataDir, dist);
+server.listen(port, () => log('listening', { port, presets: presets.length, production: !!dist }));

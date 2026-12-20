@@ -246,7 +246,8 @@ function build(ctx: RoundContext): RoundInstance {
     camera: {
       mode: 'rail',
       rail: [V(0, 0.5, 3), V(0, 0.5, -8), V(0, 2.5, -18), V(0, 2.5, -45), V(0, 2.5, -58), V(0, 5.5, -64), V(0, 5.5, -72)],
-      offset: V(0, 9, 12.5),
+      offset: V(0, 8, -12),
+      lead: 3.5,
     },
     killY: -6,
     botPath: [
@@ -266,7 +267,7 @@ function build(ctx: RoundContext): RoundInstance {
       V(0, 5, -64.5),
       V(0, 5, -71.5),
     ],
-    introFlyover: [V(14, 16, -80), V(-10, 11, -55), V(9, 8, -30), V(-4, 8, -8), V(0, 9.5, 13)],
+    introFlyover: [V(14, 16, -80), V(-10, 11, -55), V(9, 8, -30), V(-4, 8, -18), V(0, 7, -11)],
     fixedUpdate(dt, time) {
       spinner.rotation.y += SPIN * dt;
       plat.position.z = -46.5 + Math.sin(time * 1.1) * 1.4;
@@ -283,7 +284,7 @@ const sandbox: RoundDefinition = {
   title: 'Sandbox Sprint',
   kind: 'race',
   tagline: 'A tiny test course with a bit of everything.',
-  howTo: 'Reach the finish arch! JUMP the spinning bar, slide across the ice, ride the platform and hit the bounce pad.',
+  howTo: 'Pull DOWN to race toward the TV! JUMP the spinning bar, slide across the ice, ride the platform and hit the bounce pad.',
   environment: 'snowy-day',
   timeLimitSec: 90,
   create: (ctx) => build(ctx),

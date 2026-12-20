@@ -242,12 +242,13 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     else if (p.status === 'playing' || p.status === 'waiting') this.respawn(p);
   }
 
-  respawn(p: PlayerController) {
+  respawn(p: PlayerController, straggler = false) {
     let cp = p.checkpoint.position;
     let yaw = p.checkpoint.yaw;
     // Stragglers can't catch up from an off-screen checkpoint: use the furthest visible one.
-    if (this.svc.camera.mode === 'rail' && !this.svc.camera.isVisible(_v.copy(cp).setY(cp.y + 0.7), 0.85)) {
-      let bestS = -Infinity;
+    if (this.camera.mode === 'rail' && (straggler || !this.camera.isVisible(_v.copy(cp).setY(cp.y + 0.7), 0.85))) {
+      let bestS = straggler ? this.camera.railProgress(p.position) : -Infinity;
+      const original = cp;
       for (const o of this.players) {
         const c = o.checkpoint.position;
         const s = this.svc.camera.railProgress(c);
@@ -256,6 +257,21 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
           cp = c;
           yaw = o.checkpoint.yaw;
         }
+      }
+      // Before the first checkpoint, use a grounded pack member rather than
+      // repeatedly teleporting a lost runner to the same off-screen spawn.
+      if (straggler && cp === original) {
+        let nearest = Infinity;
+        for (const o of this.players) {
+          if (o === p || !o.active || !o.grounded || !this.camera.isVisible(o.position, 0.8)) continue;
+          const s = this.camera.railProgress(o.position);
+          if (s > bestS && s < nearest) {
+            nearest = s;
+            cp = o.position;
+            yaw = o.checkpoint.yaw;
+          }
+        }
+        if (cp === original) return;
       }
     }
     p.respawnAt(this.findFreeSpot(cp, p), yaw);
@@ -321,7 +337,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     }
 
     if (this.phase === 'playing') {
-      for (const p of this.svc.camera.stragglers(dt, this.framed())) this.respawn(p);
+      for (const p of this.svc.camera.stragglers(dt, this.framed())) this.respawn(p, true);
       this.checkEnd();
     }
   }

@@ -14,7 +14,8 @@ import type { PlayerController } from '../player/controller';
 import { KEYMAP_P2, keymapActive, onKeyDown } from '../player/input';
 import type { TagLayer } from '../ui/tags';
 import type { BoardRow, TvUi } from '../ui/ui';
-import { line } from '../ui/content';
+import { Highlights, introduction } from '../ui/content';
+import { pickLine } from '../../../shared/content/announcer';
 import { applyAwards, newStanding, rankStandings, type Award, type RoundResult, type ShowFormat, type StandingsTable } from './format';
 import { assignTeams, computeResults } from './results';
 import { Roster } from './roster';
@@ -43,6 +44,9 @@ export class ShowDirector {
   busy: Promise<void> | null = null;
   time = 0;
   private phaseT = 0;
+  private highlights = new Highlights();
+  private podiumLines: string[] = [];
+  private nextCaption = 0;
   private plan: RoundEntry[] = [];
   private roundIdx = 0;
   private info: RoundInfo | null = null;
@@ -308,6 +312,7 @@ export class ShowDirector {
     this.disposeRuntime();
     this.d.ui.hideHud();
     this.d.ui.clearScreen();
+    this.d.ui.clearCaptions();
     for (const p of this.players) {
       p.status = 'waiting';
       p.team = null;
@@ -342,7 +347,7 @@ export class ShowDirector {
     this.standings = new Map(this.players.map((p) => [p.id, newStanding(p.id)]));
     for (const p of this.players) p.setDeco({ crown: false });
     this.d.audio.play('jingle');
-    this.d.ui.announce(line('show-start'), 2);
+    this.highlights = new Highlights();
     await this.loadRoundAt(0);
   }
 
@@ -397,7 +402,7 @@ export class ShowDirector {
     this.d.ui.showIntro(info);
     this.d.tags.enabled = false;
     this.d.audio.music(MUSIC[info.kind] ?? 'race');
-    this.d.ui.announce(line(this.isFinal ? 'final-intro' : 'round-intro', { round: info.title }), 2.2);
+    if (!single) this.d.ui.announce(introduction(info), Math.min(4, this.D.intro - 0.5));
     const fly = rt.instance?.introFlyover ?? this.defaultFlyover(rt);
     if (single) this.d.camera.resume(true);
     else this.d.camera.flyover(fly, this.D.intro);
@@ -433,6 +438,7 @@ export class ShowDirector {
     this.phaseT = 0;
     this.countdownStep = -1;
     this.d.ui.clearScreen();
+    this.d.ui.clearCaptions();
     this.d.camera.resume(false);
     this.d.tags.enabled = true;
     this.broadcastPhase(this.D.countdown);
@@ -459,7 +465,8 @@ export class ShowDirector {
     const rt = this.runtime!;
     this.ending = true;
     this.endT = 0;
-    this.d.ui.announce(rt.endReason === 'time' ? line('time-up') : line('round-over'), 2);
+    this.highlights.record(rt);
+    this.d.ui.announce(pickLine('round-over'), Math.min(2, this.D.outro - 0.4));
     this.d.camera.shake(0.15, 0.3);
   }
 
@@ -513,7 +520,7 @@ export class ShowDirector {
       });
     }
     const left = this.plan.length - (this.roundIdx + 1);
-    this.d.ui.showStandings(line('standings'), left > 0 ? `${left} round${left > 1 ? 's' : ''} to go` : 'Final standings', rows);
+    this.d.ui.showStandings('Standings', left > 0 ? `${left} round${left > 1 ? 's' : ''} to go` : 'Final standings', rows);
     this.broadcastPhase(this.D.standings);
     for (const p of this.players) this.sendStatus(p);
   }
@@ -544,7 +551,7 @@ export class ShowDirector {
     this.runtime = rt;
     await rt.load();
     for (const p of ordered) p.setDeco({ crown: !!this.standings.get(p.id)?.crown, teamColor: null });
-    this.d.camera.setShot(PODIUM_CAMERA.position, PODIUM_CAMERA.lookAt, { fov: 45, orbit: 0.03 });
+    this.d.camera.setShot(PODIUM_CAMERA.position, PODIUM_CAMERA.lookAt, { fov: 45 });
     ordered.forEach((p, i) => p.visual?.emote(i === 0 ? 'celebrate' : i < 3 ? 'dance' : i === ordered.length - 1 && ordered.length > 3 ? 'sad' : 'laugh'));
     const champ = ordered[0];
     const rows: BoardRow[] = ranked.map((s) => ({
@@ -556,11 +563,13 @@ export class ShowDirector {
     }));
     if (champ) {
       this.d.ui.showPodium(champ.profile, this.standings.get(champ.id)?.points ?? 0, rows, `Press <kbd>G</kbd> to return to the lobby`);
-      this.d.ui.announce(line('champion', { name: champ.profile.name }), 3);
+      this.d.ui.announce(pickLine('podium-winner', { name: champ.profile.name }), 3);
+      this.podiumLines = this.highlights.captions(ordered);
+      this.nextCaption = 3.6;
     }
     this.d.audio.music('podium');
     this.d.audio.play('fanfare');
-    this.d.tags.enabled = true;
+    this.d.tags.enabled = false;
     this.broadcastPhase();
     for (const p of this.players) this.sendStatus(p);
     this.podiumConfettiT = 0;
@@ -601,6 +610,9 @@ export class ShowDirector {
       case 'playing': {
         if (!rt) break;
         this.d.ui.setTimer(rt.timeLeft());
+        if (!this.ending && rt.timeLeft() <= 10 && rt.timeLeft() + dt > 10) {
+          this.d.ui.announce(pickLine('time-running-out'), 2);
+        }
         const n = rt.players.length;
         if (rt.def.kind === 'survival') this.d.ui.setCounter(`Alive: ${rt.players.filter((p) => p.status === 'playing').length}/${n}`);
         else if (rt.def.kind === 'race' || rt.def.kind === 'final') this.d.ui.setCounter(`Finished: ${rt.finishOrder.length}/${n}`);
@@ -618,6 +630,11 @@ export class ShowDirector {
         if (this.phaseT >= this.D.standings) this.run(() => this.nextAfterStandings());
         break;
       case 'final-podium':
+        if (this.podiumLines.length && this.phaseT >= this.nextCaption) {
+          this.d.ui.announce(this.podiumLines.shift()!, 3.6);
+          this.d.audio.play('jingle', { volume: 0.45 });
+          this.nextCaption += 4.2;
+        }
         this.podiumConfettiT -= dt;
         if (this.podiumConfettiT <= 0 && this.phaseT < 20) {
           this.podiumConfettiT = 1.6;

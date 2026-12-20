@@ -68,7 +68,7 @@ async function run(tv: Page) {
     await tv.waitForFunction(() => (window as any).__game?.ready);
     await tv.waitForSelector('.qr img');
     // Keep CSS keyframes aligned with manually stepped frames (especially 3-2-1).
-    await tv.addStyleTag({ content: '.countdown span { animation: none !important }' });
+    await tv.addStyleTag({ content: '#app .layer *:not(.confetti) { animation: none !important }' });
     await tv.mouse.click(40, 40);
     await tv.waitForFunction(() => (window as any).__game.director.runtime.audio.debug.contextState === 'running');
     return tv.innerText('.room b');
@@ -176,9 +176,7 @@ async function run(tv: Page) {
     }
     if (first) {
       await advance(expected === 'playing' ? 1.05 : expected === 'final-podium' ? 2.5 : 0.25, true);
-      await tv.evaluate(() => {
-        for (const a of document.getAnimations()) if (a.effect?.getTiming().iterations === 1 && Number(a.effect.getComputedTiming().endTime) < 2000) a.finish();
-      });
+
       await capture(tv, 'tv-' + expected);
       if (phone) await capture(phone, 'phone-' + expected);
       taken.add(expected);
@@ -187,14 +185,21 @@ async function run(tv: Page) {
     return info;
   }
 
+  // Advance until the TV actually changes state. Fixed-step boundaries and short
+  // rounds can introduce a frame of drift in either direction.
+  async function leave(current: ShowPhase, maxSec = 12) {
+    for (let i = 0; i < maxSec * 2 && await phase() === current; i++) await advance(0.5);
+    assert.notEqual(await phase(), current, current + ' timed out');
+  }
+
   await check('lobby');
   await start();
   for (let round = 1; ; round++) {
     const info = await check('round-intro');
     assert(round <= info.total);
-    await advance(3.55);
+    await leave('round-intro');
     await check('countdown');
-    await advance(3);
+    await leave('countdown');
     await check('playing');
     if (round === 1 && phone) {
       assert(messages.some(m => m.t === 'haptic' && m.pattern.includes(120)));
@@ -217,11 +222,11 @@ async function run(tv: Page) {
       }
     }
     // Let the real round timer or plugin end play, including the director's outro.
-    for (let i = 0; i < 300 && await phase() === 'playing'; i++) await advance(1);
+    await leave('playing', 300);
     await check('round-results');
-    await advance(4);
+    await leave('round-results');
     await check('standings');
-    await advance(3);
+    await leave('standings');
     if (round === info.total) break;
   }
   await check('final-podium');

@@ -13,6 +13,7 @@ import type {
   RoundInstance,
   Team,
 } from '../rounds/types';
+import { pickLine } from '../../../shared/content/announcer';
 import { PhysicsWorld } from './physics';
 import { CameraDirector, Rail } from './camera';
 import { deriveRng, type Rng } from './rng';
@@ -148,8 +149,9 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
 
   /** Lobby: add a late joiner. */
   addPlayer(p: PlayerController) {
-    if (this.players.includes(p) || !this.instance) return;
+    if (this.players.includes(p)) return;
     this.players.push(p);
+    if (!this.instance) return; // load() will spawn everyone after async scenery loads.
     const spawns = this.instance.getSpawnPoints(Math.min(12, this.players.length));
     const sp = spawns[this.players.length - 1] ?? spawns[0];
     this.spawn(p, { position: this.findFreeSpot(sp.position, p), yaw: sp.yaw });
@@ -188,7 +190,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     this.svc.feed(`${ordinal(place)} ${p.profile.name}`, p.profile.color);
     this.sfx('finish');
     this.art.effects.sparkle(this.scene, p.position.clone().setY(p.position.y + 1));
-    if (place === 1) this.svc.announce(`${p.profile.name} finishes first!`, 2.2);
+    if (place === 1) this.svc.announce(pickLine('first-finisher', { name: p.profile.name, place: '1st place' }), 2.2);
     this.svc.haptic(p, [60, 40, 60, 40, 200]);
     this.svc.statusChanged(p);
   }
@@ -236,6 +238,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       p.respawnAt(this.findFreeSpot(p.checkpoint.position, p), p.checkpoint.yaw);
       return;
     }
+    if (this.phase === 'playing') p.falls++;
     const decision = this.instance?.onPlayerOut?.(p) ?? (this.def.kind === 'survival' ? 'eliminate' : 'respawn');
     this.sfx('splash', { volume: 0.7 });
     if (decision === 'eliminate' && this.phase === 'playing') this.eliminate(p);

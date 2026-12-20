@@ -88,6 +88,11 @@ export class TvUi {
     this.netEl.textContent = text;
   }
 
+  clearCaptions() {
+    this.captions.replaceChildren();
+    this.captionToken++;
+  }
+
   clearScreen() {
     this.screen.innerHTML = '';
     this.lobbyEl = null;
@@ -146,6 +151,7 @@ export class TvUi {
     if (key === this.lobbyKey) return;
     this.lobbyKey = key;
     const roster = this.lobbyEl.querySelector('.roster') as HTMLElement;
+    roster.classList.toggle('full', players.length > 9);
     const existing = new Map<string, HTMLElement>();
     roster.querySelectorAll<HTMLElement>('.pcard').forEach((el) => existing.set(el.dataset.id!, el));
     roster.innerHTML = '';

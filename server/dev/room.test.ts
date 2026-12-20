@@ -94,8 +94,11 @@ test('room lifecycle, controls and selfie races', { timeout: 12_000 }, async t =
   jobs[0]({ status: 'ready', message: 'old' });
   for (let i = 0; i < 4; i++) assert.equal((await back.next('profile')).you.avatar.status, 'pending');
   assert.equal((await back.next('profile')).you.avatar.message, 'new');
+  host.send({ t: 'broadcast', msg: { t: 'show', phase: 'playing', round: { title: 12 } } });
   host.send({ t: 'broadcast', msg: { t: 'show', phase: 'playing' } });
-  await two.next('show');
+  assert.equal((await two.next('show')).round, undefined);
+  host.send({ t: 'to-player', playerId: bo.you.id, msg: { t: 'haptic', pattern: [20] } });
+  assert.deepEqual((await two.next('haptic')).pattern, [20]);
   host.ws.close();
   await two.next('host-gone');
   const tv = await connect('host');
@@ -105,4 +108,19 @@ test('room lifecycle, controls and selfie races', { timeout: 12_000 }, async t =
   tv.send({ t: 'kick', playerId: you.id });
   assert.equal((await tv.next('player-left')).playerId, you.id);
   assert.equal((await two.next('welcome')).isVip, true);
+  for (let i = 0; i < 11; i++) {
+    const phone = await connect();
+    phone.send({ ...join, name: 'Player ' + i });
+    const next = await phone.next('welcome');
+    if (i === 0) assert.equal(next.you.color, you.color);
+  }
+  const extra = await connect();
+  extra.send({ ...join, name: 'Thirteenth' });
+  assert.equal((await extra.next('error')).code, 'room-full');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  two.ws.close();
+  assert.equal((await tv.next('player-updated')).player.connected, false);
+  t.mock.timers.tick(300_000);
+  assert.equal((await tv.next('player-left')).playerId, bo.you.id);
+  t.mock.timers.reset();
 });

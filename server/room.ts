@@ -25,7 +25,11 @@ const newCode = () => Array.from({ length: 4 }, () => alphabet[randomInt(alphabe
 function send(socket: WebSocket | undefined, msg: ServerToHost | ServerToPhone) {
   if (socket?.readyState !== WebSocket.OPEN) return;
   if (socket.bufferedAmount > 1024 * 1024) return socket.terminate();
-  socket.send(JSON.stringify(msg));
+  try {
+    socket.send(JSON.stringify(msg));
+  } catch {
+    log('invalid-outbound-frame', { type: msg.t });
+  }
 }
 
 function error(socket: WebSocket, code: Extract<ServerToPhone, { t: 'error' }>['code'], message: string): undefined {
@@ -38,6 +42,32 @@ function clamp(input: InputState): InputState | undefined {
   const { moveX, moveY, jump, dive, grab } = input;
   const length = Math.max(1, Math.hypot(moveX, moveY));
   return { moveX: moveX / length, moveY: moveY / length, jump, dive, grab };
+}
+
+// Only the game host controls the show. Identity, membership and credentials
+// always originate here, even if a host accidentally broadcasts a welcome.
+function validRelay(body: ServerToPhone) {
+  switch (body?.t) {
+    case 'show': {
+      const round = body.round;
+      return ['lobby', 'round-intro', 'countdown', 'playing', 'round-results', 'standings', 'final-podium'].includes(body.phase)
+        && (body.endsAt === undefined || Number.isFinite(body.endsAt))
+        && (round === undefined || (round && typeof round.id === 'string' && typeof round.title === 'string'
+          && typeof round.tagline === 'string' && typeof round.howTo === 'string'
+          && Number.isInteger(round.index) && Number.isInteger(round.total)));
+    }
+    case 'status': {
+      const team = body.team;
+      return ['playing', 'waiting', 'finished', 'spectating', 'eliminated'].includes(body.status)
+        && (body.place === undefined || Number.isInteger(body.place))
+        && (body.score === undefined || Number.isFinite(body.score))
+        && (team === undefined || (team && typeof team.name === 'string' && typeof team.color === 'string'));
+    }
+    case 'haptic': return Array.isArray(body.pattern) && body.pattern.every(n => Number.isFinite(n) && n >= 0);
+    case 'toast': return typeof body.text === 'string';
+    case 'pong': return Number.isFinite(body.at);
+    default: return false;
+  }
 }
 
 export class Room {
@@ -221,12 +251,12 @@ export class Room {
     }
     if (msg.t !== 'broadcast' && msg.t !== 'to-player') return;
     const body = msg.msg;
-    if (!body || !['show', 'status', 'haptic', 'toast', 'pong'].includes(body.t)) return;
+    if (!validRelay(body)) return;
     if (msg.t === 'broadcast' && body.t === 'show') this.show = body;
     for (const player of this.players.values()) {
       if (msg.t === 'to-player' && player.profile.id !== msg.playerId) continue;
       if (body.t === 'show') {
-        if (body.phase === 'lobby' || body.phase === 'round-intro' || body.round?.id !== player.show?.round?.id && body.round) {
+        if (body.phase === 'lobby' || body.phase === 'round-intro' || (body.round && body.round.id !== player.show?.round?.id)) {
           player.status = undefined;
         }
         player.show = body;

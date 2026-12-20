@@ -1,11 +1,11 @@
 // Thin Ice — survival round.
 //
-// A dusk-lit frozen lake of hexagonal floes around a small campfire island. Every floe cracks in
-// three visible stages under a player's weight and then goes under; floes refreeze after ~12 s so
-// the lake keeps recycling. At 30 s the outer ring starts melting inward, at 60 s snowmen on the
-// shore start lobbing snowballs. Last player still on the ice wins.
+// A dusk-lit frozen lake of organic, irregular ice floes around a small campfire island. Every
+// floe cracks in three visible stages under a player's weight and then goes under; floes refreeze
+// after ~12 s so the lake keeps recycling. At 30 s the outer ring starts melting inward, at 60 s
+// snowmen on the shore start lobbing snowballs. Last player still on the ice wins.
 //
-// The camera is a high arena shot from the +Z side, so players spawn facing the TV.
+// The camera is a low-ish arena shot from the +Z side, so players spawn facing the TV and faces read.
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
 import { IceField, LAKE_R, TILE_TOP, WATER_Y } from './iceField';
@@ -19,8 +19,11 @@ const ISLAND_TOP = 0.18;
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 
+const GRACE_MIN = 0.35; // floe wear multiplier at the start of the round
+const GRACE_START = 4;
+const GRACE_END = 45; // ...ramping to full wear by here
 const MELT_START = 30;
-const MELT_RATE = 0.1; // metres of ice lost per second, inward from the shore
+const MELT_RATE = 0.085; // metres of ice lost per second, inward from the shore
 const SNOWBALL_START = 60;
 
 function build(ctx: RoundContext): RoundInstance {
@@ -33,7 +36,7 @@ function build(ctx: RoundContext): RoundInstance {
   owned.push(crackTex, waterTex);
 
   // More players crack the lake faster in total, so give each floe a little more stamina.
-  const crackSeconds = 1.7 * THREE.MathUtils.clamp(ctx.players.length / 8, 0.8, 1.5);
+  const crackSeconds = 2.6 * THREE.MathUtils.clamp(ctx.players.length / 8, 0.8, 1.5);
 
   const iceMaterial = art.material('ice');
   const field = new IceField({
@@ -49,9 +52,11 @@ function build(ctx: RoundContext): RoundInstance {
   // ---- water -------------------------------------------------------------------------------
   const waterMat = new THREE.MeshStandardMaterial({
     map: waterTex,
-    color: '#8fc4de',
-    roughness: 0.34,
-    metalness: 0.08,
+    color: '#ffffff',
+    roughness: 0.3,
+    metalness: 0.05,
+    emissive: '#0b2a44',
+    emissiveIntensity: 0.55,
   });
   owned.push(waterMat);
   const water = new THREE.Mesh(new THREE.CircleGeometry(BANK_R + 0.2, 80), waterMat);
@@ -103,29 +108,31 @@ function build(ctx: RoundContext): RoundInstance {
   snowCap.receiveShadow = true;
   root.add(snowCap);
 
-  // Fire pit: ring of stones, logs, flames.
+  // Fire pit: ring of stones, logs, flames (stones and logs are one InstancedMesh each).
   const stoneMat = art.material('packed-snow', { color: '#59636f' });
   const stoneGeo = new THREE.CylinderGeometry(0.26, 0.3, 0.24, 7);
+  const stones = new THREE.InstancedMesh(stoneGeo, stoneMat, 9);
+  const mat4 = new THREE.Matrix4();
+  const qq = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
-    const s = new THREE.Mesh(stoneGeo, stoneMat);
-    s.position.set(Math.cos(a) * 0.72, ISLAND_TOP + 0.12, Math.sin(a) * 0.72);
-    s.rotation.y = a;
-    s.castShadow = true;
-    root.add(s);
+    mat4.compose(V(Math.cos(a) * 0.72, ISLAND_TOP + 0.12, Math.sin(a) * 0.72), qq.setFromAxisAngle(up, a), V(1, 1, 1));
+    stones.setMatrixAt(i, mat4);
   }
+  stones.castShadow = true;
+  root.add(stones);
+  owned.push(stoneGeo);
   const logGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.1, 7);
-  const logMat = art.material('dark-wood');
+  const logs = new THREE.InstancedMesh(logGeo, art.material('dark-wood'), 4);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI;
-    const l = new THREE.Mesh(logGeo, logMat);
-    l.position.set(0, ISLAND_TOP + 0.1, 0);
-    l.rotation.set(Math.PI / 2, 0, a);
-    l.rotation.z = a + 0.1;
-    l.rotation.x = Math.PI / 2 - 0.25;
-    l.castShadow = true;
-    root.add(l);
+    mat4.compose(V(0, ISLAND_TOP + 0.1, 0), qq.setFromEuler(new THREE.Euler(Math.PI / 2 - 0.25, 0, a + 0.1)), V(1, 1, 1));
+    logs.setMatrixAt(i, mat4);
   }
+  logs.castShadow = true;
+  root.add(logs);
+  owned.push(logGeo);
   physics.addStatic(R.ColliderDesc.cylinder(0.55, 0.62), { position: V(0, ISLAND_TOP + 0.55, 0) });
 
   const flameMat = art.material('glow-warm', { color: '#ffb545' });
@@ -162,7 +169,7 @@ function build(ctx: RoundContext): RoundInstance {
 
   // ---- scenery -----------------------------------------------------------------------------
   const disposed = { value: false };
-  const addProp = (name: Parameters<typeof art.prop>[0], x: number, y: number, z: number, s: number, faceCentre = false) => {
+  const addProp = (name: Parameters<typeof art.prop>[0], x: number, y: number, z: number, s: number, faceCentre = false, shadow = true) => {
     art
       .prop(name)
       .then((o) => {
@@ -172,7 +179,7 @@ function build(ctx: RoundContext): RoundInstance {
         if (faceCentre) o.rotation.y = Math.atan2(-x, -z);
         o.traverse((m) => {
           if ((m as THREE.Mesh).isMesh) {
-            m.castShadow = true;
+            m.castShadow = shadow;
             m.receiveShadow = true;
           }
         });
@@ -181,30 +188,35 @@ function build(ctx: RoundContext): RoundInstance {
       .catch(() => {});
   };
 
+  // Snowmen ring the lake but keep clear of the camera side (+Z) so none blocks the view.
   const SNOWMEN = 6;
   for (let i = 0; i < SNOWMEN; i++) {
-    const a = (i / SNOWMEN) * Math.PI * 2 + 0.4;
-    const x = Math.cos(a) * (BANK_R + 2.2);
-    const z = Math.sin(a) * (BANK_R + 2.2);
+    const a = -Math.PI * 0.95 + (i / (SNOWMEN - 1)) * Math.PI * 0.9 - 0.15; // back half, behind the lake
+    const side = i % 2 === 0 ? 1 : -1;
+    const aa = i < 4 ? a : Math.PI * 0.5 + side * 1.05; // two on the flanks of the camera side
+    const x = Math.cos(aa) * (BANK_R + 1.8);
+    const z = Math.sin(aa) * (BANK_R + 1.8);
     addProp('snowman', x, SHORE_Y, z, 1.25, true);
     snowballers.addSnowman(x, SHORE_Y, z, new THREE.Object3D());
   }
 
   const trees: [number, number, number][] = [
-    [0.2, 21, 1.5],
-    [0.9, 19.5, 1.25],
-    [1.7, 22.5, 1.7],
-    [2.9, 20.5, 1.4],
-    [3.9, 23, 1.6],
-    [5.1, 20.2, 1.35],
+    [0.2, 5.2, 1.5],
+    [0.9, 4.3, 1.25],
+    [1.7, 6.4, 1.7],
+    [2.9, 5.0, 1.4],
+    [3.9, 6.8, 1.6],
+    [5.1, 4.6, 1.35],
+    [4.5, 7.5, 1.8],
+    [2.3, 8.0, 1.8],
   ];
   for (const [a, r, s] of trees) {
-    addProp('pine-tree-snowy', Math.cos(a) * r, SHORE_Y, Math.sin(a) * r, s, true);
+    addProp('pine-tree-snowy', Math.cos(a) * (BANK_R + r), SHORE_Y, Math.sin(a) * (BANK_R + r), s, true);
   }
-  addProp('cabin', -21, SHORE_Y, -6, 1.1, true);
-  addProp('rock-snowy', 18.5, SHORE_Y, 4, 1.1);
-  addProp('lamp-post', 14, SHORE_Y, 12, 1);
-  addProp('lamp-post', -13, SHORE_Y, 12.5, 1);
+  addProp('cabin', -(BANK_R + 6), SHORE_Y, -4, 1.1, true, false);
+  addProp('rock-snowy', BANK_R + 3.5, SHORE_Y, 4, 1.1, false, false);
+  addProp('lamp-post', BANK_R + 1.6, SHORE_Y, 7.5, 1, false, false);
+  addProp('lamp-post', -(BANK_R + 0.8), SHORE_Y, 8.5, 1, false, false);
 
   // ---- captions + phases -------------------------------------------------------------------
   let now = 0;
@@ -232,15 +244,19 @@ function build(ctx: RoundContext): RoundInstance {
     },
     camera: {
       mode: 'arena',
-      center: V(0, 0, 0),
-      offset: V(0, 26, 22),
-      fov: 55,
+      center: V(0, 0, 0.5),
+      // Low, front-ish arena shot: faces read, the lake still frames as a whole.
+      offset: V(0, 6.4, 12.6),
+      fov: 44,
+      window: 8,
+      minZoom: 0.6,
+      maxZoom: 1.9,
     },
     killY: WATER_Y + 0.3,
     botTarget: (p: PlayerHandle) => field.botTarget(p),
     // The flyover looks a few metres ahead along its path, so aim it steeply down at the lake:
     // descend from high above the front-right shore and settle exactly on the arena pose.
-    introFlyover: [V(14, 40, 48), V(7, 36, 40), V(1, 33, 31), V(0, 26, 22)],
+    introFlyover: [V(11, 24, 34), V(6, 19, 27), V(2, 14, 20), V(0, 6.6, 13.2)],
     start() {
       started = true;
       say('Keep moving — every step cracks the ice!', 3, true);
@@ -255,9 +271,11 @@ function build(ctx: RoundContext): RoundInstance {
       now = time;
       if (started) {
         field.clearOccupancy();
+        // Early grace: floes are tough at first, then wear down as the round heats up.
+        const grace = GRACE_MIN + (1 - GRACE_MIN) * THREE.MathUtils.smoothstep(time, GRACE_START, GRACE_END);
         for (const p of ctx.players) {
           if (p.status !== 'playing') continue;
-          const t = field.contact(p, dt);
+          const t = field.contact(p, dt * grace);
           if (!t) continue;
           if (t.stage >= 2) {
             const key = p.id as string;
@@ -292,7 +310,7 @@ function build(ctx: RoundContext): RoundInstance {
         }
       }
 
-      if (time > MELT_START) field.meltTo(Math.max(6.5, LAKE_R - (time - MELT_START) * MELT_RATE));
+      if (time > MELT_START) field.meltTo(Math.max(5.0, LAKE_R - (time - MELT_START) * MELT_RATE));
       if (time > SNOWBALL_START) snowballers.update(dt, time, ctx.players);
 
       once('melt', MELT_START, 'THE OUTER ICE IS MELTING!', 2.6);
@@ -328,6 +346,7 @@ const thinIce: RoundDefinition = {
   tagline: 'The lake is cracking. Be the last one still dry!',
   howTo: 'KEEP MOVING! Every floe cracks under you and then goes under. Hop between the ice, dodge the snowballs and outlast everyone.',
   environment: 'frozen-lake-dusk',
+  props: ['snowman', 'pine-tree-snowy', 'cabin', 'rock-snowy', 'lamp-post'],
   timeLimitSec: 120,
   survivorsToWin: () => 1,
   create: (ctx) => build(ctx),

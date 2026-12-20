@@ -129,7 +129,9 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (railPts && railPts.length > 1) this.progressRail = new Rail(railPts);
     if (inst.camera.center) this.wanderCenter.copy(inst.camera.center);
     const spawns = inst.getSpawnPoints(this.players.length);
-    this.players.forEach((p, i) => this.spawn(p, spawns[i] ?? spawns[spawns.length - 1]));
+    this.players.forEach((p, i) => {
+      if (p.status !== 'spectating') this.spawn(p, spawns[i] ?? spawns[spawns.length - 1]);
+    });
     if (!this.progressRail && spawns.length) {
       // Wander around the spawn centroid.
       this.wanderCenter.set(0, 0, 0);
@@ -381,6 +383,8 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    // Return carried props to the round root before disposing the plugin.
+    for (const p of this.players) if (p.attached && p.carrying) p.drop();
     try {
       this.instance?.dispose();
     } catch (e) {

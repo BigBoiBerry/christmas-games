@@ -37,6 +37,18 @@ export interface ShowDeps {
 
 const MUSIC: Record<string, MusicTrack> = { race: 'race', survival: 'survival', team: 'team', final: 'final' };
 
+// A stalled dynamic import or round asset should never lock out the TV controls.
+async function loadWithTimeout<T>(job: Promise<T>, id: string) {
+  let timer: number | undefined;
+  try {
+    return await Promise.race([job, new Promise<never>((_, reject) => {
+      timer = window.setTimeout(() => reject(new Error(`Loading ${id} timed out`)), 20_000);
+    })]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export class ShowDirector {
   phase: ShowPhase = 'lobby';
   runtime: RoundRuntime | null = null;
@@ -245,8 +257,7 @@ export class ShowDirector {
         case 'standings': this.run(() => this.nextAfterStandings()); break;
         default: this.requestStart();
       }
-    }
-    else if (code === 'Escape' && !this.busy && this.phase !== 'lobby' && !this.d.params.round) this.run(() => this.enterLobby());
+    } else if (code === 'Escape' && !this.busy && this.phase !== 'lobby' && !this.d.params.round) this.run(() => this.enterLobby());
     else if (code === 'KeyM') {
       this.muted = !this.muted;
       a.setMasterVolume(this.muted ? 0 : 1);
@@ -274,7 +285,7 @@ export class ShowDirector {
       this.runtime.addPlayer(p);
       p.visual?.emote('wave');
       this.d.audio.play('join');
-    } else if (this.phase !== 'lobby' || this.runtime && !this.runtime.opts.freeRoam) {
+    } else if (this.phase !== 'lobby' || (this.runtime && !this.runtime.opts.freeRoam)) {
       p.status = 'spectating';
       this.sendStatus(p);
     }
@@ -292,7 +303,7 @@ export class ShowDirector {
       if (p.attached) p.freeze('eliminated');
       p.hidden = true;
       if (p.visual) p.visual.object.visible = false;
-      if (p.status === 'playing') p.status = 'spectating';
+      if (p.status === 'playing' || p.status === 'waiting') p.status = 'spectating';
     }
   }
 
@@ -368,7 +379,7 @@ export class ShowDirector {
   private async loadRoundAt(i: number) {
     this.roundIdx = i;
     const entry = this.plan[i];
-    const def: RoundDefinition = await entry.load();
+    const def: RoundDefinition = await loadWithTimeout(entry.load(), entry.id);
     const total = this.plan.length;
     const isFinal = def.kind === 'final' || (i === total - 1 && total > 1);
     // Participants (format decides), the rest spectate.
@@ -392,7 +403,7 @@ export class ShowDirector {
     const rt = new RoundRuntime(def, participants, this.svc, { teams });
     rt.onEnded = () => this.onRoundEnded();
     this.runtime = rt;
-    await rt.load();
+    await loadWithTimeout(rt.load(), entry.id);
     this.info = { id: def.id, title: def.title, kind: def.kind, tagline: def.tagline, howTo: def.howTo, index: i + 1, total };
     this.isFinal = isFinal;
     this.enterIntro();
@@ -497,7 +508,6 @@ export class ShowDirector {
       rows.push({ profile: p.profile, place: r.place, detail: r.detail, points: a?.points ?? 0, extra: a?.note ? `★ ${a.note}` : 'pts', crown: this.standings.get(p.id)?.crown });
       // Celebrate / sulk.
       if (p.visual && p.attached && !p.hidden) p.visual.emote(r.place === 1 ? 'celebrate' : r.place <= 3 ? 'dance' : r.place === result.placements.length && result.placements.length > 2 ? 'cry' : 'laugh');
-
     }
     const teams = result.teams.map((t) => ({ name: `${ordinal(t.place)} · ${t.name}`, color: t.color, score: t.score }));
     this.d.tags.enabled = false;

@@ -70,6 +70,13 @@ async function run(tv: Page) {
     // Keep CSS keyframes aligned with manually stepped frames (especially 3-2-1).
     await tv.addStyleTag({ content: '#app .layer *:not(.confetti) { animation: none !important }' });
     await tv.mouse.click(40, 40);
+    await tv.evaluate(() => {
+      const g = (window as any).__game;
+      const audio = g.director.runtime.audio;
+      const play = audio.play.bind(audio);
+      g.sounds = new Set<string>();
+      audio.play = (name: string, opts: unknown) => { g.sounds.add(name); play(name, opts); };
+    });
     await tv.waitForFunction(() => (window as any).__game.director.runtime.audio.debug.contextState === 'running');
     return tv.innerText('.room b');
   };
@@ -105,6 +112,17 @@ async function run(tv: Page) {
     await start();
     await advance(6.7);
     await phone.waitForSelector('.pad');
+    // First run is a controlled plugin/phone smoke test, separate from the
+    // uninterrupted show after reload. Check the real jump, impact and out paths.
+    await phone.tap('[data-key=jump]');
+    await tv.waitForFunction(() => (window as any).__game.roster.players[0].source.latch.jump);
+    await advance(1);
+    await tv.evaluate(() => {
+      const rt = (window as any).__game.director.runtime;
+      const p = rt.players[0];
+      rt.physics.hit(p, p.velocity.clone().set(2, 3, 0), 0.6);
+      if (rt.def.kind === 'race') rt.playerOut(p);
+    });
     const late = n > 1 ? await mobile('Snow', room) : null;
     if (late) {
       await late.getByText('Spectating', { exact: true }).waitFor();
@@ -127,6 +145,10 @@ async function run(tv: Page) {
         await late.getByText('Eliminated', { exact: true }).waitFor();
       }
     }
+    const sounds: string[] = await tv.evaluate(() => [...(window as any).__game.sounds]);
+    for (const s of ['join', 'countdown-tick', 'countdown-go', 'jump', 'land', 'bonk']) assert(sounds.includes(s), s);
+    if (late) assert(sounds.includes('finish'));
+    if (!values.rounds && sounds.includes('splash')) console.log('Fall and respawn audio verified');
     await tv.reload();
     assert.equal(await ready(), room);
     if (late) {
@@ -175,8 +197,8 @@ async function run(tv: Page) {
       if (expected === 'playing' && info.kind === 'team') await phone.waitForSelector('.team:not([hidden])');
     }
     if (first) {
+      if (expected === 'final-podium') await advance(0.05, true);
       await advance(expected === 'playing' ? 1.05 : expected === 'final-podium' ? 2.5 : 0.25, true);
-
       await capture(tv, 'tv-' + expected);
       if (phone) await capture(phone, 'phone-' + expected);
       taken.add(expected);
@@ -231,6 +253,17 @@ async function run(tv: Page) {
   }
   await check('final-podium');
   assert.equal(taken.size, 7);
+  const audio = await tv.evaluate(() => {
+    const g = (window as any).__game;
+    const d = g.director.runtime.audio.debug;
+    return { loaded: d.loadedSfxFiles, total: d.totalSfxFiles, fanfare: g.sounds.has('fanfare') };
+  });
+  assert(audio.fanfare && audio.loaded === audio.total && audio.total > 0);
+  if (await tv.evaluate(() => (window as any).__game.director.podiumLines.length)) {
+    await advance(2, true);
+    await tv.waitForSelector('.caption');
+    await capture(tv, 'tv-award');
+  }
   assert.deepEqual(errors, []);
   console.log('PASS', out);
 }

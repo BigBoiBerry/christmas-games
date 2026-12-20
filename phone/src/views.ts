@@ -49,7 +49,8 @@ export function character(you: PlayerProfile, presets: AvatarPreset[], preview: 
   const options = presets.filter(p => !p.claimedBy);
   const grid = options.map(p => `<button class="option" data-preset="${escape(p.id)}">${portrait(p)}<span>${escape(p.name)}</span></button>`).join('');
   return card(`${kicker('Your character')}${options.length ? '<h2>Is this you?</h2>' : mascot}`,
-    options.length ? `<div class="grid">${grid}</div><div class="or">or</div>${camera}`
+    options.length ? `<div class="grid">${grid}</div><div class="or">or</div>${camera}
+        <button class="link" data-action="accept">Skip for now</button>`
       : `<h2>Hi, ${escape(you.name)}!</h2><p>Take a selfie to turn yourself into a Christmas character.</p>${camera}
         <button class="link" data-action="accept">Skip for now</button>`, 'choose');
 }

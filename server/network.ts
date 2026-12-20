@@ -14,11 +14,11 @@ export function lanIp(interfaces = networkInterfaces()) {
   return candidates.sort((a, b) => b.priority - a.priority)[0]?.ip ?? '127.0.0.1';
 }
 
-export function joinUrl(room: string) {
+export function joinUrl(room?: string) {
   const { PORT = '3000', VITE_PORT = '5173', PUBLIC_URL, PUBLIC_PORT, NODE_ENV } = process.env;
   const port = PUBLIC_PORT || (NODE_ENV === 'production' ? PORT : VITE_PORT);
   const url = new URL(PUBLIC_URL || `http://${lanIp()}:${port}/`);
-  url.searchParams.set('room', room);
+  if (room) url.searchParams.set('room', room);
   return url.href;
 }
 

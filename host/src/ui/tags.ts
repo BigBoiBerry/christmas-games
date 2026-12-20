@@ -16,6 +16,7 @@ export class TagLayer {
   readonly el: HTMLElement;
   private tags = new Map<string, HTMLElement>();
   private floaters: Floater[] = [];
+  private seen = new Set<string>();
   enabled = true;
 
   constructor(parent: HTMLElement) {
@@ -31,9 +32,9 @@ export class TagLayer {
       t.className = 'tag';
       this.el.appendChild(t);
       this.tags.set(p.id, t);
+      t.style.setProperty('--c', p.profile.color);
     }
     if (t.textContent !== p.profile.name) t.textContent = p.profile.name;
-    t.style.setProperty('--c', p.profile.color);
     return t;
   }
 
@@ -47,7 +48,8 @@ export class TagLayer {
   }
 
   update(dt: number, camera: THREE.Camera, players: readonly PlayerController[], width: number, height: number) {
-    const seen = new Set<string>();
+    const seen = this.seen;
+    seen.clear();
     if (this.enabled) {
       for (const p of players) {
         const vis = p.visual?.object;
@@ -69,6 +71,7 @@ export class TagLayer {
     }
     for (const [id, t] of this.tags) if (!seen.has(id)) t.style.display = 'none';
 
+    if (!this.floaters.length) return;
     this.floaters = this.floaters.filter((f) => {
       f.age += dt;
       if (f.age >= f.life || !f.player.visual) {

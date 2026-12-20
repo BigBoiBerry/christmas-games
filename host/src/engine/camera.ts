@@ -91,7 +91,14 @@ export class CameraDirector {
   private orbit = 0;
   private offscreen = new Map<string, number>();
   private baseFov = 50;
-  private readonly scratch = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+  private readonly back = new THREE.Vector3();
+  private readonly side = new THREE.Vector3();
+  private readonly up = new THREE.Vector3();
+  private readonly base = new THREE.Vector3();
+  private readonly lateral = new THREE.Vector3();
+  private readonly railOffset = new THREE.Vector3();
+  private trailingEdge = 0;
+  private lift = 0;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 600);
@@ -109,11 +116,13 @@ export class CameraDirector {
     this.rail = setup.rail && setup.rail.length ? new Rail(setup.rail) : null;
     if (this.mode === 'rail' && !this.rail) this.mode = 'arena';
     this.offset.copy(setup.offset ?? DEFAULT_OFFSET);
+    this.railOffset.copy(this.offset);
     this.baseFov = setup.fov ?? 50;
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.zoom = 1;
     this.railS = 0;
+    this.lift = 0;
     this.offscreen.clear();
     this.fly = null;
     if (snap) this.snapNext = true;
@@ -254,39 +263,33 @@ export class CameraDirector {
     }
   }
 
-  /** Screen-space extent of `players` seen from focus + offVec·zoom (1 = touching the safe frame). */
-  private extent(focus: THREE.Vector3, offVec: THREE.Vector3, zoom: number, players: readonly Framable[]): number {
-    const c = this.scratch;
-    c.fov = this.camera.fov;
-    c.aspect = this.camera.aspect;
-    c.updateProjectionMatrix();
-    c.position.copy(focus).addScaledVector(offVec, zoom);
-    c.lookAt(focus);
-    c.updateMatrixWorld();
-    let ext = 0;
+  /** Solve the frustum inequalities directly. Moving along the viewing axis changes
+   * depth only, so one pass fits feet and name tags, even on the near side of the pack. */
+  private fitZoom(focus: THREE.Vector3, offset: THREE.Vector3, players: readonly Framable[], min: number, max: number, preview = 0) {
+    if (!players.length) return this.zoom;
+    const length = offset.length() || 1;
+    const back = this.back.copy(offset).divideScalar(length);
+    const right = this.side.crossVectors(THREE.Object3D.DEFAULT_UP, back).normalize();
+    if (!right.lengthSq()) right.set(1, 0, 0);
+    const up = this.up.crossVectors(back, right);
+    const tan = Math.tan(this.camera.fov * Math.PI / 360);
+    const sideX = Math.cos(this.yaw), sideZ = -Math.sin(this.yaw);
+    let distance = min * length;
     for (const p of players) {
-      for (const h of [0.1, 2.0]) {
-        _ndc.copy(p.position);
-        _ndc.y += h;
-        _ndc.project(c);
-        if (_ndc.z > 1) return 3;
-        // Keep clear of the HUD at the top and leave room for name tags.
-        ext = Math.max(ext, Math.abs(_ndc.x) / 0.82, _ndc.y > 0 ? _ndc.y / 0.68 : -_ndc.y / 0.84);
+      const local = _ndc.subVectors(p.position, focus);
+      for (let i = 0; i < (preview ? 3 : 2); i++) {
+        local.y = p.position.y - focus.y + (i === 1 ? 2 : 0);
+        if (i === 2) {
+          local.x += preview * sideZ;
+          local.z -= preview * sideX;
+        }
+        const y = local.dot(up);
+        const x = Math.abs(local.dot(right)) + 0.4;
+        const depth = Math.max(x / (0.82 * this.camera.aspect), Math.abs(y) / (y > 0 ? 0.68 : 0.78)) / tan;
+        distance = Math.max(distance, depth + local.dot(back));
       }
     }
-    return ext;
-  }
-
-  /** Zoom (offset scale) that fits everyone on screen; converges over frames (or instantly on snap). */
-  private fitZoom(focus: THREE.Vector3, offVec: THREE.Vector3, players: readonly Framable[], min: number, max: number) {
-    let z = this.zoom;
-    if (!players.length) return z;
-    const iters = this.snapNext ? 8 : 2;
-    for (let i = 0; i < iters; i++) {
-      const e = this.extent(focus, offVec, z, players);
-      z = THREE.MathUtils.clamp(z * Math.pow(Math.max(e, 0.3), 0.8), min, max);
-    }
-    return z;
+    return Math.min(max, distance / length);
   }
 
   private smoothZoom(target: number, dt: number) {
@@ -295,13 +298,14 @@ export class CameraDirector {
       return;
     }
     // Zoom out quickly (don't lose anyone), zoom in gently.
-    const rate = target > this.zoom ? 2.4 : 0.9;
+    const rate = target > this.zoom ? 8 : 1.2;
     this.zoom += (target - this.zoom) * (1 - Math.exp(-rate * dt));
   }
 
   private updateRail(dt: number, players: readonly Framable[], smooth: (r: number) => number) {
     const rail = this.rail!;
-    const WINDOW = 18;
+    const front = this.offset.z < 0;
+    const windowLength = front ? 15 : 18;
     if (players.length) {
       let maxS = -Infinity;
       let minS = Infinity;
@@ -312,11 +316,13 @@ export class CameraDirector {
         maxS = Math.max(maxS, s);
         minS = Math.min(minS, s);
       }
-      const lo = Math.max(minS, maxS - WINDOW);
-      const centerS = (lo + maxS) / 2 + 1.0;
-      const base = rail.at(centerS, new THREE.Vector3());
+      this.trailingEdge = maxS - windowLength;
+      const lo = Math.max(minS, this.trailingEdge);
+      const lead = this.setup?.lead ?? (front ? 3.5 : 1);
+      const centerS = Math.min(rail.total, (lo + maxS) / 2 + lead);
+      const base = rail.at(centerS, this.base);
       // Lateral/vertical offset of the framed players from the rail.
-      const lat = new THREE.Vector3();
+      const lat = this.lateral.set(0, 0, 0);
       const framed: Framable[] = [];
       players.forEach((p, i) => {
         if (ss[i] < lo - 0.5) return;
@@ -325,20 +331,24 @@ export class CameraDirector {
         framed.push(p);
       });
       if (framed.length) lat.divideScalar(framed.length);
-      lat.y *= 0.5;
+      lat.y = THREE.MathUtils.clamp(lat.y * 0.35, -0.5, 0.6) + (front ? 0.55 : 0);
       if (lat.length() > 6) lat.setLength(6);
       const target = base.add(lat);
       const firstFrame = this.snapNext;
-      const k = firstFrame ? 1 : smooth(3.2);
+      const k = firstFrame ? 1 : smooth(front ? 6 : 3.2);
       this.railS += (centerS - this.railS) * k;
       this.focus.lerp(target, k);
       if (firstFrame) this.focus.copy(target);
       const yawT = rail.yawAt(this.railS);
       this.yaw += wrap(yawT - this.yaw) * (firstFrame ? 1 : smooth(1.5));
-      const offVec = _v.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw).clone();
-      this.smoothZoom(this.fitZoom(target, offVec, framed, 0.8, 1.9), dt);
+      // Peek over an upcoming climb without steepening the shot on flat ground.
+      const rise = front ? rail.at(maxS + 6, _v).y - rail.at(maxS, _v2).y : 0;
+      this.lift += (THREE.MathUtils.clamp(rise * 1.6, 0, 5) - this.lift) * k;
+      const offVec = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+      offVec.y += this.lift;
+      this.smoothZoom(this.fitZoom(this.focus, offVec, framed, front ? 0.72 : 0.8, 2.3, front ? 3.6 : 0), dt);
     }
-    _v.copy(this.offset).multiplyScalar(this.zoom).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+    _v.copy(this.railOffset).multiplyScalar(this.zoom);
     this.tgtPos.copy(this.focus).add(_v);
     this.tgtLook.copy(this.focus);
   }
@@ -369,8 +379,12 @@ export class CameraDirector {
     for (const p of players) {
       _ndc.copy(p.position).setY(p.position.y + 0.7).project(this.camera);
       const off = _ndc.z > 1 || Math.abs(_ndc.x) > 1.08 || Math.abs(_ndc.y) > 1.12;
-      const behind = this.rail.project(p.position).s < this.railS - 3;
-      const t = off && behind ? (this.offscreen.get(p.id) ?? 0) + dt : 0;
+      // Facing backwards, distant runners may technically project inside the
+      // frustum long after they disappear behind the course or the HUD.
+      const s = this.rail.project(p.position).s;
+      const behind = s < this.trailingEdge;
+      const lost = off || (this.offset.z < 0 && (_ndc.y > 0.8 || s < this.trailingEdge - 5));
+      const t = lost && behind ? (this.offscreen.get(p.id) ?? 0) + dt : 0;
       if (t > limit) {
         out.push(p);
         this.offscreen.set(p.id, 0);

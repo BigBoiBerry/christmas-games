@@ -39,7 +39,7 @@ export async function loadRound(id: string): Promise<RoundDefinition> {
   return mod.default;
 }
 
-function standIn(slot: (typeof SHOW_SLOTS)[number], isLast: boolean): RoundEntry {
+function standIn(slot: (typeof SHOW_SLOTS)[number]): RoundEntry {
   return {
     id: slot.id,
     standIn: true,
@@ -50,7 +50,7 @@ function standIn(slot: (typeof SHOW_SLOTS)[number], isLast: boolean): RoundEntry
         id: slot.id,
         title: `${slot.title}`,
         tagline: `${sb.tagline} (sandbox stand-in)`,
-        kind: isLast ? 'final' : 'race',
+        kind: slot.kind,
       };
     },
   };
@@ -68,5 +68,5 @@ export function showPlan(custom?: string[] | null): RoundEntry[] {
   const real = SHOW_SLOTS.filter((s) => hasRound(s.id));
   if (real.length) return real.map((s) => ({ id: s.id, standIn: false, load: () => loadRound(s.id) }));
   if (!hasRound(SANDBOX_ID)) return [];
-  return SHOW_SLOTS.map((s, i) => standIn(s, i === SHOW_SLOTS.length - 1));
+  return SHOW_SLOTS.map(standIn);
 }

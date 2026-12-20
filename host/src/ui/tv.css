@@ -824,3 +824,52 @@ body {
     transform: translate(var(--dx), 110vh) rotate(var(--rot));
   }
 }
+
+/* Keep the lobby stage clear even with a full room. */
+.roster.full {
+  flex-wrap: nowrap;
+  gap: 0.8vh;
+}
+.roster.full .pcard {
+  min-width: 0;
+  padding-inline: 0.45vh;
+}
+.roster.full .name { font-size: 2vh; }
+.roster.full .st {
+  font-size: 1.4vh;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Announcer lines stay clear of the intro card, winners and score column. */
+.caption {
+  margin-inline: auto;
+  max-width: 130vh;
+  font-size: 4vh;
+  line-height: 1.16;
+  text-wrap: balance;
+  -webkit-text-stroke-width: 0.36vh;
+}
+#app:has(.intro) .caption {
+  top: 6vh;
+  left: 6vh;
+  right: 6vh;
+}
+#app:has(.podium-banner) .caption {
+  top: auto;
+  bottom: 10vh;
+  left: 4vh;
+  right: 41vh;
+  font-size: 3.5vh;
+}
+.podium-banner {
+  right: 24vh;
+}
+.podium-banner .champ {
+  font-size: 8vh;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -24,6 +24,7 @@ export interface ArtFeatures {
   gift?: { pattern: THREE.Texture; patternColor: THREE.Color; ribbon: THREE.Color; ribbonWidth: number };
   ice?: boolean;
   rim?: number; // per-material rim multiplier (default 1)
+  shine?: number; // stylised "studio" reflection bands for metals (reads as polished on flat faces)
   emissiveBoost?: number;
 }
 
@@ -45,6 +46,7 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
   if (f.candy) defines.ART_CANDY = '';
   if (f.gift) defines.ART_GIFT = '';
   if (f.ice) defines.ART_ICE = '';
+  if (f.shine) defines.ART_SHINE = '';
   const key = `art:${Object.keys(defines).sort().join(',')}:${mat.map ? 'map' : ''}`;
 
   const local = {
@@ -53,6 +55,7 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
     uArtBump: { value: f.bump ?? 0 },
     uArtSparkleAmt: { value: f.sparkle ?? 0 },
     uArtRim: { value: f.rim ?? 1 },
+    uArtShine: { value: f.shine ?? 0 },
     uCandyStripe: { value: f.candy?.stripe ?? new THREE.Color() },
     uCandyBase: { value: f.candy?.base ?? new THREE.Color() },
     uCandyTurns: { value: f.candy?.turns ?? 2 },
@@ -96,6 +99,7 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
         uniform vec3 uGiftPattern;
         uniform vec3 uGiftRibbon;
         uniform float uGiftRibbonW;
+        uniform float uArtShine;
         vec3 artHash33(vec3 p) {
           p = fract(p * vec3(0.1031, 0.1030, 0.0973));
           p += dot(p, p.yxz + 33.33);
@@ -205,6 +209,12 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
           outgoingLight += uRimColor * artRim * uRimStrength * uArtRim * artUp * (0.35 + 0.65 * diffuseColor.rgb);
           #ifdef ART_ICE
             outgoingLight += vec3(0.55, 0.8, 1.0) * pow(artFr, 3.0) * 0.35 * uRimStrength;
+          #endif
+          #ifdef ART_SHINE
+            vec3 artR = (vec4(reflect(-artV, normal), 0.0) * viewMatrix).xyz;
+            float artT = artR.y * 0.9 + (vArtPos.y + vArtPos.x * 0.35 + vArtPos.z * 0.2) * 0.3;
+            float artB = exp(-pow((artT - 0.35) * 5.0, 2.0)) + 0.45 * exp(-pow((artT + 0.45) * 4.0, 2.0));
+            outgoingLight += diffuseColor.rgb * artB * uArtShine * (1.0 - roughnessFactor);
           #endif
         }
         #include <opaque_fragment>`,

@@ -17,6 +17,7 @@ interface Recipe {
   emissiveIntensity?: number;
   envMapIntensity?: number;
   rim?: number;
+  shine?: number;
   ice?: boolean;
   candy?: boolean;
   flatShading?: boolean;
@@ -31,8 +32,8 @@ export const RECIPES: Record<MaterialName, Recipe> = {
   icing: { color: '#ffffff', tex: 'icing', tile: 1.5, bump: 0.8, roughness: 0.45, sparkle: 0.25, rim: 0.7 },
   wood: { color: '#ffffff', tex: 'wood', tile: 1.6, bump: 1.2, roughness: 0.7, rim: 0.9 },
   'dark-wood': { color: '#6e4b37', tex: 'wood', tile: 1.6, bump: 1.2, roughness: 0.7, rim: 0.9 },
-  metal: { color: '#ffffff', tex: 'metal', tile: 1, bump: 0.25, roughness: 0.38, metalness: 0.9, envMapIntensity: 1.2, rim: 0.6 },
-  gold: { color: '#ffc94a', tex: 'gold', tile: 0.6, bump: 0.35, roughness: 0.27, metalness: 1, envMapIntensity: 1.5, rim: 1.0 },
+  metal: { color: '#ffffff', tex: 'metal', tile: 1, bump: 0.25, roughness: 0.32, metalness: 0.9, envMapIntensity: 1.5, rim: 0.7, shine: 0.9 },
+  gold: { color: '#ffc94a', tex: 'gold', tile: 0.6, bump: 0.3, roughness: 0.2, metalness: 1, envMapIntensity: 1.8, rim: 1.2, emissive: '#5a3a00', emissiveIntensity: 0.35, shine: 1.6 },
   'red-plastic': { color: '#e1262f', tex: 'plastic', tile: 2, bump: 0.15, roughness: 0.3, envMapIntensity: 1.1, rim: 1 },
   'green-plastic': { color: '#1f9d55', tex: 'plastic', tile: 2, bump: 0.15, roughness: 0.3, envMapIntensity: 1.1, rim: 1 },
   'felt-red': { color: '#c8202b', tex: 'felt', tile: 0.6, bump: 0.7, roughness: 0.95, rim: 1.6 },
@@ -81,14 +82,17 @@ export function createMaterial(name: MaterialName, opts?: MaterialOptions): THRE
     envMapIntensity: r.envMapIntensity ?? 1,
   });
   m.name = `art:${name}`;
-  if (r.emissive) {
+  if (r.emissive && !name.startsWith('glow')) {
+    // subtle self-shine (gold): constant, not affected by the night glow scale
+    m.emissive.set(r.emissive);
+    m.emissiveIntensity = r.emissiveIntensity ?? 0.3;
+  } else if (r.emissive) {
     // glow: the emissive follows the override colour so e.g. green fairy lights work
     m.emissive.set(opts?.color ?? r.emissive);
     m.userData.baseEmissive = r.emissiveIntensity ?? 3;
     m.emissiveIntensity = m.userData.baseEmissive * glowScale;
     if (opts?.color) m.color.set(opts.color).lerp(new THREE.Color('#ffffff'), 0.5);
     glowMats.push(m);
-    m.toneMapped = true;
   }
   const f: ArtFeatures = {
     tex: r.tex ? artTexture(r.tex) : null,
@@ -97,6 +101,7 @@ export function createMaterial(name: MaterialName, opts?: MaterialOptions): THRE
     sparkle: r.sparkle ?? 0,
     ice: r.ice,
     rim: r.rim ?? 1,
+    shine: r.shine ?? 0,
   };
   if (r.candy) {
     f.candy = { stripe: new THREE.Color(opts?.color ?? r.color), base: new THREE.Color('#fff6ee'), turns: 2 };

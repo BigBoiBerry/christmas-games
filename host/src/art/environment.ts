@@ -294,6 +294,12 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
       // soft "studio" panels around the horizon so metals/gold/ice get highlights from any view
       const boxMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(cfg.key.color).multiplyScalar(6 * cfg.key.intensity / 3), side: THREE.DoubleSide });
       const boxGeo = new THREE.PlaneGeometry(9, 5);
+      // plus a soft bright band all around (gives every vertical metal face a gradient highlight)
+      const bandMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(cfg.key.color).lerp(new THREE.Color(cfg.sky.horizon), 0.4).multiplyScalar(1.6), side: THREE.DoubleSide });
+      const bandGeo = new THREE.CylinderGeometry(32, 32, 7, 32, 1, true);
+      const band = new THREE.Mesh(bandGeo, bandMat);
+      band.position.y = 9;
+      s2.add(band);
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.4;
         const pnl = new THREE.Mesh(boxGeo, boxMat);
@@ -306,6 +312,8 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
       bake.dispose();
       boxMat.dispose();
       boxGeo.dispose();
+      bandMat.dispose();
+      bandGeo.dispose();
       pm.dispose();
       scene.environment = envTex;
       scene.environmentIntensity = cfg.envIntensity;

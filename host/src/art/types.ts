@@ -22,7 +22,8 @@ export type MaterialName =
   | 'pine'
   | 'rubber'
   | 'glow-warm' // emissive fairy-light bulbs
-  | 'glow-cold';
+  | 'glow-cold'
+  | 'water'; // dark glossy water / open lake (add-only)
 
 /** Christmas prop catalogue (CC0 models or procedural). Loaded/cloned on demand. */
 export type PropName =
@@ -43,7 +44,17 @@ export type PropName =
   | 'ornament'
   | 'star'
   | 'stocking'
-  | 'gingerbread-man';
+  | 'gingerbread-man'
+  // add-only (art kit):
+  | 'tree-decorated' // snowy pine with baubles + star, ~3.4 m
+  | 'wreath' // door wreath, ~0.9 m
+  | 'fairy-lights' // 4 m catenary of glowing multicolour bulbs along +X, hang from its ends
+  | 'snow-pile' // soft snow mound, ~0.6 m
+  | 'bench' // park bench, ~0.9 m
+  | 'train-wagon' // toy train wagon to follow 'toy-train'
+  | 'candy-cane-green'
+  | 'present-tall'
+  | 'present-round';
 
 export type EnvironmentPreset =
   | 'lobby' // cosy evening village square, warm lights
@@ -56,6 +67,10 @@ export type EnvironmentPreset =
 export interface EnvironmentHandle {
   /** Animate sky, snowfall etc. */
   update(dt: number, camera: THREE.Camera): void;
+  /** Re-centre the tight shadow camera on the action (call every frame with the camera focus
+   *  point; radius = half-size of the shadowed area in metres, default 22). Without calls the
+   *  kit auto-focuses where the camera looks. Add-only. */
+  setShadowFocus?(center: THREE.Vector3, radius?: number): void;
   dispose(): void;
 }
 
@@ -83,6 +98,9 @@ export interface ArtKit {
   prop(name: PropName): Promise<THREE.Object3D>;
   /** Preload props so prop() resolves instantly during play. */
   preload(names: PropName[]): Promise<void>;
+  /** Many copies of a prop in ONE draw call per material (InstancedMesh). `transforms` place each
+   *  copy (prop origin = base centre). Shadows on. Add-only. */
+  propInstanced(name: PropName, transforms: THREE.Matrix4[]): Promise<THREE.Object3D>;
   /** Sky, fog, lights (incl. the single shadow-casting sun), ambient snowfall, distant scenery. */
   applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset): EnvironmentHandle;
   effects: {

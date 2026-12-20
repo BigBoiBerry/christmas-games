@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MaterialName } from '../../art/types';
 import type { RoundContext } from '../types';
-import { polar, SUMMIT_Y } from './course';
+import { polar, SUMMIT_Y, TREE_RADIUS } from './course';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -127,8 +127,9 @@ export function normalizeProp(prop: THREE.Object3D, height: number) {
 function hangOrnaments(ctx: RoundContext, tree: THREE.Group, ornament: THREE.Object3D) {
   ornament.updateMatrixWorld(true);
   const ornaments: THREE.Matrix4[] = [];
-  for (let i = 0; i < 44; i++) {
-    const y = 2.1 + (i / 44) * 24;
+  const count = Math.round(SUMMIT_Y * 1.5);
+  for (let i = 0; i < count; i++) {
+    const y = 2.1 + (i / count) * (SUMMIT_Y - 4.6);
     const angle = i * 2.39996 + (ctx.rng() - 0.5) * 0.45;
     const radius = canopyRadius(y) * (0.9 + ctx.rng() * 0.09);
     const size = 0.48 + ctx.rng() * 0.46;
@@ -148,33 +149,36 @@ function hangOrnaments(ctx: RoundContext, tree: THREE.Group, ornament: THREE.Obj
 }
 
 function canopyRadius(y: number) {
-  return 9.35 * Math.pow(Math.max(0, 1 - (y + 0.4) / SUMMIT_Y), 0.83);
+  return TREE_RADIUS * Math.pow(Math.max(0, 1 - (y + 0.4) / SUMMIT_Y), 0.83);
 }
 
 export function decorateTree(ctx: RoundContext, visuals: CourseVisuals, ornament: THREE.Object3D) {
   const tree = new THREE.Group();
   tree.name = 'Evergreen and fairy lights';
   ctx.root.add(tree);
-  visuals.shape(tree, 'cylinder', 'dark-wood', v(0, 11, 0), v(1.7, 29, 1.7));
+  const scale = SUMMIT_Y / 29;
+  visuals.shape(tree, 'cylinder', 'dark-wood', v(0, (SUMMIT_Y - 4) * 0.5, 0), v(2.1, SUMMIT_Y + 4, 2.1));
 
-  for (let layer = 0; layer < 10; layer++) {
-    const bottom = 0.35 + layer * 2.73;
+  const layers = 10;
+  const spacing = SUMMIT_Y / 10.62;
+  for (let layer = 0; layer < layers; layer++) {
+    const bottom = 0.35 + layer * spacing;
     const reach = canopyRadius(bottom);
-    const height = Math.min(4.85, SUMMIT_Y - bottom);
+    const height = Math.min(4.85 * scale, SUMMIT_Y - bottom);
     visuals.shape(tree, 'pine', 'pine', v(0, bottom + height * 0.5, 0), v(reach, height, reach));
 
     for (let i = 0; i < 16; i++) {
       const a = i * Math.PI / 8 + layer * 0.27;
       const ringR = reach * (0.78 + ctx.rng() * 0.11);
-      const bough = polar(a, ringR * 0.93, bottom + 0.72);
+      const bough = polar(a, ringR * 0.93, bottom + 0.72 * scale);
       const yaw = new THREE.Quaternion().setFromAxisAngle(UP, a);
-      visuals.shape(tree, 'bulb', 'pine', bough, v(reach * 0.24, 1.02, reach * 0.15), yaw);
+      visuals.shape(tree, 'bulb', 'pine', bough, v(reach * 0.24, 1.02 * scale, reach * 0.15), yaw);
       if (i % 2 === 0) {
-        visuals.shape(tree, 'bulb', 'snow', bough.clone().add(v(0, 0.62, 0)), v(reach * 0.16, 0.34, reach * 0.105), yaw);
+        visuals.shape(tree, 'bulb', 'snow', bough.clone().add(v(0, 0.62 * scale, 0)), v(reach * 0.16, 0.34 * scale, reach * 0.105), yaw);
       }
-      const bulb = polar(a + 0.08, ringR * 1.1, bottom + 0.44 + 0.28 * Math.cos(i * Math.PI / 4));
+      const bulb = polar(a + 0.08, ringR * 1.1, bottom + (0.44 + 0.28 * Math.cos(i * Math.PI / 4)) * scale);
       const color = (layer + i) % 5 === 0 ? 'glow-cold' : 'glow-warm';
-      visuals.shape(tree, 'bulb', color, bulb, v(0.11, 0.13, 0.11));
+      visuals.shape(tree, 'bulb', color, bulb, v(0.11 * scale, 0.13 * scale, 0.11 * scale));
     }
   }
   hangOrnaments(ctx, tree, ornament);
@@ -185,15 +189,15 @@ export function decorateTree(ctx: RoundContext, visuals: CourseVisuals, ornament
   ctx.root.add(snow);
   for (let i = 0; i < 43; i++) {
     const angle = i * 2.39996;
-    const radius = 19 + ctx.rng() * 29;
-    const height = 2.1 + ctx.rng() * 4.4;
+    const radius = 24 + ctx.rng() * 32;
+    const height = 2.8 + ctx.rng() * 5.6;
     const width = height * 0.34;
     const base = polar(angle, radius, -4.1);
     for (let j = 0; j < 3; j++) {
       const at = base.clone().add(v(0, height * (0.33 + j * 0.23), 0));
-      const scale = 1 - j * 0.22;
-      visuals.shape(ctx.root, 'pine', 'pine', at, v(width * scale, height * 0.62, width * scale));
-      visuals.shape(ctx.root, 'pine', 'snow', at.clone().add(v(0, height * 0.12, 0)), v(width * scale * 0.78, height * 0.49, width * scale * 0.78));
+      const s = 1 - j * 0.22;
+      visuals.shape(ctx.root, 'pine', 'pine', at, v(width * s, height * 0.62, width * s));
+      visuals.shape(ctx.root, 'pine', 'snow', at.clone().add(v(0, height * 0.12, 0)), v(width * s * 0.78, height * 0.49, width * s * 0.78));
     }
   }
 }

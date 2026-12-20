@@ -1,37 +1,37 @@
 // The ice field: a frozen lake broken into organic, irregular ice floes around the campfire
-// island. Sites are scattered with a jittered seeded grid, Voronoi cells give each floe its own
-// patch of lake, and a slightly irregular convex polygon (from a small library of shape families)
-// is fitted inside each cell with a small water gap between neighbours.
+// island. Floe sites are blue-noise scattered (spacing drifts slowly across the lake so floe
+// sizes vary ~1.5-3 m), each site's Voronoi cell is inset by a thin, uneven water seam and has
+// its corners chamfered, and a few isolated sites are left out as open-water leads.
 //
-// Rendering: one InstancedMesh per shape family (all sharing the art-kit ice material) plus one
-// InstancedMesh for the crack decals. Physics: one static convex-hull collider per floe, built
-// from its Voronoi patch (clipped to the lake and island moat) extruded to slab thickness, so
-// thin visual water seams stay walkable; colliders are only toggled with setEnabled().
+// Rendering: all floes live in ONE merged, dynamic mesh (vertex colours + per-frame CPU
+// transforms for bob/wobble/sink) plus one InstancedMesh of crack decals: 2 draw calls.
+// Physics: one static convex-hull collider per floe, built from the floe's full Voronoi patch
+// (clipped to the lake and island foot) extruded to slab thickness, so the thin visual seams
+// stay walkable; a sunk/melted floe just disables its collider with setEnabled().
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 15.0; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 9.2; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
 
-const OUTER_R = 14.95; // floes stay inside this radius
-const ISLAND_CLEAR = 2.85; // floes stay outside this radius (moat around the island)
-const SITE_SPACING = 2.36; // jittered grid spacing for floe sites
-const SITE_MIN_SEP = 1.8; // closest two sites get (keeps floes >= ~1.6 m across)
-const SITE_DROP = 0.08; // remove a few sites so some cells stay open water leads
-const MAX_R = 1.5; // max floe circumradius (3 m across)
-const MIN_R = 0.76; // min floe circumradius (~1.5-1.6 m across)
-const GAP_HALF = 0.065; // water margin kept on each side of a Voronoi cell boundary
+const OUTER_R = LAKE_R - 0.05; // floes stay inside this radius
+const ISLAND_CLEAR = 2.36; // floes stay outside this radius (they tuck against the island's foot)
+const SEP_MIN = 1.5; // site separation range: small (tight) .. large (roomy) regions of the lake
+const SEP_MAX = 2.3;
+const SITE_DROP = 0.07; // sites removed so some cells stay open-water leads
+const MIN_AREA = 1.5; // floes smaller than this (m^2) are left as open water
+const MIN_INR = 0.5; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
-const SHAPE_TRIALS = 4; // shape/yaw candidates tried per site; keeps the tightest fit
 
 const SINK_TIME = 1.05; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
-const REFREEZE_DELAY = 12; // seconds sunk before it starts to freeze again
+const REFREEZE_DELAY = 10; // seconds sunk before it starts to freeze again
 const REFREEZE_TIME = 1.35;
 const MELT_TIME = 2.2; // melting floes go under more slowly
+const HEAL_RATE = 0.065; // damage a floe recovers per second while nobody stands on it
 const STAGE1 = 0.3;
 const STAGE2 = 0.68;
 
@@ -47,12 +47,9 @@ export interface Tile {
   readonly yaw: number;
   /** Small per-floe random value for wobble phase and scoring jitter. */
   readonly seed: number;
-  /** Shape family index and instance slot inside that family's InstancedMesh. */
-  readonly family: number;
-  readonly instIdx: number;
-  /** Instance scale on X and Z for the outline (shape family geometry is unit-sized). */
-  readonly ax: number;
-  readonly az: number;
+  /** Vertex range of this floe inside the merged ice mesh (first vertex, vertex count). */
+  readonly vStart: number;
+  readonly vCount: number;
   /** Distance from centre to the closest outline edge (crack decal fits inside this). */
   readonly inradius: number;
   /** Furthest outline vertex from the centre. */
@@ -120,25 +117,6 @@ function signedArea(poly: P[]): number {
     a += p.x * q.z - q.x * p.z;
   }
   return a / 2;
-}
-
-function convexHull(points: P[]): P[] {
-  const s = [...points].sort((a, b) => a.x - b.x || a.z - b.z);
-  const cross = (o: P, a: P, b: P) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
-  const lower: P[] = [];
-  for (const p of s) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 1e-9) lower.pop();
-    lower.push(p);
-  }
-  const upper: P[] = [];
-  for (let i = s.length - 1; i >= 0; i--) {
-    const p = s[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 1e-9) upper.pop();
-    upper.push(p);
-  }
-  lower.pop();
-  upper.pop();
-  return lower.concat(upper);
 }
 
 /** Clip a convex polygon to the half-plane (x - mx)*dx + (z - mz)*dz <= 0. */
@@ -299,179 +277,77 @@ function polyDistance(a: Float32Array, b: Float32Array): number {
   return Math.sqrt(best);
 }
 
-/** Outward miter offset of a convex CCW polygon. */
-function offsetPoly(poly: P[], t: number): P[] {
+/** Inset a convex CCW polygon edge by edge (gaps[i] is the inset of edge i -> i+1). */
+function insetPoly(poly: P[], gaps: number[]): P[] {
+  let p = poly;
+  const n = poly.length;
+  for (let i = 0; i < n && p.length >= 3; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const len = Math.hypot(ex, ez);
+    if (len < 1e-5) continue;
+    // Inward normal of a CCW edge (left side in x/z).
+    const nx = -ez / len;
+    const nz = ex / len;
+    // Keep nx*x + nz*z >= nx*a.x + nz*a.z + gap  <=>  -n . x <= -(n . a + gap)
+    p = clipAxis(p, -nx, -nz, -(nx * a.x + nz * a.z + gaps[i]));
+  }
+  return p;
+}
+
+/** Cut the corners of a convex polygon (keeps it convex). `rnd` drives the cut sizes. */
+function chamfer(poly: P[], rnd: () => number): P[] {
   const n = poly.length;
   const out: P[] = [];
   for (let i = 0; i < n; i++) {
     const p0 = poly[(i + n - 1) % n];
     const p1 = poly[i];
     const p2 = poly[(i + 1) % n];
-    const d1x = p1.x - p0.x;
-    const d1z = p1.z - p0.z;
-    const l1 = Math.hypot(d1x, d1z) || 1;
-    const d2x = p2.x - p1.x;
-    const d2z = p2.z - p1.z;
-    const l2 = Math.hypot(d2x, d2z) || 1;
-    // Outward normals of incoming and outgoing edges (CCW: right side is outside).
-    const n1x = d1z / l1;
-    const n1z = -d1x / l1;
-    const n2x = d2z / l2;
-    const n2z = -d2x / l2;
-    let bx = n1x + n2x;
-    let bz = n1z + n2z;
-    const bl = Math.hypot(bx, bz);
-    if (bl < 1e-4) {
-      bx = n1x;
-      bz = n1z;
-    } else {
-      bx /= bl;
-      bz /= bl;
+    const l1 = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    const l2 = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+    // Interior angle sharpness: a straight vertex needs no cut.
+    const d1x = (p1.x - p0.x) / (l1 || 1);
+    const d1z = (p1.z - p0.z) / (l1 || 1);
+    const d2x = (p2.x - p1.x) / (l2 || 1);
+    const d2z = (p2.z - p1.z) / (l2 || 1);
+    const turn = d1x * d2x + d1z * d2z; // cos(turn angle): 1 = straight
+    if (turn > 0.965 || rnd() < 0.22) {
+      out.push(p1);
+      continue;
     }
-    const cosHalf = Math.max(0.35, bx * n1x + bz * n1z);
-    const len = t / cosHalf;
-    out.push({ x: p1.x + bx * len, z: p1.z + bz * len });
+    const c = Math.min(0.12 + rnd() * 0.38, l1 * 0.42, l2 * 0.42);
+    out.push({ x: p1.x - d1x * c, z: p1.z - d1z * c });
+    out.push({ x: p1.x + d2x * c, z: p1.z + d2z * c });
   }
   return out;
 }
 
-/** Unit convex shapes (max vertex radius 1) shared by all floes in a family. */
-function makeShapes(rng: () => number): P[][] {
-  // Chunky, rounded-off broken-ice polygons: enough sides to fill their patch of lake.
-  const counts = [6, 7, 7, 8, 8, 9, 9, 10];
-  const shapes: P[][] = [];
-  for (let f = 0; f < counts.length; f++) {
-    const n = counts[f];
-    const pts: P[] = [];
-    const off = rng() * Math.PI * 2;
-    const step = (Math.PI * 2) / n;
-    for (let i = 0; i < n; i++) {
-      const ang = off + i * step + (rng() - 0.5) * step * 0.62;
-      const rad = 0.86 + rng() * 0.14;
-      pts.push({ x: Math.cos(ang) * rad, z: Math.sin(ang) * rad });
-    }
-    let hull = convexHull(pts);
-    if (hull.length < 3) hull = pts;
-    let cx = 0;
-    let cz = 0;
-    for (const p of hull) {
-      cx += p.x;
-      cz += p.z;
-    }
-    cx /= hull.length;
-    cz /= hull.length;
-    let mr = 0;
-    for (const p of hull) {
-      p.x -= cx;
-      p.z -= cz;
-      mr = Math.max(mr, Math.hypot(p.x, p.z));
-    }
-    for (const p of hull) {
-      p.x /= mr;
-      p.z /= mr;
-    }
-    if (signedArea(hull) < 0) hull.reverse();
-    shapes.push(hull);
+function polyCentroid(poly: P[]): P {
+  let a = 0;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    const w = p.x * q.z - q.x * p.z;
+    a += w;
+    cx += (p.x + q.x) * w;
+    cz += (p.z + q.z) * w;
   }
-  return shapes;
-}
-
-/** Extruded prism for one unit shape: top at y = 0, bottom at y = -TILE_THICK. */
-function buildFloeGeometry(verts: P[]): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
-    pos.push(x, y, z);
-    nor.push(nx, ny, nz);
-  };
-  const pushTri = (
-    ax: number, ay: number, az: number,
-    bx: number, by: number, bz: number,
-    cx: number, cy: number, cz: number,
-    ex: number, ey: number, ez: number,
-  ) => {
-    let ux = bx - ax;
-    let uy = by - ay;
-    let uz = bz - az;
-    let vx = cx - ax;
-    let vy = cy - ay;
-    let vz = cz - az;
-    let nx = uy * vz - uz * vy;
-    let ny = uz * vx - ux * vz;
-    let nz = ux * vy - uy * vx;
-    if (nx * ex + ny * ey + nz * ez < 0) {
-      // Swap winding so the face points along the expected outward direction.
-      const t = [bx, by, bz];
-      bx = cx; by = cy; bz = cz;
-      cx = t[0]; cy = t[1]; cz = t[2];
-      ux = bx - ax; uy = by - ay; uz = bz - az;
-      vx = cx - ax; vy = cy - ay; vz = cz - az;
-      nx = uy * vz - uz * vy;
-      ny = uz * vx - ux * vz;
-      nz = ux * vy - uy * vx;
-    }
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
-    push(ax, ay, az, nx, ny, nz);
-    push(bx, by, bz, nx, ny, nz);
-    push(cx, cy, cz, nx, ny, nz);
-  };
-
-  const n = verts.length;
-  const bottomScale = 0.94;
-  // Top face (+Y)
-  for (let i = 1; i < n - 1; i++) {
-    const a = verts[0];
-    const b = verts[i];
-    const c = verts[i + 1];
-    pushTri(a.x, 0, a.z, b.x, 0, b.z, c.x, 0, c.z, 0, 1, 0);
-  }
-  // Bottom face (-Y)
-  for (let i = 1; i < n - 1; i++) {
-    const a = verts[0];
-    const b = verts[i];
-    const c = verts[i + 1];
-    pushTri(
-      a.x * bottomScale, -TILE_THICK, a.z * bottomScale,
-      b.x * bottomScale, -TILE_THICK, b.z * bottomScale,
-      c.x * bottomScale, -TILE_THICK, c.z * bottomScale,
-      0, -1, 0,
-    );
-  }
-  // Sides
-  for (let i = 0; i < n; i++) {
-    const p = verts[i];
-    const q = verts[(i + 1) % n];
-    const ex = q.x - p.x;
-    const ez = q.z - p.z;
-    const el = Math.hypot(ex, ez) || 1;
-    const nx = ez / el;
-    const nz = -ex / el;
-    const p2x = p.x * bottomScale;
-    const p2z = p.z * bottomScale;
-    const q2x = q.x * bottomScale;
-    const q2z = q.z * bottomScale;
-    pushTri(p.x, 0, p.z, q.x, 0, q.z, q2x, -TILE_THICK, q2z, nx, 0, nz);
-    pushTri(p.x, 0, p.z, q2x, -TILE_THICK, q2z, p2x, -TILE_THICK, p2z, nx, 0, nz);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  return geo;
-}
-
-interface Family {
-  verts: P[];
-  geometry: THREE.BufferGeometry;
-  mesh: THREE.InstancedMesh | null;
-  tiles: number[];
+  if (Math.abs(a) < 1e-6) return { x: poly[0].x, z: poly[0].z };
+  return { x: cx / (3 * a), z: cz / (3 * a) };
 }
 
 export class IceField {
   readonly tiles: Tile[] = [];
   readonly cracks: THREE.InstancedMesh;
-  private readonly families: Family[] = [];
+  /** All floes merged into one dynamic mesh (one draw call). */
+  readonly ice: THREE.Mesh;
+  private readonly basePos: Float32Array;
+  private readonly iceGeo: THREE.BufferGeometry;
+  private readonly iceMat: THREE.Material;
   private readonly colliders = new Map<number, RAPIER.Collider>();
   private readonly deps: IceFieldDeps;
   private readonly crackSeconds: number;
@@ -485,226 +361,156 @@ export class IceField {
     this.crackSeconds = Math.max(0.35, deps.crackSeconds);
     const { rng } = deps;
 
-    const shapes = makeShapes(rng);
-    this.families = shapes.map((verts) => ({
-      verts,
-      geometry: buildFloeGeometry(verts),
-      mesh: null,
-      tiles: [],
-    }));
-
-    // ---- 1. Scatter floe sites on a jittered, randomly rotated grid -------------------------
-    const spacing = SITE_SPACING;
-    const rot = rng() * Math.PI * 2;
-    const cr = Math.cos(rot);
-    const sr = Math.sin(rot);
-    const gridR = Math.ceil((OUTER_R + 2) / (spacing * 0.866));
-    const cand: P[] = [];
-    const siteMin = ISLAND_CLEAR + 1.0;
-    const siteMax = OUTER_R - 1.0;
-    for (let row = -gridR; row <= gridR; row++) {
-      for (let col = -gridR; col <= gridR; col++) {
-        const gx = (col + (row & 1 ? 0.5 : 0)) * spacing;
-        const gz = row * spacing * 0.8660254;
-        // Rotate grid, then jitter each point independently.
-        let x = gx * cr - gz * sr + (rng() - 0.5) * spacing * 0.62;
-        let z = gx * sr + gz * cr + (rng() - 0.5) * spacing * 0.62;
-        const d = Math.hypot(x, z);
-        if (d < siteMin || d > siteMax) continue;
-        cand.push({ x, z });
-      }
-    }
-    // Fisher-Yates shuffle so greedy min-separation is unbiased.
-    for (let i = cand.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      const t = cand[i];
-      cand[i] = cand[j];
-      cand[j] = t;
-    }
+    // ---- 1. Scatter floe sites (blue-noise dart throwing, size varies slowly over the lake) --
+    const ph1 = rng() * 6.28;
+    const ph2 = rng() * 6.28;
+    const sepAt = (x: number, z: number) => {
+      const n = 0.5 + 0.5 * Math.sin(x * 0.33 + ph1) * Math.cos(z * 0.29 + ph2);
+      return SEP_MIN + (SEP_MAX - SEP_MIN) * n;
+    };
     const accepted: P[] = [];
-    const minSep2 = SITE_MIN_SEP * SITE_MIN_SEP;
-    for (const p of cand) {
+    const rMinSite = ISLAND_CLEAR + 0.35;
+    const rMaxSite = OUTER_R - 0.15;
+    for (let attempt = 0; attempt < 7000; attempt++) {
+      const r = Math.sqrt(rMinSite * rMinSite + rng() * (rMaxSite * rMaxSite - rMinSite * rMinSite));
+      const a = rng() * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const s = sepAt(x, z);
       let ok = true;
       for (const q of accepted) {
-        const dx = p.x - q.x;
-        const dz = p.z - q.z;
-        if (dx * dx + dz * dz < minSep2) {
+        const sep = (s + sepAt(q.x, q.z)) * 0.5;
+        const dx = x - q.x;
+        const dz = z - q.z;
+        if (dx * dx + dz * dz < sep * sep) {
           ok = false;
           break;
         }
       }
-      if (ok) accepted.push(p);
+      if (ok) accepted.push({ x, z });
     }
-    // Thin out a few sites so some cells stay open water (leads) and neighbours grow larger.
-    // Cells are still computed from every site, so a dropped cell is a real hole, not borrowed.
-    const keptSite = accepted.map(() => rng() >= SITE_DROP);
-    const kept: number[] = [];
-    accepted.forEach((_, i) => {
-      if (keptSite[i]) kept.push(i);
-    });
-    let skippedFit = 0;
-    let skippedFoot = 0;
 
-
-    // ---- 2. Fit an irregular floe into each Voronoi cell ------------------------------------
+    // ---- 2. Floe outline = inset Voronoi cell with chamfered corners -------------------------
     const R = deps.RAPIER;
-    const siteCells = accepted.map((_, i) => voronoiCell(accepted, i));
-    for (const si of kept) {
-      const site = accepted[si];
-      const cell = siteCells[si];
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const uv: number[] = [];
+    const emit = (
+      a: [number, number, number], b: [number, number, number], c: [number, number, number],
+      ex: number, ey: number, ez: number, uvs: [number, number][],
+    ) => {
+      let A = a;
+      let B = b;
+      let C = c;
+      let U = uvs;
+      let nx = (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]);
+      let ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]);
+      let nz = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+      if (nx * ex + ny * ey + nz * ez < 0) {
+        B = c;
+        C = b;
+        U = [uvs[0], uvs[2], uvs[1]];
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+      }
+      const l = Math.hypot(nx, ny, nz) || 1;
+      for (const v of [A, B, C]) {
+        pos.push(v[0], v[1], v[2]);
+        nor.push(nx / l, ny / l, nz / l);
+      }
+      for (const t of U) uv.push(t[0], t[1]);
+    };
+
+    const BOTTOM = 0.93;
+    // Open-water leads: drop a few sites, but never next to another hole so every lead stays
+    // narrow enough to jump (a missing floe is ~2-3 m of water).
+    const dropped: P[] = [];
+    const isLead = accepted.map((p) => {
+      if (rng() >= SITE_DROP) return false;
+      for (const d of dropped) if (Math.hypot(d.x - p.x, d.z - p.z) < 5.2) return false;
+      dropped.push(p);
+      return true;
+    });
+    for (let si = 0; si < accepted.length; si++) {
+      if (isLead[si]) continue;
+      const cell = voronoiCell(accepted, si);
       if (cell.length < 3) continue;
-      const dist = Math.hypot(site.x, site.z);
+      const foot = clipFootprint(cell, OUTER_R, ISLAND_CLEAR);
+      if (foot.length < 3 || Math.abs(signedArea(foot)) < MIN_AREA * 1.1) continue;
+      if (signedArea(foot) < 0) foot.reverse();
 
-      // Cell edges relative to the site, as inward half-planes.
-      const cellRel: P[] = cell.map((p) => ({ x: p.x - site.x, z: p.z - site.z }));
-      const edges: { nx: number; nz: number; d0: number }[] = [];
-      for (let i = 0; i < cellRel.length; i++) {
-        const a = cellRel[i];
-        const b = cellRel[(i + 1) % cellRel.length];
-        const ex = b.x - a.x;
-        const ez = b.z - a.z;
-        const len = Math.hypot(ex, ez);
-        if (len < 1e-5) continue;
-        const nx = -ez / len;
-        const nz = ex / len;
-        const d0 = -(a.x * nx + a.z * nz);
-        edges.push({ nx, nz, d0 });
-      }
-      if (!edges.length) continue;
-
-      const rOut = OUTER_R - GAP_HALF;
-      const rIn = ISLAND_CLEAR + GAP_HALF;
-      const cOut = dist * dist - rOut * rOut;
-      const cIn = dist * dist - rIn * rIn;
-
-      // Try a few shape / yaw / stretch combinations and keep the one that fills the cell best.
-      let bestFamilyId = 0;
-      let bestYaw = 0;
-      let bestAz = 1;
-      let bestQ: P[] | null = null;
-      let bestTmax = -1;
-      let bestMaxNormQ = 1;
-      for (let trial = 0; trial < SHAPE_TRIALS; trial++) {
-        const familyId = Math.floor(rng() * this.families.length);
-        const family = this.families[familyId];
-        const yaw = rng() * Math.PI * 2;
-        const cs = Math.cos(yaw);
-        const sn = Math.sin(yaw);
-        const az = 0.86 + rng() * 0.14;
-        const q: P[] = family.verts.map((v) => {
-          const lx = v.x;
-          const lz = v.z * az;
-          return { x: lx * cs + lz * sn, z: -lx * sn + lz * cs };
-        });
-        let maxNormQ = 0;
-        for (const p of q) maxNormQ = Math.max(maxNormQ, Math.hypot(p.x, p.z));
-        if (maxNormQ < 1e-4) continue;
-        let tMax = MAX_R / maxNormQ;
-        for (const p of q) {
-          // Cell boundaries (inset by GAP_HALF).
-          for (const e of edges) {
-            const dot = p.x * e.nx + p.z * e.nz;
-            if (dot < -1e-6) {
-              const lim = (e.d0 - GAP_HALF) / -dot;
-              if (lim < tMax) tMax = lim;
-            }
-          }
-          // Outer lake boundary.
-          {
-            const a2 = p.x * p.x + p.z * p.z;
-            const b2 = 2 * (site.x * p.x + site.z * p.z);
-            const disc = b2 * b2 - 4 * a2 * cOut;
-            if (disc > 0) {
-              const lim = (-b2 + Math.sqrt(disc)) / (2 * a2);
-              if (lim > 0 && lim < tMax) tMax = lim;
-            }
-          }
-          // Island moat.
-          if (cIn > 0) {
-            const a2 = p.x * p.x + p.z * p.z;
-            const b2 = 2 * (site.x * p.x + site.z * p.z);
-            if (b2 < 0) {
-              const disc = b2 * b2 - 4 * a2 * cIn;
-              if (disc > 0) {
-                const lim = (-b2 - Math.sqrt(disc)) / (2 * a2);
-                if (lim > 0 && lim < tMax) tMax = lim;
-              }
-            }
-          }
-        }
-        if (tMax > bestTmax) {
-          bestTmax = tMax;
-          bestFamilyId = familyId;
-          bestYaw = yaw;
-          bestAz = az;
-          bestQ = q;
-          bestMaxNormQ = maxNormQ;
-        }
-      }
-      if (!bestQ || bestTmax <= 0.05) {
-        skippedFit++;
-        continue;
-      }
-      const familyId = bestFamilyId;
-      const family = this.families[familyId];
-      const yaw = bestYaw;
-      const az = bestAz;
-      const ax = 1;
-      const q = bestQ;
-      const tMax = bestTmax;
-      const maxNormQ = bestMaxNormQ;
-      const scale = tMax * (0.965 + rng() * 0.035);
-      const rMax = scale * maxNormQ;
-      if (rMax < MIN_R) {
-        skippedFit++;
-        continue;
-      }
-
-      const polyPts: P[] = q.map((p) => ({ x: site.x + p.x * scale, z: site.z + p.z * scale }));
-      if (signedArea(polyPts) < 0) polyPts.reverse();
-      const poly = new Float32Array(polyPts.length * 2);
-      let inradius = rMax;
-      for (let i = 0; i < polyPts.length; i++) {
-        poly[i * 2] = polyPts[i].x;
-        poly[i * 2 + 1] = polyPts[i].z;
-        const a = polyPts[i];
-        const b = polyPts[(i + 1) % polyPts.length];
+      const gaps = foot.map(() => {
+        const wide = rng() < 0.1;
+        return wide ? 0.16 + rng() * 0.16 : 0.045 + rng() * 0.05;
+      });
+      let vis = insetPoly(foot, gaps);
+      if (vis.length < 3) continue;
+      vis = chamfer(vis, rng);
+      const area = Math.abs(signedArea(vis));
+      if (area < MIN_AREA) continue;
+      const cen = polyCentroid(vis);
+      const loc: P[] = vis.map((p) => ({ x: p.x - cen.x, z: p.z - cen.z }));
+      let inradius = Infinity;
+      let radius = 0;
+      for (let i = 0; i < loc.length; i++) {
+        const a = loc[i];
+        const b = loc[(i + 1) % loc.length];
         const ex = b.x - a.x;
         const ez = b.z - a.z;
         const len = Math.hypot(ex, ez) || 1;
-        // Signed distance from floe centre to this edge (inside = positive).
-        const inDist = (ex * (site.z - a.z) - ez * (site.x - a.x)) / len;
-        if (inDist < inradius) inradius = inDist;
+        inradius = Math.min(inradius, (ex * (0 - a.z) - ez * (0 - a.x)) / len);
+        radius = Math.max(radius, Math.hypot(a.x, a.z));
       }
-      inradius = Math.max(0.35, inradius);
+      if (inradius < MIN_INR) continue;
 
-      // Support / collider footprint: this floe's Voronoi patch clipped to the lake.
-      let footPts = clipFootprint(cell, OUTER_R, ISLAND_CLEAR);
-      let footArea = Math.abs(signedArea(footPts));
-      if (footPts.length < 3 || footArea < 0.2) {
-        skippedFoot++;
-        // Fallback: visible outline expanded a little.
-        footPts = offsetPoly(polyPts, 0.16);
+      // Mesh: top fan, bottom fan (narrower, to read as a chunk), sides.
+      const vStart = pos.length / 3;
+      const n = loc.length;
+      const UVS = 1 / 3;
+      const top = (p: P): [number, number, number] => [p.x, 0, p.z];
+      const bot = (p: P): [number, number, number] => [p.x * BOTTOM, -TILE_THICK, p.z * BOTTOM];
+      const uvT = (p: P): [number, number] => [(p.x + cen.x) * UVS, (p.z + cen.z) * UVS];
+      for (let i = 1; i < n - 1; i++) {
+        emit(top(loc[0]), top(loc[i]), top(loc[i + 1]), 0, 1, 0, [uvT(loc[0]), uvT(loc[i]), uvT(loc[i + 1])]);
+        emit(bot(loc[0]), bot(loc[i]), bot(loc[i + 1]), 0, -1, 0, [uvT(loc[0]), uvT(loc[i]), uvT(loc[i + 1])]);
       }
-      const footprint = new Float32Array(footPts.length * 2);
-      for (let i = 0; i < footPts.length; i++) {
-        footprint[i * 2] = footPts[i].x;
-        footprint[i * 2 + 1] = footPts[i].z;
+      for (let i = 0; i < n; i++) {
+        const p = loc[i];
+        const q = loc[(i + 1) % n];
+        const ex = q.x - p.x;
+        const ez = q.z - p.z;
+        const el = Math.hypot(ex, ez) || 1;
+        const nx = ez / el;
+        const nz = -ex / el;
+        const u0 = (i / n) * 3;
+        const u1 = ((i + 1) / n) * 3;
+        emit(top(p), top(q), bot(q), nx, 0, nz, [[u0, 0], [u1, 0], [u1, 0.3]]);
+        emit(top(p), bot(q), bot(p), nx, 0, nz, [[u0, 0], [u1, 0.3], [u0, 0.3]]);
       }
+      const vCount = pos.length / 3 - vStart;
 
-      const tile: Tile = {
+      const poly = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        poly[i * 2] = vis[i].x;
+        poly[i * 2 + 1] = vis[i].z;
+      }
+      const footprint = new Float32Array(foot.length * 2);
+      for (let i = 0; i < foot.length; i++) {
+        footprint[i * 2] = foot[i].x;
+        footprint[i * 2 + 1] = foot[i].z;
+      }
+      this.tiles.push({
         i: this.tiles.length,
-        cx: site.x,
-        cz: site.z,
-        dist,
-        yaw,
+        cx: cen.x,
+        cz: cen.z,
+        dist: Math.hypot(cen.x, cen.z),
+        yaw: rng() * Math.PI * 2,
         seed: rng(),
-        family: familyId,
-        instIdx: family.tiles.length,
-        ax: scale * ax,
-        az: scale * az,
+        vStart,
+        vCount,
         inradius,
-        radius: rMax,
+        radius,
         poly,
         footprint,
         neighbors: [],
@@ -715,9 +521,7 @@ export class IceField {
         y: 0,
         occupants: 0,
         stage: 0,
-      };
-      this.tiles.push(tile);
-      family.tiles.push(tile.i);
+      });
     }
 
     // ---- 3. Jump-neighbour graph from outline distances -------------------------------------
@@ -734,60 +538,45 @@ export class IceField {
       }
     }
 
-    // ---- 4. Colliders: one convex hull per floe footprint -----------------------------------
+    // ---- 4. Colliders: one convex hull per floe footprint (walkable across the thin seams) ---
     const yc = TILE_TOP - TILE_THICK / 2;
     for (const t of this.tiles) {
-      const pts: P[] = [];
-      for (let i = 0; i < t.footprint.length; i += 2) pts.push({ x: t.footprint[i] - t.cx, z: t.footprint[i + 1] - t.cz });
-      let verts = new Float32Array(pts.length * 6);
-      for (let i = 0; i < pts.length; i++) {
-        const x = pts[i].x;
-        const z = pts[i].z;
-        verts[i * 6] = x;
-        verts[i * 6 + 1] = TILE_THICK / 2;
-        verts[i * 6 + 2] = z;
-        verts[i * 6 + 3] = x;
-        verts[i * 6 + 4] = -TILE_THICK / 2;
-        verts[i * 6 + 5] = z;
+      const verts = new Float32Array((t.footprint.length >> 1) * 6);
+      for (let i = 0, k = 0; i < t.footprint.length; i += 2, k += 6) {
+        const x = t.footprint[i] - t.cx;
+        const z = t.footprint[i + 1] - t.cz;
+        verts[k] = x;
+        verts[k + 1] = TILE_THICK / 2;
+        verts[k + 2] = z;
+        verts[k + 3] = x;
+        verts[k + 4] = -TILE_THICK / 2;
+        verts[k + 5] = z;
       }
-      let desc = R.ColliderDesc.convexHull(verts);
-      if (!desc) {
-        const vis: P[] = [];
-        for (let i = 0; i < t.poly.length; i += 2) vis.push({ x: t.poly[i] - t.cx, z: t.poly[i + 1] - t.cz });
-        const grown = offsetPoly(vis, 0.16);
-        verts = new Float32Array(grown.length * 6);
-        for (let i = 0; i < grown.length; i++) {
-          verts[i * 6] = grown[i].x;
-          verts[i * 6 + 1] = TILE_THICK / 2;
-          verts[i * 6 + 2] = grown[i].z;
-          verts[i * 6 + 3] = grown[i].x;
-          verts[i * 6 + 4] = -TILE_THICK / 2;
-          verts[i * 6 + 5] = grown[i].z;
-        }
-        desc = R.ColliderDesc.convexHull(verts) ?? R.ColliderDesc.cylinder(TILE_THICK / 2, Math.max(0.6, t.inradius));
-      }
+      const desc = R.ColliderDesc.convexHull(verts) ?? R.ColliderDesc.cylinder(TILE_THICK / 2, Math.max(0.6, t.inradius));
       const col = deps.physics.addStatic(desc, { position: new THREE.Vector3(t.cx, yc, t.cz) });
-      col.setEnabled(true);
       this.colliders.set(t.i, col);
     }
 
-    // ---- 5. Visuals: one InstancedMesh per shape family + one crack decal mesh --------------
-    for (const f of this.families) {
-      const count = Math.max(1, f.tiles.length);
-      const mesh = new THREE.InstancedMesh(f.geometry, deps.iceMaterial, count);
-      mesh.count = f.tiles.length;
-      mesh.receiveShadow = true;
-      mesh.castShadow = false;
-      mesh.frustumCulled = false;
-      if (mesh.instanceMatrix) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      f.mesh = mesh;
-      if (f.tiles.length) deps.root.add(mesh);
-      for (let k = 0; k < f.tiles.length; k++) mesh.setColorAt(k, _c.set('#ffffff'));
-      if (mesh.instanceColor) {
-        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        mesh.instanceColor.needsUpdate = true;
-      }
-    }
+    // ---- 5. Visuals: one merged dynamic mesh + one instanced crack-decal mesh ----------------
+    this.basePos = new Float32Array(pos);
+    this.iceGeo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(new Float32Array(pos), 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    const colAttr = new THREE.BufferAttribute(new Float32Array(pos.length).fill(1), 3);
+    colAttr.setUsage(THREE.DynamicDrawUsage);
+    this.iceGeo.setAttribute('position', posAttr);
+    this.iceGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+    this.iceGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    this.iceGeo.setAttribute('color', colAttr);
+    // Clone so enabling vertex colours never mutates the art kit's shared ice material.
+    const mat = (deps.iceMaterial as THREE.MeshStandardMaterial).clone();
+    mat.vertexColors = true;
+    this.iceMat = mat;
+    this.ice = new THREE.Mesh(this.iceGeo, mat);
+    this.ice.receiveShadow = true;
+    this.ice.castShadow = false;
+    this.ice.frustumCulled = false;
+    deps.root.add(this.ice);
 
     const crackGeo = new THREE.PlaneGeometry(2, 2);
     crackGeo.rotateX(-Math.PI / 2);
@@ -805,10 +594,7 @@ export class IceField {
     this.cracks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     deps.root.add(this.cracks);
     for (let i = 0; i < this.tiles.length; i++) this.cracks.setColorAt(i, _c.set('#ffffff'));
-    if (this.cracks.instanceColor) {
-      this.cracks.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      this.cracks.instanceColor.needsUpdate = true;
-    }
+    if (this.cracks.instanceColor) this.cracks.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
     this.sync();
   }
@@ -883,6 +669,12 @@ export class IceField {
             this.setCollider(t, false);
             events.push({ type: 'melt', tile: t });
             break;
+          }
+          if (t.occupants === 0 && t.damage > 0) {
+            // Unused floes slowly knit back together, so only lingering is punished.
+            t.damage = Math.max(0, t.damage - dt * HEAL_RATE);
+            if (t.damage < STAGE1 * 0.6) t.stage = 0;
+            else if (t.damage < STAGE2 * 0.7) t.stage = Math.min(t.stage, 1);
           }
           const stage = t.damage >= STAGE2 ? 2 : t.damage >= STAGE1 ? 1 : 0;
           if (stage > t.stage) {
@@ -961,13 +753,14 @@ export class IceField {
     return !!t && t.state === 'solid' && 1 - t.damage > minHealth;
   }
 
-  /** Rewrite instance matrices + colours. Cheap enough to run every frame (~150 floes). */
+  /** Rewrite floe vertices, colours and crack decals. Cheap enough to run every frame. */
   sync() {
     const t0 = this.clock;
+    const posArr = (this.iceGeo.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+    const colArr = (this.iceGeo.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
+    const base = this.basePos;
+    const me = _m.elements;
     for (const t of this.tiles) {
-      const family = this.families[t.family];
-      const mesh = family.mesh;
-      if (!mesh) continue;
       const sunk = t.state === 'sinking' || t.state === 'gone' || t.state === 'melting';
       const shrink = t.state === 'melting' ? 1 - Math.min(0.35, t.t * 0.16) : 1;
 
@@ -995,28 +788,42 @@ export class IceField {
 
       const y = t.y + bob;
       _p.set(t.cx + wobX, y, t.cz + wobZ);
-      _e.set(tiltX, t.yaw, tiltZ);
+      _e.set(tiltX, 0, tiltZ);
       _q.setFromEuler(_e);
-      _s.set(t.ax * shrink, shrink, t.az * shrink);
+      _s.set(shrink, shrink, shrink);
       _m.compose(_p, _q, _s);
-      mesh.setMatrixAt(t.instIdx, _m);
 
-      // Colour: pristine bright ice → dull grey-blue as it cracks → dark as it goes under.
+      // Colour: pristine bright ice -> dull grey-blue as it cracks -> dark as it goes under.
       // A small per-floe tint keeps the field from looking stamped out.
       const dmg = Math.min(1, t.damage);
-      const tint = 0.93 + t.seed * 0.12;
+      const tint = 0.9 + t.seed * 0.16;
+      let cr: number;
+      let cg: number;
+      let cb: number;
       if (t.state === 'melting') {
-        _c.setRGB(0.45, 0.62, 0.76);
+        cr = 0.3; cg = 0.46; cb = 0.64;
       } else if (sunk) {
-        _c.setRGB(0.32, 0.46, 0.58);
+        cr = 0.2; cg = 0.34; cb = 0.5;
       } else if (t.state === 'refreezing') {
-        _c.setRGB(0.78, 0.93, 1.0);
+        cr = 0.55; cg = 0.8; cb = 1.0;
       } else if (t.damage > 0.02) {
-        _c.setRGB((0.92 - dmg * 0.24) * tint, (0.97 - dmg * 0.2) * tint, (1.0 - dmg * 0.1) * tint);
+        cr = (0.4 - dmg * 0.1) * tint; cg = (0.68 - dmg * 0.12) * tint; cb = (1.0 - dmg * 0.08) * tint;
       } else {
-        _c.setRGB(0.92 * tint, 0.97 * tint, 1.0 * tint);
+        cr = 0.4 * tint; cg = 0.68 * tint; cb = 1.0 * tint;
       }
-      mesh.setColorAt(t.instIdx, _c);
+
+      const end = (t.vStart + t.vCount) * 3;
+      for (let k = t.vStart * 3; k < end; k += 3) {
+        const x = base[k];
+        const yy = base[k + 1];
+        const z = base[k + 2];
+        posArr[k] = me[0] * x + me[4] * yy + me[8] * z + me[12];
+        posArr[k + 1] = me[1] * x + me[5] * yy + me[9] * z + me[13];
+        posArr[k + 2] = me[2] * x + me[6] * yy + me[10] * z + me[14];
+        colArr[k] = cr;
+        colArr[k + 1] = cg;
+        colArr[k + 2] = cb;
+      }
 
       // Crack decal: invisible until the first hairline, then grows to the full web.
       const visible = (t.state === 'solid' || t.state === 'sinking') && dmg > 0.02;
@@ -1026,7 +833,7 @@ export class IceField {
         decalScale = t.inradius * 0.95 * grow;
       }
       _p.set(t.cx + wobX, y + 0.02, t.cz + wobZ);
-      _e.set(tiltX, t.yaw + t.seed * 3, tiltZ);
+      _e.set(tiltX, t.yaw, tiltZ);
       _q.setFromEuler(_e);
       _s.set(decalScale, 1, decalScale);
       _m.compose(_p, _q, _s);
@@ -1035,11 +842,8 @@ export class IceField {
       this.cracks.setColorAt(t.i, _c.setRGB(shade, shade, shade));
     }
 
-    for (const f of this.families) {
-      if (!f.mesh) continue;
-      f.mesh.instanceMatrix.needsUpdate = true;
-      if (f.mesh.instanceColor) f.mesh.instanceColor.needsUpdate = true;
-    }
+    (this.iceGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (this.iceGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
     this.cracks.instanceMatrix.needsUpdate = true;
     if (this.cracks.instanceColor) this.cracks.instanceColor.needsUpdate = true;
   }
@@ -1048,7 +852,7 @@ export class IceField {
   spawnPoints(count: number): { position: THREE.Vector3; yaw: number }[] {
     const out: { position: THREE.Vector3; yaw: number }[] = [];
     const used = new Set<number>();
-    const ring = 7.4;
+    const ring = LAKE_R * 0.52;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + 0.35;
       const tx = Math.cos(a) * ring;
@@ -1205,9 +1009,7 @@ export class IceField {
     m.dispose();
     this.cracks.geometry.dispose();
     this.cracks.dispose();
-    for (const f of this.families) {
-      f.geometry.dispose();
-      f.mesh?.dispose();
-    }
+    this.iceGeo.dispose();
+    this.iceMat.dispose();
   }
 }

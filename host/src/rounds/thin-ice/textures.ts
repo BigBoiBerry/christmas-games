@@ -86,20 +86,25 @@ export function makeWaterTexture(seed = 5, size = 256): THREE.Texture {
   c.width = c.height = size;
   const g = c.getContext('2d')!;
   const rnd = seeded(seed);
-  g.fillStyle = '#0a1a2a';
+  g.fillStyle = '#1b4466';
   g.fillRect(0, 0, size, size);
   for (let i = 0; i < 70; i++) {
     const x = rnd() * size;
     const y = rnd() * size;
     const r = 8 + rnd() * 46;
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
     const light = rnd() > 0.62;
-    grd.addColorStop(0, light ? 'rgba(120,190,230,0.16)' : 'rgba(3,12,22,0.35)');
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
+    // Draw each blob at its wrapped copies so the texture tiles without visible seams.
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const grd = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        grd.addColorStop(0, light ? 'rgba(150,215,245,0.18)' : 'rgba(6,24,44,0.4)');
+        grd.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grd;
+        g.beginPath();
+        g.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

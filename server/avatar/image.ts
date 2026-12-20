@@ -68,7 +68,7 @@ function headBounds({ data, width, height }: RawRgba) {
     .reduce((best, r) => r.count < best.count ? r : best);
   // The silhouette narrows before the chin ends. Follow the shadow under
   // the chin in the central strip, with the prompted height as a prior.
-  const estimate = neck.count < width * 0.4 ? neck.y + span * 0.035 : top + span * 0.78;
+  const estimate = neck.count < width * 0.4 ? neck.y + span * 0.025 : top + span * 0.78;
   const luminance = (y: number) => {
     let total = 0;
     const half = Math.round(width * 0.06);
@@ -87,6 +87,7 @@ function headBounds({ data, width, height }: RawRgba) {
       bottom = y + dy;
     }
   }
+  if (neck.count < width * 0.25) bottom = Math.min(bottom, neck.y + dy);
   const head = rows.filter(r => r.y <= bottom);
   const left = Math.min(...head.map(r => r.left));
   const right = Math.max(...head.map(r => r.right));

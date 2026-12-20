@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
 import { factory, V, sides, cherry, mint, cream, ink, gold, spruce, berry } from './factory';
 import { machines } from './machines';
+import { dress } from './scenery';
 
 async function build(ctx: RoundContext): Promise<RoundInstance> {
   const f = factory(ctx);
@@ -135,10 +136,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       ctx.art.effects.confetti(ctx.scene, player.position.clone().setY(dock + 1));
     },
   });
-  const sleigh = await ctx.art.prop('sleigh');
-  sleigh.position.set(8, dock, -420);
-  sleigh.scale.setScalar(1.7);
-  ctx.root.add(sleigh);
+  const disposeScenery = await dress(ctx, f);
   f.bake();
   line.update(0);
   return {
@@ -157,7 +155,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     botPath: path,
     introFlyover: [V(-5, 10, -110), V(2, 5, -89), V(4, 5, -60), V(-4, 6, -32), V(0, 8.6, -18), V(0, 7, -10)],
     fixedUpdate(_dt, time) { line.update(time); },
-    dispose() { line.dispose(); f.dispose(); },
+    dispose() { disposeScenery(); line.dispose(); f.dispose(); },
   };
 }
 

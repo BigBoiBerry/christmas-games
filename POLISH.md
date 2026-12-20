@@ -15,11 +15,15 @@ Items found while reviewing merged work. The polish wave (after art + integratio
       `art.preload(roundProps)` before the intro (avoid ~120 ms compile hitch); pre-warm character
       shaders (knit bump / crown / decorations compile mid-play at ~t=18 s).
 - [x] workshop-rush: conveyor belts render near-black with the real art kit — lift belt material.
-- [ ] thin-ice: replace the regular hex grid with irregular, natural ice floes (Voronoi-style cells, varied
+- [x] thin-ice: replace the regular hex grid with irregular, natural ice floes (Voronoi-style cells, varied
       sizes) so the round is clearly our own design; tighten/lower the arena camera so faces read;
-      early-survival balance (some bots die before the 30 s melt phase). (follow-up agent running)
-- [ ] thin-ice: face-height framing — camera window ~8, set `props` on the round definition (polish agent request).
+      early-survival balance (some bots die before the 30 s melt phase). 
+- [x] thin-ice: face-height framing — camera window ~8, set `props` on the round definition (polish agent request).
 - [ ] present-panic: sacks get cropped when action clusters mid-arena — keep goal sacks in frame.
 - [ ] Respawn pressure: tighter camera window respawns slow humans earlier — retune rubber-band thresholds.
 - [ ] character: expose `visual.warm()` so core can pre-compile character shaders before the intro.
 - [ ] Re-bench all rounds `--bench --gpu` on a quiet machine before freeze (40–70 ms spikes remain in a few rounds).
+- [ ] core camera: arena zoom-to-fit zooms out hard when the pack spreads — add an arena fit margin / zoom-out cap;
+      document in CameraSetup that `window` is rail-only.
+- [ ] core bots: reachability-aware jumps so bots stop dying on narrow leads (thin-ice) and gaps.
+- [ ] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.

@@ -9,3 +9,4 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] core: hold the camera on the final's winner during the outro; one finish slot in the HUD for finals.
 - [ ] tools/e2e.ts: `assert(sounds.includes('land'))` fails now that real rounds are in the show order
       (test was written against the sandbox stand-in). Make the sound check robust; rest of e2e passes.
+- [ ] present-panic: camera is high/far — characters small; frame tighter so faces read.

@@ -3,7 +3,7 @@
 //   jump apex  = JUMP_VEL² / (2·|GRAVITY|)            ≈ 1.6 m
 //   jump time  ≈ 0.38 s up + 0.33 s down              ≈ 0.71 s
 //   jump reach ≈ RUN_SPEED · 0.71                     ≈ 5 m  (comfortable gap: ≤ 3.5 m)
-//   dive       ≈ 3.5 m airborne + ~1 m slide           ≈ 4.5 m, body height 0.7 m while diving
+//   dive       ≈ 2.9 m airborne + ~1.6 m belly slide  ≈ 4.5 m, body height 0.7 m while diving
 export const GRAVITY = -22;
 export const FIXED_DT = 1 / 60;
 
@@ -30,7 +30,7 @@ export const JUMP_BUFFER = 0.13;
 export const DIVE_SPEED = 8.8;
 export const DIVE_HOP = 4.2; // vertical kick when diving from the ground
 export const DIVE_AIR_HOP = 2.6; // min vertical speed when diving mid-air
-export const DIVE_SLIDE_DECEL = 13;
+export const DIVE_SLIDE_DECEL = 20;
 export const DIVE_SLIDE_TIME = 0.28; // min slide time on the belly before recovering
 export const DIVE_RECOVER = 0.2; // getting-up time after a dive
 export const DIVE_COOLDOWN = 0.35;

@@ -45,12 +45,16 @@ export class BotBrain implements InputSource {
   private readonly phase: number;
   private readonly wobble: number;
   private readonly aggro: number;
+  /** Sideways offset from the racing line so bots don't run single file. */
+  private readonly lane: number;
+  private readonly laneTarget = new THREE.Vector3();
 
   constructor(private rng: Rng) {
     this.skill = 0.86 + rng() * 0.14;
     this.phase = rng() * 100;
     this.wobble = 0.08 + rng() * 0.16;
     this.aggro = rng();
+    this.lane = (rng() - 0.5) * 1.8;
   }
 
   read(): InputState {
@@ -89,7 +93,7 @@ export class BotBrain implements InputSource {
     if (usingPath) {
       if (teleported) this.wp = this.nearestWaypoint(path, pos);
       while (this.wp < path.length - 1 && this.passed(path, this.wp, pos)) this.wp++;
-      target = path[this.wp];
+      target = this.withLane(path, this.wp);
     } else if (env.instance?.botTarget) {
       target = env.instance.botTarget(p);
       if (target) wantGrab = true;
@@ -203,6 +207,20 @@ export class BotBrain implements InputSource {
     const mx = _to.x * env.camRight.x + _to.z * env.camRight.z;
     const my = _to.x * env.camForward.x + _to.z * env.camForward.z;
     this.state = { moveX: mx * speed, moveY: my * speed, jump, dive, grab };
+  }
+
+  private withLane(path: THREE.Vector3[], i: number): THREE.Vector3 {
+    const a = path[Math.max(0, i - 1)];
+    const b = path[Math.min(path.length - 1, i + (i === 0 ? 1 : 0))];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    this.laneTarget.copy(path[i]);
+    if (len > 0.5) {
+      this.laneTarget.x += (-dz / len) * this.lane;
+      this.laneTarget.z += (dx / len) * this.lane;
+    }
+    return this.laneTarget;
   }
 
   private passed(path: THREE.Vector3[], i: number, pos: THREE.Vector3) {

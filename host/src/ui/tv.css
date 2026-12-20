@@ -474,7 +474,7 @@ body {
   left: 0;
   top: 0;
   font-weight: 700;
-  font-size: 3.6vh;
+  font-size: 2.8vh;
   color: var(--gold);
   -webkit-text-stroke: 0.35vh rgba(0, 0, 0, 0.55);
   paint-order: stroke fill;

@@ -15,11 +15,12 @@ export class NetInput implements InputSource {
   readonly kind = 'net' as const;
   private state: InputState = { ...NEUTRAL_INPUT };
   private seq = -1;
+  /** Presses latched until the next read, so a tap shorter than one physics step isn't lost. */
+  private latch = { jump: false, dive: false, grab: false };
   connected = true;
 
   push(seq: number, input: InputState) {
-    // Phones may reconnect and restart their sequence; accept resets.
-    if (seq <= this.seq && this.seq - seq < 1000) return;
+    // One TCP stream per phone, so messages arrive in order; phones restart seq on reconnect.
     this.seq = seq;
     let x = Number(input.moveX) || 0;
     let y = Number(input.moveY) || 0;
@@ -28,16 +29,27 @@ export class NetInput implements InputSource {
       x /= len;
       y /= len;
     }
+    const prev = this.state;
     this.state = { moveX: x, moveY: y, jump: !!input.jump, dive: !!input.dive, grab: !!input.grab };
+    if (this.state.jump && !prev.jump) this.latch.jump = true;
+    if (this.state.dive && !prev.dive) this.latch.dive = true;
+    if (this.state.grab && !prev.grab) this.latch.grab = true;
   }
 
   reset() {
     this.state = { ...NEUTRAL_INPUT };
+    this.latch = { jump: false, dive: false, grab: false };
     this.seq = -1;
   }
 
   read(): InputState {
-    return this.connected ? this.state : NEUTRAL_INPUT;
+    if (!this.connected) return NEUTRAL_INPUT;
+    const s = this.state;
+    const l = this.latch;
+    if (!l.jump && !l.dive && !l.grab) return s;
+    const out = { ...s, jump: s.jump || l.jump, dive: s.dive || l.dive, grab: s.grab || l.grab };
+    l.jump = l.dive = l.grab = false;
+    return out;
   }
 }
 

@@ -49,7 +49,9 @@ export function scenery(ctx: RoundContext) {
           : ctx.art.material(paint, { tileSize: 2 });
         paints.set(paint, material);
       }
-      const mesh = new THREE.InstancedMesh(geometries[shape], material, 512);
+      // Boxes carry the course markings and hazard warnings. Cones carry the forest.
+      const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 16 : 512;
+      const mesh = new THREE.InstancedMesh(geometries[shape], material, capacity);
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       group.add(mesh);
@@ -57,6 +59,7 @@ export function scenery(ctx: RoundContext) {
       batches.set(key, batch);
     }
     const { mesh } = batch;
+    if (batch.count >= mesh.instanceMatrix.count) throw new Error('Snowball Slope instance limit for ' + key);
     stamp.position.set(x, h, -s * stretch);
     stamp.rotation.set(rx, ry, rz);
     stamp.scale.set(w, y, d);
@@ -133,11 +136,16 @@ export function buildCourse(ctx: RoundContext, put: Put) {
     }
   }
   piste(-7, 7, 16);
-  fence(-7, 7, 8);
+  fence(-7, 2, 8);
   block(0, -7, 0.4, 16, 2, 0.4);
   for (const side of [-1, 1]) {
-    block(7.25 * side, 7, 0.4, 1.5, 1.2, 0.25);
-    put('box', 'pine', 7.25 * side, 7, 0.4, 1.5, 0.8, 0.26);
+    // Guide the two outside starting lanes inward, with no square end to run into.
+    const angle = side * Math.atan2(1.5, 5 * stretch);
+    const len = Math.hypot(1.5, 5 * stretch);
+    const quaternion = tilt.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle));
+    physics.addStatic(R.ColliderDesc.cuboid(0.16, 0.61, len / 2), { position: at(7.25 * side, 4.5, 0.38), quaternion });
+    put('box', 'pine', 7.25 * side, 4.5, 0.45, 0.22, 0.28, len, '#ffffff', 0, angle);
+    put('box', 'snow', 7.25 * side, 4.5, 0.62, 0.27, 0.1, len, '#ffffff', 0, angle);
   }
   let from = 7;
   for (const s of ice) {
@@ -149,6 +157,18 @@ export function buildCourse(ctx: RoundContext, put: Put) {
   fence(7, gaps[0]);
   gaps.forEach((s, i) => {
     const x = i % 2 ? -2.8 : 2.8;
+    // Faceted blue ice beneath each snow shelf makes the depth of the drop visible.
+    for (const edge of [s - 1.2, s + span + 1.2]) {
+      put('box', 'frost', 0, edge, -5.1, 12.95, 8, 2.4, '#5e91c7');
+      for (let j = -6; j <= 6; j++) {
+        const depth = 2.5 + ctx.rng() * 4;
+        put('cone', 'frost', j, edge + (edge < s ? 1.18 : -1.18), -depth / 2 - 0.8,
+          0.54, depth, 0.59, j % 2 ? '#a9e5fe' : '#84cee9', Math.PI);
+      }
+    }
+    for (const side of [-1, 1]) {
+      put('box', 'frost', x + side * 2, s - 2.1, 0.02, 0.15, 0.02, 4.2, '#d4925c');
+    }
     // A continuous wide raft, or jump the gap to catch the express strip.
     block(x, s + span / 2, -0.34, 4.2, 0.68, span);
     for (let j = -3; j <= 3; j++) {
@@ -181,11 +201,6 @@ export function buildCourse(ctx: RoundContext, put: Put) {
     const x = side * 6;
     put('rod', 'candy-stripe', x, finish, 2.15, 0.32, 4.4, 0.32);
     put('orb', 'gold', x, finish, 4.6, 0.62, 0.62, 0.62);
-    for (let i = 0; i <= 11; i++) {
-      const h = 4.5 + 0.013 * i * i;
-      put('orb', 'pine', side * (6 - i * 0.52), finish, h, 0.48, 0.42, 0.42);
-      put('orb', i % 2 ? 'red-plastic' : 'glow-warm', side * (6 - i * 0.52), finish + 0.36, h - 0.12, 0.18, 0.18, 0.18);
-    }
   }
   physics.addSensor(R.ColliderDesc.cuboid(6.7, 3, 0.4), at(0, finish + 0.35, 2), {
     onEnter(p) {
@@ -193,4 +208,20 @@ export function buildCourse(ctx: RoundContext, put: Put) {
       ctx.art.effects.confetti(ctx.scene, p.position.clone().setY(p.position.y + 1.7));
     },
   });
+
+  // The garland parts like a curtain before it would cross the camera's line of sight.
+  let openAt = Infinity;
+  return function drawArch(time: number) {
+    if (openAt === Infinity && ctx.players.some(p => -p.position.z > finish - 27)) openAt = time;
+    const open = THREE.MathUtils.smoothstep(time - openAt, 0, 1.25);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= 11; i++) {
+        const a = open * 1.41;
+        const x = side * (6 - i * 0.52 * Math.cos(a));
+        const h = 4.5 + 0.013 * i * i * (1 - open) + i * 0.46 * Math.sin(a);
+        put('orb', 'pine', x, finish, h, 0.48, 0.42, 0.42);
+        put('orb', i % 2 ? 'red-plastic' : 'glow-warm', x, finish + 0.36, h - 0.12, 0.18, 0.18, 0.18);
+      }
+    }
+  };
 }

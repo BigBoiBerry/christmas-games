@@ -94,12 +94,12 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     fixedFloor(at.clone().addScaledVector(forward, -length / 2), at.clone().addScaledVector(forward, length / 2), width, 'landing', 0);
   }
 
-  function markDirection(at: THREE.Vector3, yaw: number, scale: number) {
+  function markDirection(at: THREE.Vector3, yaw: number, scale: number, parent = root) {
     const local = (x: number, z: number) => v(x * scale, 0.04, z * scale).applyAxisAngle(UP, yaw).add(at);
     for (const z of [-0.55, 0.28]) {
       const tip = local(0, z - 0.38);
-      visuals.rod(root, 'glow-warm', local(-0.63, z + 0.14), tip, 0.064);
-      visuals.rod(root, 'glow-warm', local(0.63, z + 0.14), tip, 0.064);
+      visuals.rod(parent, 'glow-warm', local(-0.63, z + 0.14), tip, 0.064);
+      visuals.rod(parent, 'glow-warm', local(0.63, z + 0.14), tip, 0.064);
     }
   }
 
@@ -204,7 +204,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       });
       bots.push(branch[1], branch[2], route[1]);
     } else {
-      markDirection(branch[2].clone().setY(branch[2].y + 0.11), pathYaw(s + 6.08), 0.8);
+      markDirection(branch[2].clone().add(v(0, 0.11, 0)), pathYaw(s + 6.08), 0.8, group);
       bots.push(branch[1], branch[2], point(10.5, 1.88));
     }
 
@@ -223,11 +223,14 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const summit = summitPath();
   let previous = last.at;
   for (const point of summit) {
-    fixedFloor(previous, point, 4.5, 'ladder');
+    fixedFloor(previous, point, 4.5, 'branch');
     previous = point;
   }
   const summitYaw = yawBetween(summit[summit.length - 2], summit[summit.length - 1]);
-  deck(v(0, SUMMIT_Y, 0), summitYaw, 4.8, 4.7);
+  physics.addStatic(R.ColliderDesc.cylinder(0.31, 2.55), { position: v(0, SUMMIT_Y - 0.31, 0) });
+  visuals.shape(root, 'cylinder', 'dark-wood', v(0, SUMMIT_Y - 0.34, 0), v(2.65, 0.58, 2.65));
+  visuals.shape(root, 'cylinder', 'gold', v(0, SUMMIT_Y - 0.16, 0), v(2.67, 0.22, 2.67));
+  visuals.shape(root, 'cylinder', 'felt-red', v(0, SUMMIT_Y - 0.054, 0), v(2.61, 0.105, 2.61));
   bots.push(...summit);
   decorateTree(ctx, visuals, normalizeProp(ornament, 1.55));
 
@@ -239,7 +242,6 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const halo = new THREE.Mesh(new THREE.TorusGeometry(1.54, 0.045, 6, 48), visuals.material('glow-warm'));
   topper.add(halo);
   root.add(topper);
-  visuals.shape(root, 'cylinder', 'gold', v(0, SUMMIT_Y - 0.55, 0), v(2.6, 0.36, 2.6));
   visuals.flush();
 
   let started = false;
@@ -262,7 +264,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   physics.addSensor(R.ColliderDesc.ball(TOUCH_REACH), STAR_CENTER, { onEnter: (p) => win(p) });
 
   return {
-    camera: { mode: 'rail', rail: courseRail(summit), offset: v(4.6, 5.9, -12), fov: 52 },
+    camera: { mode: 'rail', rail: courseRail(summit), offset: v(3.5, 7.5, -20), fov: 52 },
     introFlyover: flyover(),
     botPath: bots,
     killY: -3.8,
@@ -327,7 +329,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       }
     },
     dispose() {
-      visuals.dispose();
+      root.traverse((object) => {
+        if (object instanceof THREE.InstancedMesh) object.dispose();
+      });
     },
   };
 }

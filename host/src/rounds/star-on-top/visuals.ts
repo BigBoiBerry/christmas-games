@@ -5,7 +5,7 @@ import { polar, SUMMIT_Y } from './course';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-type Shape = 'box' | 'bulb' | 'cylinder' | 'pine' | 'ring';
+type Shape = 'box' | 'bulb' | 'cylinder' | 'pine';
 type InstanceBatch = { geometry: THREE.BufferGeometry; material: THREE.Material; matrices: THREE.Matrix4[] };
 
 // Use the same few geometries and kit materials throughout the tree. A batch may
@@ -16,7 +16,6 @@ export class CourseVisuals {
     bulb: new THREE.IcosahedronGeometry(1, 1),
     cylinder: new THREE.CylinderGeometry(1, 1, 1, 12),
     pine: new THREE.ConeGeometry(1, 1, 9),
-    ring: new THREE.TorusGeometry(1, 0.048, 6, 40),
   };
   private readonly materials = new Map<MaterialName, THREE.Material>();
   private readonly batches = new Map<THREE.Object3D, Map<string, InstanceBatch>>();
@@ -65,10 +64,6 @@ export class CourseVisuals {
       }
     }
     this.batches.clear();
-  }
-
-  dispose() {
-    for (const geo of Object.values(this.geometry)) geo.dispose();
   }
 }
 

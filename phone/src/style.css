@@ -197,6 +197,7 @@ body.playing #app { display: block; padding: 0 }
   .portrait { width: min(23vw, 41dvh) }
   .preview { width: min(27vw, 56dvh) }
   .intro h2 { font-size: min(6vw,12dvh) }
+  .gone h2 { font-size: min(4.4vw, 32px) }
   .choose .grid { grid-template-columns: repeat(4,minmax(0,1fr)) }
   .result .heading > svg { width: 37px; height: 37px; margin-bottom: -14px }
   .place { font-size: 62px }

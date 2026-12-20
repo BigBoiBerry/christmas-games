@@ -147,7 +147,7 @@ function receive(msg: ServerToPhone) {
       presets = msg.presets;
       name = you.name;
       token = msg.resumeToken;
-      joining = gone = offline = false;
+      joining = gone = offline = uploading = false;
       retry = 0;
       persist();
       void wake();

@@ -15,3 +15,6 @@ Items found while reviewing merged work. The polish wave (after art + integratio
       `art.preload(roundProps)` before the intro (avoid ~120 ms compile hitch); pre-warm character
       shaders (knit bump / crown / decorations compile mid-play at ~t=18 s).
 - [ ] workshop-rush: conveyor belts render near-black with the real art kit — lift belt material.
+- [ ] thin-ice: replace the regular hex grid with irregular, natural ice floes (Voronoi-style cells, varied
+      sizes) so the round is clearly our own design; tighten/lower the arena camera so faces read;
+      early-survival balance (some bots die before the 30 s melt phase). (follow-up agent running)

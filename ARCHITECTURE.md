@@ -1,0 +1,138 @@
+# Christmas Games — Architecture
+
+A 3D Christmas obstacle-course party game for 5–12 family members (teens/adults), played on
+**Dec 24, 2026**. Test run Dec 23, feature freeze evening Dec 22. English UI.
+
+Party-game *genre* (wobbly characters, chaotic obstacle races, survival and team rounds), but
+**100% original**: our own levels, characters, names, art and look. Do not copy any existing
+game's levels, characters, art, sounds or UI. Characters are chibi 3D versions of the players.
+
+## How it runs
+
+```
+ ┌───────────── laptop (Linux, Intel Iris Xe iGPU) ─────────────┐
+ │  Chrome fullscreen → tv.html  (Three.js + Rapier, authoritative sim) ──HDMI──▶ TV
+ │        ▲  ws /ws (role=host)                                  │
+ │  Node server :3000  — rooms, WS relay, selfie upload, avatar gen (Gemini), static files
+ │        ▲  ws /ws (role=player) + POST /api/avatar             │
+ └────────┼──────────────────────────────────────────────────────┘
+          │ home Wi-Fi (LAN, plain http)
+   phones: http://<laptop-ip>:<port>/?room=ABCD  (index.html — 2D gamepad, no 3D)
+```
+
+* **TV host is authoritative.** Physics + game logic run only in the TV browser. Phones are
+  dumb gamepads sending `InputState` at ≤30 Hz; the server relays (no simulation on server).
+* **One shared screen.** Camera frames the whole pack; stragglers far off-screen respawn at
+  their checkpoint (core handles it).
+* Phones join by scanning the QR code on the TV. No app install. Plain http on LAN, so the
+  selfie uses `<input type="file" accept="image/*" capture="user">` (works without https).
+* Dev: `npm run dev` (Vite :5173 + server :3000, Vite proxies `/ws`, `/api`, `/avatars`,
+  `/presets`). Prod: `npm run build && npm start` (server serves `dist/` on :3000).
+
+## Tech
+
+TypeScript everywhere · Three.js r187 · Rapier (`@dimforge/rapier3d-compat`) · `postprocessing`
+(pmndrs) · Vite 8 · Node 22 + `ws` · `@google/genai` (avatar generation) · Playwright (headless
+screenshots/tests). Single `package.json` at the root — **ask before adding big deps**; small
+ones are fine, mention them in your commit message.
+
+## Contracts (read these first)
+
+| File | What |
+|------|------|
+| `shared/protocol.ts` | Phone ⇄ server ⇄ TV messages, `PlayerProfile`, `AvatarRef`, `InputState` |
+| `host/src/rounds/types.ts` | Round plugin API (`RoundDefinition`, `RoundContext`, `PlayerHandle`, physics helpers) |
+| `host/src/character/types.ts` | Character visual contract (`CharacterVisual`, `MotorState`) |
+| `host/src/art/types.ts` | Art kit (materials, props, environments, effects, post-FX) |
+| `host/src/audio/types.ts` | Sound effects + music |
+| `server/avatar/types.ts` | Avatar generator contract + HTTP upload flow |
+
+Contracts are owned by the architect. **Add-only** changes are OK when you need them (new
+optional field, new union member) — say so in the commit message. Never rename/remove.
+Every contract has a working stub implementation so all workstreams can run independently.
+
+## Ownership (one owner per path — stay inside yours)
+
+| Path | Owner workstream |
+|------|------------------|
+| `shared/`, `*/types.ts` contracts, `ARCHITECTURE.md` | architect |
+| `tv.html`, `host/src/main.ts`, `host/src/engine/`, `host/src/player/`, `host/src/show/`, `host/src/ui/`, `tools/` | **core** |
+| `server/` (except `server/avatar/`), `index.html`, `phone/` | **net** |
+| `server/avatar/`, `data/presets/` tooling | **avatar-gen** |
+| `host/src/character/`, `assets/characters/` | **character** |
+| `host/src/art/`, `assets/art/` | **art** |
+| `host/src/audio/`, `assets/audio/`, `shared/content/` | **audio** |
+| `host/src/rounds/<round-id>/`, `assets/rounds/<round-id>/` | one **round** agent each |
+| `research/` | research spikes |
+
+If you need a change outside your path, don't make it — write it under
+"Requests for other workstreams" in your final report.
+
+## Show flow (core)
+
+`lobby` (QR + join URL, characters idle in a cosy village square, VIP phone or TV key starts)
+→ for each round: `round-intro` (title, tagline, howTo, camera flyover) → `countdown` 3-2-1
+→ `playing` → `round-results` (placings + points) → `standings` → … → final round
+→ `final-podium` (top 3 on podium, crown, confetti).
+
+Round order: `snowball-slope`, `workshop-rush`, `thin-ice`, `present-panic`, `star-on-top`
+(skips missing rounds). Rounds are auto-discovered via `import.meta.glob('./*/index.ts')`.
+
+**Show format is pluggable** (`host/src/show/format.ts`): `points` now (everyone plays every
+round, points by placement, most points wins; final round gives bonus points + crown);
+`elimination` later (format decides participants per round; eliminated players become
+spectators — maybe saboteurs). Keep scoring/participation logic behind that interface.
+
+## Rounds (phase 2)
+
+| id | kind | env preset | idea |
+|----|------|-----------|------|
+| `snowball-slope` | race | `snowy-day` | Run up a snowy hill: giant snowballs roll down, candy-cane hammers swing, slippery ice patches |
+| `workshop-rush` | race | `workshop` | Toy factory: conveyor belts, stamping presses, wrapping-paper rollers, toy trains |
+| `thin-ice` | survival | `frozen-lake-dusk` | Ice tiles crack and sink after being stepped on; last ones standing |
+| `present-panic` | team | `village-night` | Presents fall from a sleigh; carry them to your team's sack; tackle to steal |
+| `star-on-top` | final | `starry-night` | Climb a giant slowly rotating Christmas tree; first to grab the star wins the crown |
+
+## Gameplay feel (core, character)
+
+Physics-driven characters (Rapier dynamic capsule, rotation locked except when tumbling):
+snappy acceleration, slightly floaty jump, **dive** (forward belly-flop lunge, short recovery),
+**grab** (hold players/objects), **tumble** when hit hard (spin, no control ~1 s, get-up).
+Wobbly, squashy, funny — exaggerated reactions, big readable silhouettes, name tags in player
+colour, face always visible to the camera when possible.
+
+## Visual target
+
+Soft 3D cartoon: rounded shapes, saturated festive palette, soft shadows, warm rim/fill
+lighting, gentle bloom on lights, ambient snowfall, sparkly ice. Cosy, cinematic, readable.
+
+## Performance budget (hard requirement)
+
+Target device: this laptop's **Intel Iris Xe** iGPU at **1920×1080, 60 fps** with 12 players.
+* ≤ 250 draw calls per frame (use InstancedMesh / merged geometry for repeated props).
+* One shadow-casting directional light, shadow map ≤ 2048², tight shadow camera.
+* Post-FX: bloom + tone mapping + FXAA/SMAA only. No SSAO/SSR on `medium` (default).
+* Textures ≤ 1024² (faces 512²), compress where possible. Total assets < 60 MB.
+* Physics: fixed 60 Hz step, primitives over trimeshes.
+* `?quality=low|medium|high` URL param switches presets; `?stats=1` shows FPS/draw calls.
+
+## Testing & verification
+
+* `npm run typecheck` must pass before every commit.
+* Headless screenshots: `tools/shot.ts` (core builds it) — launches Vite + Playwright Chromium,
+  opens `tv.html?round=<id>&bots=8&seed=1&t=<sec>` and saves PNGs to `tools/out/`. Look at your
+  screenshots — visual quality is the product.
+* `tv.html` debug params (core): `?round=<id>` jump straight into a round, `?bots=N` add AI
+  bots that follow `botPath`/`botTarget`, `?seed=N`, keyboard players (WASD+Space/Shift/E and
+  arrows+Enter/RShift/Ctrl) for local testing without phones.
+* Fake phones: `tools/fake-phones.ts` (net builds it) — N WebSocket players sending scripted input.
+
+## Agent working rules
+
+* Work only in your owned paths. Commit early and often on your branch with clear messages.
+* Run `npm run typecheck` (and your own smoke test) before committing.
+* No secrets in code or git. API keys only via `.env` (gitignored), read from `process.env`.
+* CC0/public-domain assets only (Kenney, Quaternius, Poly Pizza CC0, etc.). Record source + license
+  for every asset in `assets/LICENSES.md` (append-only, one line per asset pack).
+* Final report: what you built, how to run/verify it, screenshots paths, known gaps, and
+  "Requests for other workstreams".

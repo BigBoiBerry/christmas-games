@@ -268,7 +268,7 @@ export async function mockCartoonize(normalisedJpg: Buffer): Promise<Buffer> {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
       <rect width="${size}" height="${size}" fill="#00FF00"/>
       <ellipse cx="${size / 2}" cy="${size * 1.04}" rx="${size * 0.34}" ry="${size * 0.24}" fill="#c1121f"/>
-      <ellipse cx="${size / 2}" cy="${size * 0.74}" rx="68" ry="70" fill="#d9a07e"/>
+      <rect x="286" y="459" width="116" height="110" fill="#d9a07e"/>
       <ellipse cx="${size / 2}" cy="${size * 0.84}" rx="86" ry="26" fill="#f8edeb"/>
     </svg>`,
   );

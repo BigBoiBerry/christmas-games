@@ -1,3 +1,4 @@
+import { listPresets } from './presets';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -61,6 +62,6 @@ export function createAvatarGenerator({ dataDir, env }: AvatarGeneratorOptions):
         return { status: 'failed', message: 'Couldn’t save your selfie. Try another photo.' };
       }
     },
-    async listPresets() { return []; },
+    listPresets: () => listPresets(path.join(dataDir, 'presets')),
   };
 }

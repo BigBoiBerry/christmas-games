@@ -29,6 +29,7 @@ const QUALITY = (q.get('quality') ?? 'high') as 'high' | 'low';
 const ENV = (q.get('env') ?? 'snowy-day') as EnvironmentPreset;
 const LAYOUT = q.get('layout') ?? (N <= 4 ? 'line' : 'rows');
 const YAW = THREE.MathUtils.degToRad(Number(q.get('yaw') ?? 0));
+const SWAP_AT = q.has('swap') ? Number(q.get('swap')) : null;
 
 const TEST_FACES = ['mia', 'grandpa', 'leo', 'dad'].map((n) => `/assets/characters/test-faces/${n}.png`);
 const NAMES = ['Mia', 'Olav', 'Leo', 'Dad', 'Ingrid', 'Sam', 'Nora', 'Jonas', 'Ella', 'Aksel', 'Frida', 'Grandma'];
@@ -123,6 +124,7 @@ interface Sim {
 }
 
 function avatarFor(i: number): AvatarRef {
+  if (FACES === 'glb') return { status: 'ready', faceUrl: TEST_FACES[i % TEST_FACES.length], headModelUrl: '/assets/characters/test-faces/test-head.glb' };
   const fallback = FACES === 'fallback' || (FACES === 'mixed' && i % 3 === 2);
   if (fallback) return { status: i % 2 ? 'pending' : 'none' };
   return { status: 'ready', faceUrl: TEST_FACES[i % TEST_FACES.length] };
@@ -351,9 +353,18 @@ function drive(a: Actor, t: number, dt: number): LocomotionSample {
   return s;
 }
 
+let swapped = false;
+let swapPromise: Promise<unknown> | null = null;
+let updMs = 0;
 function step(dt: number) {
   simTime += dt;
+  const t0 = performance.now();
+  if (SWAP_AT !== null && !swapped && simTime >= SWAP_AT) {
+    swapped = true;
+    swapPromise = Promise.all(actors.map((a, i) => a.visual.setAvatar({ status: 'ready', faceUrl: TEST_FACES[(i + 1) % TEST_FACES.length] })));
+  }
   for (const a of actors) a.visual.update(dt, drive(a, simTime, dt));
+  updMs += (performance.now() - t0 - updMs) * 0.05;
   env.update(dt, camera);
   kit.effects.update(dt);
 }
@@ -415,7 +426,7 @@ function buildHud() {
     row('anim', ['cycle', 'idle', 'walk', 'run', 'circle', 'jump', 'fall', 'dive', 'tumble', 'getup', 'grab', 'carry', 'finished', 'eliminated'], 'anim', EMOTE ? null : ANIM, { emote: null }),
     row('emote', Object.keys(EMOTE_DURATION), 'emote', EMOTE, { anim: 'idle' }),
     row('cam', ['three', 'front', 'side', 'back', 'top', 'close', 'hero', 'tv'], 'cam', CAM),
-    row('faces', ['mixed', 'test', 'fallback'], 'faces', FACES),
+    row('faces', ['mixed', 'test', 'fallback', 'glb'], 'faces', FACES),
     row('deco', ['none', 'crown', 'team', 'ghost', 'all'], 'deco', DECO ?? 'none'),
     row('n', ['1', '3', '6', '12'], 'n', String(N)),
   );
@@ -466,30 +477,38 @@ async function main() {
   const w = window as unknown as Record<string, unknown>;
   if (FIXED_T !== null) {
     const dt = 1 / 60;
+    if (FACES === 'glb') await new Promise((r) => setTimeout(r, 1500)); // let the async .glb heads arrive
     // render a few frames first so onBeforeRender learns the camera
     post.render(dt);
-    for (let t = 0; t < FIXED_T; t += dt) step(dt);
+    for (let t = 0; t < FIXED_T; t += dt) {
+      step(dt);
+      if (swapPromise) {
+        await swapPromise;
+        swapPromise = null;
+      }
+    }
     post.render(dt);
     const dc = measureDrawCalls();
-    w.__stats = { ...dc, triangles: renderer.info.render.triangles };
+    w.__stats = { ...dc, triangles: renderer.info.render.triangles, updateMs: +updMs.toFixed(3) };
     stats.textContent = `draw calls: ${dc.all} (scene ${dc.base}, ${dc.perCharacter.toFixed(2)}/character incl. shadows)`;
     post.render(dt);
     w.__ready = true;
     return;
   }
-  const clock = new THREE.Clock();
+  const timer = new THREE.Timer();
   let frames = 0;
   let acc = 0;
   let measured = { perCharacter: 0, all: 0 };
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.1);
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.1);
     step(dt);
     post.render(dt);
     frames++;
     acc += dt;
     if (acc > 1) {
       if (frames % 4 === 0 || measured.all === 0) measured = measureDrawCalls();
-      stats.textContent = `${(frames / acc).toFixed(0)} fps · draw calls ${renderer.info.render.calls} · ${measured.perCharacter.toFixed(2)}/character (incl. shadow pass) · tris ${renderer.info.render.triangles}`;
+      stats.textContent = `${(frames / acc).toFixed(0)} fps · update ${updMs.toFixed(2)} ms (all chars + drivers) · draw calls ${renderer.info.render.calls} · ${measured.perCharacter.toFixed(2)}/character (incl. shadow pass) · tris ${renderer.info.render.triangles}`;
       frames = 0;
       acc = 0;
     }

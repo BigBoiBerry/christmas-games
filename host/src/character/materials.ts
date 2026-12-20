@@ -391,6 +391,7 @@ float backBlend = smoothstep(0.36, -0.14, hn.z);
 vec3 baseCol = mix(edge, backCol, backBlend);
 float fa = face.a * front;
 vec3 hCol = mix(baseCol, face.rgb, fa);
+hCol *= mix(0.62, 1.0, smoothstep(-0.98, -0.62, hn.y)); // contact shadow above the scarf
 hCol = mix(hCol, vec3(0.45, 0.68, 1.0), uGhost * 0.3);
 diffuseColor.rgb = hCol;
 `;

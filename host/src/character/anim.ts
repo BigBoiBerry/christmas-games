@@ -521,7 +521,11 @@ export class Animator {
     const w = this.ownSpinW;
     p[CH.rootPitch] = this.spin * w;
     p[CH.rootRoll] = Math.sin(this.spin * 0.5) * 0.45 * w;
-    p[CH.rootY] = (0.05 + Math.abs(Math.sin(this.spin)) * 0.08) * w;
+    // keep the rolling body resting on the ground: capsule from feet-ball (-0.32) to
+    // head-ball (+0.48) around the pivot, radius ~0.3
+    const c = Math.cos(this.spin);
+    const rest = Math.max(0.32 * c, -0.48 * c) + 0.3;
+    p[CH.rootY] = (rest - 0.62 + 0.04 + Math.abs(Math.sin(this.spin * 2)) * 0.07) * w;
     p[CH.armLSwing] = Math.sin(t * 17) * 1.4;
     p[CH.armRSwing] = Math.sin(t * 17 + 2.4) * 1.4;
     p[CH.armLOut] = 1.3 + Math.sin(t * 13) * 0.6;

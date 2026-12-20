@@ -37,6 +37,17 @@ const DEFAULT: Record<string, string> = {
   'emote-celebrate': 'anim=idle&emote=celebrate&cam=three&n=6&t=0.95',
   'emote-sad': 'anim=idle&emote=sad&cam=three&n=6&t=1.4',
   'emote-taunt': 'anim=idle&emote=taunt&cam=three&n=6&t=1.2',
+  'emote-close-wave': 'anim=idle&emote=wave&cam=close&n=3&t=1.0',
+  'emote-close-dance': 'anim=idle&emote=dance&cam=close&n=3&t=1.6',
+  'tumble-close': 'anim=tumble&cam=close&n=3&yaw=50&t=0.3',
+  'getup-close': 'anim=tumble&cam=close&n=3&yaw=50&t=1.45',
+  'dive-close': 'anim=dive&cam=close&n=3&yaw=60&t=0.75',
+  'run-close': 'anim=run&cam=close&n=3&yaw=70&t=1.08',
+  'finished-close': 'anim=finished&cam=close&n=3&t=1.3',
+  pop: 'anim=idle&cam=close&n=3&faces=fallback&swap=0.5&t=0.62',
+  glb: 'anim=idle&cam=close&n=3&faces=glb&t=1.0',
+  low: 'anim=idle&cam=close&n=3&quality=low&t=1.0',
+  'deco-close': 'anim=idle&cam=close&n=3&deco=all&t=1.5',
 };
 
 const args = process.argv.slice(2);

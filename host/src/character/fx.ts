@@ -3,14 +3,14 @@
 import * as THREE from 'three';
 import { shared } from './geometry';
 
-export const GLYPH = { sparkle: 0, star: 1, drop: 2, note: 3, heart: 4, cloud: 5, bang: 6, ha: 7 } as const;
+export const GLYPH = { sparkle: 0, star: 1, drop: 2, note: 3, heart: 4, cloud: 5, bang: 6, ha: 7, puff: 8, confetti: 9 } as const;
 export type Glyph = keyof typeof GLYPH;
 
 function drawAtlas(): HTMLCanvasElement {
   const C = 128;
   const cv = document.createElement('canvas');
   cv.width = C * 4;
-  cv.height = C * 2;
+  cv.height = C * 4;
   const g = cv.getContext('2d')!;
   const outline = 'rgba(30,24,48,0.9)';
   const cell = (i: number, fn: () => void) => {
@@ -152,6 +152,36 @@ function drawAtlas(): HTMLCanvasElement {
       g.fillText(text, 0, 4);
     });
   }
+  // 8 soft snow puff (no outline)
+  cell(8, () => {
+    for (const [x, y, r] of [
+      [-18, 8, 34],
+      [16, 4, 38],
+      [0, -14, 36],
+    ]) {
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, 'rgba(255,255,255,0.95)');
+      rg.addColorStop(0.6, 'rgba(255,255,255,0.7)');
+      rg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = rg;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  // 9 confetti ribbon
+  cell(9, () => {
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(-40, -14);
+    g.quadraticCurveTo(-14, -34, 0, -10);
+    g.quadraticCurveTo(14, 14, 40, -6);
+    g.lineTo(40, 12);
+    g.quadraticCurveTo(14, 32, 0, 8);
+    g.quadraticCurveTo(-14, -16, -40, 4);
+    g.closePath();
+    g.fill();
+  });
   return cv;
 }
 
@@ -195,7 +225,7 @@ void main() {
   if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) discard;
   float col = mod(vCell, 4.0);
   float row = floor(vCell / 4.0);
-  vec2 uv = vec2((col + p.x) / 4.0, 1.0 - (row + p.y) / 2.0);
+  vec2 uv = vec2((col + p.x) / 4.0, 1.0 - (row + p.y) / 4.0);
   vec4 t = texture2D(uAtlas, uv);
   gl_FragColor = vec4(t.rgb * vColor.rgb, t.a * vColor.a);
   if (gl_FragColor.a < 0.01) discard;
@@ -323,10 +353,16 @@ export class CharacterFX {
     p.pop = o.pop ?? true;
   }
 
-  sparkleBurst(center: THREE.Vector3, n: number, radius = 0.35, colors: THREE.ColorRepresentation[] = ['#fff6c8', '#ffffff', '#ffd76a']) {
+  sparkleBurst(
+    center: THREE.Vector3,
+    n: number,
+    radius = 0.35,
+    colors: THREE.ColorRepresentation[] = ['#fff6c8', '#ffffff', '#ffd76a'],
+    glyph: Glyph = 'sparkle',
+  ) {
     for (let i = 0; i < n; i++) {
       const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 - 0.2, Math.random() - 0.5).normalize();
-      this.emit('sparkle', {
+      this.emit(glyph, {
         pos: center.clone().addScaledVector(dir, radius * (0.6 + Math.random() * 0.5)),
         vel: dir.multiplyScalar(0.6 + Math.random() * 0.8),
         life: 0.5 + Math.random() * 0.5,

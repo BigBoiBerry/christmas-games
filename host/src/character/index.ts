@@ -216,8 +216,9 @@ class ChibiCharacter implements CharacterVisual {
         if (this.revealed) this.popFace();
         return;
       } catch (err) {
-        console.warn('[character] face load failed, using fallback face', err);
+        console.warn('[character] face load failed', err);
         if (token !== this.avatarToken || this.disposed) return;
+        if (this.faceUrl) return; // keep the previous good face
       }
     }
     // fallback (no face yet, failed, or load error)
@@ -315,8 +316,8 @@ class ChibiCharacter implements CharacterVisual {
         if (!this.crown) {
           this.crown = new THREE.Mesh(crownGeo.acquire(), crownMaterial.acquire());
           this.crown.name = 'crown';
-          this.crown.position.set(0, HEAD_CENTER_Y - NECK_Y + 0.235, -0.015);
-          this.crown.rotation.set(-0.12, 0, 0.1);
+          this.crown.position.set(0.01, HEAD_CENTER_Y - NECK_Y + 0.225, -0.02);
+          this.crown.rotation.set(-0.16, 0, 0.12);
           this.crown.castShadow = false;
           this.bones[B.head].add(this.crown);
         }
@@ -432,9 +433,10 @@ class ChibiCharacter implements CharacterVisual {
     // --- materials: ghost / flash / blink
     const ghost = Math.max(this.anim.ghost, (this.decoGhost += (this.decoGhostTarget - this.decoGhost) * (1 - Math.exp(-5 * dt))));
     this.applyGhost(ghost);
-    this.flash = Math.max(0, this.flash - dt * 3);
-    this.headMat.uniforms.uFlash.value = this.flash * 0.6;
-    this.body.uniforms.uFlash.value = this.flash * 0.25;
+    this.flash = Math.max(0, this.flash - dt * 4);
+    const fl = this.flash * this.flash;
+    this.headMat.uniforms.uFlash.value = fl * 0.45;
+    this.body.uniforms.uFlash.value = fl * 0.08;
     if (this.usingFallback && this.fallback) {
       const blink = this.anim.blinking || (ev.emoteFx?.kind === 'laugh' && Math.sin(this.time * 3) > -0.6);
       this.headMat.uniforms.uFace.value = blink ? this.fallback.blink : this.fallback.open.texture;
@@ -534,7 +536,7 @@ class ChibiCharacter implements CharacterVisual {
     this.hatHide.step(1 - crownOn, dt);
     if (this.crown) {
       const c = this.crownPop.step(crownOn, dt);
-      this.crown.scale.setScalar(Math.max(0.001, c * 1.05));
+      this.crown.scale.setScalar(Math.max(0.001, c * 1.32));
       this.crown.visible = c > 0.01 || this.crowned;
     }
     void p;
@@ -549,15 +551,15 @@ class ChibiCharacter implements CharacterVisual {
   private dustPuff(amount: number) {
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
-      this.fx.emit('cloud', {
-        pos: _v.set(Math.cos(a) * 0.22, 0.05, Math.sin(a) * 0.22).clone(),
-        vel: new THREE.Vector3(Math.cos(a) * 1.4, 0.35, Math.sin(a) * 1.4).multiplyScalar(0.6 + amount * 0.6),
-        life: 0.45,
-        size: 0.16 + amount * 0.08,
-        grow: 1.2,
+      this.fx.emit('puff', {
+        pos: _v.set(Math.cos(a) * 0.22, 0.06, Math.sin(a) * 0.22).clone(),
+        vel: new THREE.Vector3(Math.cos(a) * 1.4, 0.4, Math.sin(a) * 1.4).multiplyScalar(0.6 + amount * 0.6),
+        life: 0.5,
+        size: 0.2 + amount * 0.1,
+        grow: 1.4,
         drag: 4,
-        color: '#f3f7ff',
-        rot: 0,
+        color: '#e9f1ff',
+        rot: Math.random() * 6,
       });
     }
   }
@@ -617,8 +619,10 @@ class ChibiCharacter implements CharacterVisual {
           }
           break;
         case 'celebrate':
-          if (em.t > 0.85 && em.t < 0.9 + dt)
-            fx.sparkleBurst(head.clone().add(new THREE.Vector3(0, 0.1, 0)), 16, 0.5, ['#ff5d8f', '#ffd166', '#4cc9f0', '#80ed99', '#ffffff']);
+          if (em.t > 0.85 && em.t < 0.9 + dt) {
+            fx.sparkleBurst(head.clone().add(new THREE.Vector3(0, 0.1, 0)), 8, 0.4);
+            fx.sparkleBurst(head.clone().add(new THREE.Vector3(0, 0.2, 0)), 14, 0.5, ['#ff5d8f', '#ffd166', '#4cc9f0', '#80ed99', '#b388ff'], 'confetti');
+          }
           break;
         case 'wave':
           if (em.t > 0.4 && em.t < 0.4 + dt)

@@ -79,21 +79,21 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
   },
   'snowy-day': {
     sky: {
-      zenith: '#2f7fe0',
-      mid: '#78b4f0',
-      horizon: '#d8ecfb',
+      zenith: '#2a76de',
+      mid: '#6aaaf0',
+      horizon: '#cfe6fa',
       ground: '#e6eef8',
       glow: '#fff2d6',
-      glowStrength: 0.9,
+      glowStrength: 0.45,
       disc: '#fff6e0',
       discStrength: 22,
       discSize: deg(1.6),
-      clouds: 0.75,
+      clouds: 0.6,
       cloudColor: '#ffffff',
     },
     skyAzimuth: 30,
     skyElevation: 24,
-    fog: { color: '#cfe4f7', near: 55, far: 260 },
+    fog: { color: '#cfe6fa', near: 70, far: 300 },
     hemi: { sky: '#b9d6ff', ground: '#f1f4fa', intensity: 1.1 },
     key: { color: '#fff1dc', intensity: 3.1, azimuth: 40, elevation: 48 },
     envIntensity: 0.6,
@@ -102,7 +102,7 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 0.8,
     grade: { exposure: 0.95, saturation: 1.12, contrast: 1.06, tint: '#fffaf4', lift: '#04081a', vignette: 0.25, bloom: 0.55, bloomThreshold: 1.25 },
     snow: { count: 1500, color: '#ffffff', size: 0.08, fall: 1.1, sway: 0.6, opacity: 0.8 },
-    mountains: { near: '#7aa0d2', far: '#a8c6ea', snow: '#f6fbff', haze: '#cfe4f7', height: 95, seed: 7 },
+    mountains: { near: '#5f8fcf', far: '#8fb5e6', snow: '#f6fbff', haze: '#cfe6fa', height: 95, seed: 7 },
     scatter: { pines: 0.42, houses: 0, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 1, wallTints: ['#ffffff'], radius: 230, cell: 10 },
     ground: { material: 'snow', tile: 6, drop: 12 },
   },
@@ -150,7 +150,7 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
       cloudColor: '#c27aa8',
     },
     skyAzimuth: 12,
-    skyElevation: 4,
+    skyElevation: 8,
     fog: { color: '#b48bb0', near: 45, far: 230 },
     hemi: { sky: '#a493e0', ground: '#4f5594', intensity: 1.1 },
     key: { color: '#ffbf9a', intensity: 2.5, azimuth: 40, elevation: 30 },
@@ -289,9 +289,21 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
       const bake = new Sky({ ...cfg.sky, ground: cfg.bakeGround ?? new THREE.Color(cfg.hemi.ground).lerp(new THREE.Color(cfg.fog.color), 0.5).lerp(new THREE.Color('#ffffff'), 0.35) }, 50);
       bake.sunDir.set(0.3, 0.6, -0.75).normalize();
       s2.add(bake.mesh);
+      // soft "studio" panels around the horizon so metals/gold/ice get highlights from any view
+      const boxMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(cfg.key.color).multiplyScalar(6 * cfg.key.intensity / 3), side: THREE.DoubleSide });
+      const boxGeo = new THREE.PlaneGeometry(9, 5);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const pnl = new THREE.Mesh(boxGeo, boxMat);
+        pnl.position.set(Math.cos(a) * 30, 16 + (i % 2) * 6, Math.sin(a) * 30);
+        pnl.lookAt(0, 0, 0);
+        s2.add(pnl);
+      }
       // a bright warm "bounce" patch low on the horizon so metals catch a highlight
       envTex = pm.fromScene(s2, 0, 0.1, 200).texture;
       bake.dispose();
+      boxMat.dispose();
+      boxGeo.dispose();
       pm.dispose();
       scene.environment = envTex;
       scene.environmentIntensity = cfg.envIntensity;

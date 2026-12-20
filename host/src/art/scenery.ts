@@ -41,7 +41,7 @@ export function pineGeometry(snow = 1): THREE.BufferGeometry {
     [1.5, 2.4, 5.0],
   ];
   tiers.forEach(([r, h, y], i) => {
-    parts.push(part(new THREE.ConeGeometry(r, h, 7), i === 0 ? '#1d5a3a' : '#22684a', T(0, y + h / 2, 0)));
+    parts.push(part(new THREE.ConeGeometry(r, h, 7), i === 0 ? '#1d5a3a' : '#22684a', T(0, y + h / 2, 0), 1));
     if (snow > 0) parts.push(part(new THREE.ConeGeometry(r * 0.62, h * 0.42, 7), '#f3f7ff', T(0, y + h * 0.79, 0)));
   });
   return mergeGeometries(parts)!;
@@ -108,55 +108,71 @@ export interface MountainParams {
 
 export function mountainRing(p: MountainParams): THREE.Mesh {
   const r = rng(p.seed);
-  const layers = [
-    { radius: 470, h: p.height * 1.25, col: p.far, haze: 0.55, seg: 140 },
-    { radius: 380, h: p.height, col: p.near, haze: 0.3, seg: 120 },
-  ];
-  const pos: number[] = [];
-  const col: number[] = [];
   const haze = new THREE.Color(p.haze);
   const snow = new THREE.Color(p.snow);
-  for (const L of layers) {
-    const base = new THREE.Color(L.col);
-    const peaks: number[] = [];
-    const ph = [r() * 10, r() * 10, r() * 10];
-    for (let i = 0; i <= L.seg; i++) {
-      const a = (i / L.seg) * Math.PI * 2;
-      let h = 0.45 + 0.3 * Math.sin(a * 3 + ph[0]) + 0.2 * Math.sin(a * 7 + ph[1]) + 0.12 * Math.sin(a * 17 + ph[2]);
-      h += (r() - 0.5) * 0.18;
-      peaks.push(Math.max(0.12, h) * L.h);
-    }
-    for (let i = 0; i < L.seg; i++) {
-      const a0 = (i / L.seg) * Math.PI * 2;
-      const a1 = ((i + 1) / L.seg) * Math.PI * 2;
-      const x0 = Math.cos(a0) * L.radius;
-      const z0 = Math.sin(a0) * L.radius;
-      const x1 = Math.cos(a1) * L.radius;
-      const z1 = Math.sin(a1) * L.radius;
-      const h0 = peaks[i];
-      const h1 = peaks[i + 1];
-      const bot = -60;
-      // two triangles base->ridge, plus a "snow line" split for colour
-      const snowLine = L.h * 0.55;
-      const c = (y: number) => {
-        const k = THREE.MathUtils.smoothstep(y, snowLine - 8, snowLine + 6);
-        const cc = base.clone().lerp(snow, k * 0.85);
-        const fade = THREE.MathUtils.clamp(1 - (y - bot) / (L.h - bot), 0, 1); // haze near the foot
-        return cc.lerp(haze, L.haze + fade * 0.35);
+  const L = new THREE.Vector3(-0.55, 0.6, 0.35).normalize(); // fake key light for facets
+  const pos: number[] = [];
+  const col: number[] = [];
+  const layers = [
+    { radius: 480, count: 46, h: p.height * 1.15, col: new THREE.Color(p.far), haze: 0.36 },
+    { radius: 380, count: 38, h: p.height * 0.8, col: new THREE.Color(p.near), haze: 0.12 },
+  ];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  for (const Ly of layers) {
+    for (let i = 0; i < Ly.count; i++) {
+      const ang = ((i + r() * 0.6) / Ly.count) * Math.PI * 2;
+      const rad = Ly.radius + (r() - 0.5) * 50;
+      const cx = Math.cos(ang) * rad;
+      const cz = Math.sin(ang) * rad;
+      const h = Ly.h * (0.35 + r() * 0.6);
+      const w = h * (0.95 + r() * 0.6);
+      const sides = 6 + Math.floor(r() * 3);
+      const base = -40;
+      // ring of base points + a jittered shoulder ring + apex
+      const ring: THREE.Vector3[] = [];
+      const shoulder: THREE.Vector3[] = [];
+      const rot = r() * 6;
+      for (let k = 0; k < sides; k++) {
+        const t = rot + (k / sides) * Math.PI * 2;
+        const rr = w * (0.8 + r() * 0.4);
+        ring.push(new THREE.Vector3(cx + Math.cos(t) * rr, base, cz + Math.sin(t) * rr));
+        const sr = rr * (0.42 + r() * 0.12);
+        shoulder.push(new THREE.Vector3(cx + Math.cos(t + 0.2) * sr, h * (0.5 + r() * 0.12), cz + Math.sin(t + 0.2) * sr));
+      }
+      const apex = new THREE.Vector3(cx + (r() - 0.5) * w * 0.2, h, cz + (r() - 0.5) * w * 0.2);
+      const tri = (p0: THREE.Vector3, p1: THREE.Vector3, p2: THREE.Vector3) => {
+        a.copy(p0);
+        b.copy(p1);
+        c.copy(p2);
+        n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
+        if (n.dot(e1.set((a.x + b.x + c.x) / 3 - cx, 0, (a.z + b.z + c.z) / 3 - cz)) < 0) {
+          // keep outward winding
+          const t = b.clone();
+          b.copy(c);
+          c.copy(t);
+          n.negate();
+        }
+        const lit = 0.62 + 0.38 * Math.max(0, n.dot(L));
+        for (const v of [a, b, c]) {
+          pos.push(v.x, v.y, v.z);
+          const k = THREE.MathUtils.smoothstep(v.y, h * 0.56, h * 0.74);
+          const cc = Ly.col.clone().lerp(snow, k).multiplyScalar(lit);
+          const fade = THREE.MathUtils.clamp(1 - (v.y - base) / (h - base), 0, 1);
+          cc.lerp(haze, Math.min(0.9, Ly.haze + fade * 0.3));
+          col.push(cc.r, cc.g, cc.b);
+        }
       };
-      // lit / shadow side of each slope (fake key light from the left)
-      const shade = 1 + THREE.MathUtils.clamp((h1 - h0) / 6, -1, 1) * 0.16;
-      const push = (x: number, y: number, z: number) => {
-        pos.push(x, y, z);
-        const cc = c(y).multiplyScalar(shade);
-        col.push(cc.r, cc.g, cc.b);
-      };
-      const m0 = Math.min(h0, snowLine);
-      const m1 = Math.min(h1, snowLine);
-      push(x0, bot, z0); push(x1, bot, z1); push(x1, m1, z1);
-      push(x0, bot, z0); push(x1, m1, z1); push(x0, m0, z0);
-      push(x0, m0, z0); push(x1, m1, z1); push(x1, h1, z1);
-      push(x0, m0, z0); push(x1, h1, z1); push(x0, h0, z0);
+      for (let k = 0; k < sides; k++) {
+        const k2 = (k + 1) % sides;
+        tri(ring[k], ring[k2], shoulder[k2]);
+        tri(ring[k], shoulder[k2], shoulder[k]);
+        tri(shoulder[k], shoulder[k2], apex);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -199,7 +215,9 @@ export class Scatter {
     const maxCells = Math.ceil(((Math.PI * p.radius * p.radius) / (p.cell * p.cell)) * 1.05);
     const mat = scatterMaterial();
     this.mats.push(mat);
-    this.pines = new THREE.InstancedMesh(pineGeometry(p.snowyPines), mat, Math.ceil(maxCells * Math.max(0.05, p.pines)) + 8);
+    const np = Math.ceil(maxCells * Math.max(0.05, p.pines)) + 8;
+    this.pines = new THREE.InstancedMesh(pineGeometry(p.snowyPines), mat, np);
+    this.pines.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(np * 3).fill(1), 3);
     this.pines.name = 'art:forest';
     this.pines.frustumCulled = false;
     this.pines.count = 0;
@@ -282,11 +300,14 @@ export class Scatter {
           const sc = 0.6 + hashCell(gx, gz, 9) * 0.7;
           s.set(sc, sc * (0.85 + hashCell(gx, gz, 10) * 0.4), sc);
           m.compose(v.set(x, this.groundY, z), q, s);
+          tint.setRGB(0.85 + hashCell(gx, gz, 11) * 0.3, 0.9 + hashCell(gx, gz, 12) * 0.2, 0.85 + hashCell(gx, gz, 13) * 0.3);
+          this.pines.setColorAt(np, tint);
           this.pines.setMatrixAt(np++, m);
         }
       }
     this.pines.count = np;
     this.pines.instanceMatrix.needsUpdate = true;
+    if (this.pines.instanceColor) this.pines.instanceColor.needsUpdate = true;
     if (this.houses && this.windows) {
       this.houses.count = this.windows.count = nh;
       this.houses.instanceMatrix.needsUpdate = true;

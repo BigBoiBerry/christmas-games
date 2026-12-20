@@ -46,8 +46,8 @@ void main() {
   float h = d.y;
   vec3 col;
   if (h > 0.0) {
-    float t1 = smoothstep(0.0, 0.28, h);
-    float t2 = smoothstep(0.15, 0.95, h);
+    float t1 = smoothstep(0.0, 0.16, h);
+    float t2 = smoothstep(0.1, 0.75, h);
     col = mix(mix(uHorizon, uMid, t1), uZenith, t2);
   } else {
     col = mix(uHorizon, uGround, smoothstep(0.0, 0.12, -h));

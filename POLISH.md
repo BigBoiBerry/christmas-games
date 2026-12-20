@@ -11,3 +11,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] tools/e2e.ts: `assert(sounds.includes('land'))` fails now that real rounds are in the show order
       (test was written against the sandbox stand-in). Make the sound check robust; rest of e2e passes.
 - [ ] present-panic: camera is high/far — characters small; frame tighter so faces read.
+- [ ] Art requests to core: call `env.setShadowFocus?.(focus, radius)` every frame from the camera focus;
+      `art.preload(roundProps)` before the intro (avoid ~120 ms compile hitch); pre-warm character
+      shaders (knit bump / crown / decorations compile mid-play at ~t=18 s).
+- [ ] workshop-rush: conveyor belts render near-black with the real art kit — lift belt material.

@@ -52,8 +52,29 @@ async function main() {
   const ui = new TvUi(app);
   const roster = new Roster(scene, params.quality === 'high' ? 'high' : 'low', params.seed);
 
+  // Compile the character shader variants nothing has used yet (crown, team armband, ghost,
+  // FX sprites) while the lobby is idle, in the same HDR target state as the post-FX pass,
+  // so they never compile mid-round. Programs are shared by all characters.
+  const warmRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const warmVisual = (p: { visual: { setDecoration(d: { crown?: boolean; teamColor?: string | null; ghost?: boolean }): void; emote(e: 'celebrate'): void; object: THREE.Object3D } | null }) => {
+    const v = p.visual;
+    if (!v || !v.object.parent) return;
+    const prev = renderer.getRenderTarget();
+    try {
+      v.setDecoration({ crown: true, teamColor: '#ff4040', ghost: true });
+      v.emote('celebrate');
+      renderer.setRenderTarget(warmRT);
+      renderer.compileAsync(scene, camera.camera).catch(() => {});
+    } catch (e) {
+      console.warn('character warm-up failed', e);
+    } finally {
+      renderer.setRenderTarget(prev);
+      v.setDecoration({ crown: false, teamColor: null, ghost: false });
+    }
+  };
+
   let net: HostNet | null = null;
-  const director: ShowDirector = new ShowDirector({ scene, art, audio, camera, ui, tags, net: null, roster, params, format: pointsFormat });
+  const director: ShowDirector = new ShowDirector({ scene, art, audio, camera, ui, tags, net: null, roster, params, format: pointsFormat, warmVisual });
   if (!params.offline) {
     net = new HostNet({ message: (m) => director.onNet(m), state: (s) => director.onNetState(s) });
     director.attachNet(net);

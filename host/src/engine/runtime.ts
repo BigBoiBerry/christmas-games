@@ -226,6 +226,18 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (this.phase === 'playing') this.end('round');
   }
 
+  /** Keep a finisher on screen (final-round winner) instead of hiding them after 2 s. */
+  keepVisible(p: PlayerController) {
+    this.hideAt.delete(p);
+    p.hidden = false;
+    if (p.visual) p.visual.object.visible = true;
+  }
+
+  /** Pin the shadow camera on the action (called every frame by the show director). */
+  setShadowFocus(center: THREE.Vector3, radius: number) {
+    this.env?.setShadowFocus?.(center, radius);
+  }
+
   private end(reason: 'time' | 'done' | 'round') {
     if (this.phase === 'ended') return;
     this.phase = 'ended';

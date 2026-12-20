@@ -27,7 +27,8 @@ export function machines(ctx: RoundContext, factory: Factory) {
     const col = ctx.physics.addStatic(R.cuboid(width / 2, 0.5, length / 2), { position: V(x, top - 0.5, z) });
     ctx.physics.setSurface(col, { type: 'conveyor', velocity });
     const p = bay(z);
-    p.box(ink, x, top - 0.57, z, width, 1.1, length);
+    // Lifted slate-blue rubber: the real art kit's lighting made the old dark ink read as pure black.
+    p.box(0x5f6d8c, x, top - 0.57, z, width, 1.1, length);
     for (const s of sides) {
       p.box(brass, x + s * (width / 2 - 0.075), top - 0.1, z, 0.15, 0.26, length);
       p.drum(gold, x, top - 0.17, z + s * (length / 2 - 0.2), 0.19, width - 0.04, 'x');

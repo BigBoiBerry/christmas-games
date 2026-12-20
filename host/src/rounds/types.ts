@@ -15,7 +15,7 @@
 import type * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { InputState, PlayerId, PlayerProfile, PlayerRoundStatus, RoundKind } from '../../../shared/protocol';
-import type { ArtKit, EnvironmentPreset } from '../art/types';
+import type { ArtKit, EnvironmentPreset, PropName } from '../art/types';
 import type { AudioKit } from '../audio/types';
 import type { MotorState } from '../character/types';
 
@@ -29,6 +29,9 @@ export interface RoundDefinition {
   /** Short control/goal hint, e.g. "Reach the top! DIVE under the presses." */
   howTo: string;
   environment: EnvironmentPreset;
+  /** Art props this round loads in `create()`. Core preloads them in parallel before `create()`
+   *  runs, so the load doesn't stall the intro. Add-only. */
+  props?: readonly PropName[];
   /** Hard time limit. Races also end when `raceQualifyCount` players finished. */
   timeLimitSec: number;
   /** Races: end early once this many have finished (default: all players). Receives player count. */
@@ -67,6 +70,12 @@ export interface CameraSetup {
   lookAt?: THREE.Vector3;
   /** Field of view, default 50. */
   fov?: number;
+  /** Rail: metres behind the leader that zoom-to-fit keeps in frame (default 11 front / 18 behind).
+   *  Runners further back may leave the screen; they are only respawned beyond ~15 m. Add-only. */
+  window?: number;
+  /** Zoom-to-fit limits as a multiple of `offset` (defaults: rail 0.8–2.3, arena 0.7–2.2). Add-only. */
+  minZoom?: number;
+  maxZoom?: number;
 }
 
 export interface RoundInstance {

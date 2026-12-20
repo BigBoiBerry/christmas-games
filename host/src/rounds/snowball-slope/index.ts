@@ -74,11 +74,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
   view.seal();
-  // Aim at face height for the lineup, then lower the rail to leave space ahead of the
-  // leaders. Core brings the focus halfway back to the pack. Allow room even at minimum
-  // zoom when a lone leader gets more than a camera window ahead of the other racers.
-  const rail = [at(0, -6, 0.6), at(0, 2, 0.6), at(0, 8, -1.1), at(0, 18, -6.2),
-    at(0, 24, -7.5), at(0, finish + 4, -7.5)];
+  // Rail at face height: the camera focus stays on the pack, so zoom-to-fit can stay close
+  // enough to read faces. Core's `lead` leaves room for the obstacles ahead.
+  const rail = [at(0, -6, 0.9), at(0, 2, 0.9), at(0, finish + 4, 0.9)];
   const progress = new Map<PlayerHandle, number>();
   let nextSound = 0;
   let midway = false;
@@ -100,7 +98,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     },
     camera: {
       mode: 'rail', rail,
-      offset: new THREE.Vector3(0, 14, -19), fov: 52,
+      offset: new THREE.Vector3(0, 6.5, -11.5), fov: 52, window: 8, minZoom: 0.8,
     },
     introFlyover: [at(-6, 383, 14), at(0, 361, 10), at(6, 290, 12), at(-5, 225, 10),
       at(5, 160, 10), at(-4, 85, 8), at(0, 28, 13), at(0, 10, 7.5)],
@@ -148,7 +146,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 }
 
 const round: RoundDefinition = {
-  id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day',
+  id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: ['cabin'],
   tagline: 'Race the avalanche to the summit!',
   howTo: 'Stick DOWN to climb. Dodge the red lanes, JUMP the hammers and take the logs or leap for a boost!',
   timeLimitSec: 100, create: build,

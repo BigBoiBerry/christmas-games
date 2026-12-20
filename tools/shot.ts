@@ -3,6 +3,8 @@
 //   npx tsx tools/shot.ts --round sandbox --bots 8 --t 2,6,12 [--query "quality=high&stats=1"] [--size 1920x1080]
 //   npx tsx tools/shot.ts --show --bots 6                 # full show: lobby, intro, play, results, standings, podium
 //   npx tsx tools/shot.ts --round sandbox --bots 12 --bench 10 [--gpu] [--headed]
+//   --eval "<js>" [--evalAt <t>]: run JS in the page (e.g. force a finish) after the screenshot at time t
+//   --metrics: after each screenshot print framing numbers (pack height as % of screen, head size in px)
 //   --online: connect to the server (e.g. tools/mock-server.ts) instead of ?offline=1
 //
 // Uses a running Vite on VITE_PORT (default 5180) or starts one. Deterministic: the page runs with
@@ -103,6 +105,7 @@ async function main() {
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.log(`[${m.type()}]`, m.text());
   });
+  await page.addInitScript('window.__name = (f) => f;'); // tsx keepNames helper used inside evaluate()
   console.log('open', url);
   await page.goto(url);
   await waitReady(page);
@@ -134,12 +137,60 @@ async function main() {
         const file = resolve(outDir, `${name}-t${t}.png`);
         await page.screenshot({ path: file, animations: 'disabled' });
         console.log('saved', file);
+        if (args.eval && t === Number(args.evalAt ?? times[0])) {
+          await page.evaluate(`(() => { ${args.eval} })()`);
+        }
+        if (args.metrics) console.log(`  t=${t} framing`, JSON.stringify(await page.evaluate(framingMetrics)));
       }
     }
   } finally {
     await browser.close();
     vite?.kill();
   }
+}
+
+/** Runs in the page: how big the pack and the heads are on screen. */
+function framingMetrics() {
+  const g = (window as unknown as { __game: { roster: { players: any[] }; camera: { camera: any } } }).__game;
+  const cam = g.camera.camera;
+  const H = (window as any).innerHeight as number;
+  const W = (window as any).innerWidth as number;
+  const rows: { head: number; top: number; bottom: number; x: number; id: string; progress: number }[] = [];
+  for (const p of g.roster.players) {
+    const o = p.visual?.object;
+    if (!o || !o.visible || !o.parent || p.hidden || !p.active) continue;
+    const feet = o.position.clone().project(cam);
+    const headC = o.position.clone().setY(o.position.y + 1.45).project(cam);
+    const headTop = o.position.clone().setY(o.position.y + 1.9).project(cam);
+    const right = cam.position.clone().set(1, 0, 0).applyQuaternion(cam.quaternion);
+    const edge = o.position.clone().setY(o.position.y + 1.45).addScaledVector(right, 0.35).project(cam);
+    const px = (a: number) => (a * 0.5 + 0.5);
+    rows.push({
+      id: p.id,
+      progress: p.progress ?? 0,
+      head: Math.abs(edge.x - headC.x) * 0.5 * W * 2,
+      top: (1 - px(headTop.y)) * 100,
+      bottom: (1 - px(feet.y)) * 100,
+      x: px(headC.x) * 100,
+    });
+  }
+  if (!rows.length) return { players: 0 };
+  const inFrame = rows.filter((r) => r.bottom > 0 && r.top < 100);
+  const lead = [...rows].sort((a, b) => b.progress - a.progress).slice(0, Math.max(3, Math.ceil(rows.length * 0.6)));
+  const box = (rs: typeof rows) => ({ top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) });
+  const lb = box(lead);
+  const heads = inFrame.map((r) => r.head).sort((a, b) => a - b);
+  return {
+    players: rows.length,
+    zoom: +((g.camera as any).zoom ?? 0).toFixed(2),
+    dist: +cam.position.distanceTo((g.camera as any).focus).toFixed(1),
+    inFrame: inFrame.length,
+    leadPackTopPct: Math.round(lb.top),
+    leadPackBottomPct: Math.round(lb.bottom),
+    leadPackHeightPct: Math.round(lb.bottom - lb.top),
+    headPxMedian: Math.round(heads[Math.floor(heads.length / 2)] ?? 0),
+    headPxMin: Math.round(heads[0] ?? 0),
+  };
 }
 
 /** Full show: screenshot each phase once (first round only), through to the podium. */

@@ -449,10 +449,13 @@ function build(ctx: RoundContext): RoundInstance {
       return pts;
     },
     camera: {
-      mode: 'fixed',
-      position: V(0, 15, 17.5),
-      lookAt: V(0, 0.3, -1.2),
+      // Zoom-to-fit on the players (not the whole square), so faces read when the action clusters.
+      mode: 'arena',
+      center: V(0, 0.3, -1.2),
+      offset: V(0, 8.5, 12.5),
       fov: 46,
+      minZoom: 0.72,
+      maxZoom: 1.8,
     },
     killY: -10,
     introFlyover: [V(-22, 17, -22), V(-9, 10, -10), V(8, 8, -6), V(18, 12, 6), V(0, 15, 17.5)],

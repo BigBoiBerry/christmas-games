@@ -1,10 +1,10 @@
-import { listPresets } from './presets';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AvatarRef } from '../../shared/protocol';
 import { cartoonize, WorkshopError } from './gemini';
-import { createFallbackAvatarAssets, mockCartoonize, normalisePhoto, renderAvatar, type AvatarAssets } from './image';
+import { createFallbackAvatarAssets, mockCartoonize, normalisePhoto, renderAvatar, snowman, type AvatarAssets } from './image';
+import { listPresets } from './presets';
 import { AsyncQueue } from './queue';
 import type { AvatarGenerator, AvatarGeneratorOptions } from './types';
 
@@ -42,15 +42,16 @@ export function createAvatarGenerator({ dataDir, env }: AvatarGeneratorOptions):
         return await queue.run(async (): Promise<AvatarRef> => {
           if (!/^[a-zA-Z0-9_-]+$/.test(job.playerId)) throw new Error('Invalid player ID');
           const base = `/avatars/${job.playerId}/${randomUUID()}`;
-          const photo = await normalisePhoto(job.image);
+          const photo = await normalisePhoto(job.image).catch(() => undefined);
           let assets: AvatarAssets;
           let message: string | undefined;
           try {
+            if (!photo) throw new WorkshopError('We couldn’t read your selfie.');
             assets = await draw(photo, env, deadline, progress);
           } catch (error) {
             const reason = error instanceof WorkshopError ? error.message : 'The workshop hit a snag.';
-            message = `${reason} Playing with your selfie!`;
-            assets = await createFallbackAvatarAssets(photo);
+            message = photo ? `${reason} Playing with your selfie!` : `${reason} Try another photo.`;
+            assets = await createFallbackAvatarAssets(photo ?? snowman);
           }
           await saveAssets(path.join(dataDir, base), assets);
           return {

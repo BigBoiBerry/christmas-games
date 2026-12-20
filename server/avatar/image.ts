@@ -189,16 +189,21 @@ function samplePalette({ data, width, height }: RawRgba) {
   };
 }
 
-/**
- * Fallback assets generated when AI fails or refuses: a centre crop of the
- * player's photo with a clean circular mask and transparent outside, plus a
- * festive card portrait and sampled palette.
- */
+// A damaged upload can pass the HTTP magic-byte check yet contain no decodable
+// pixels. Give that player a face too, without making a model request.
+export const snowman = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+  <rect width="512" height="512" fill="#e0f5ff"/>
+  <g fill="#233448"><circle cx="178" cy="215" r="21"/><circle cx="334" cy="215" r="21"/></g>
+  <path d="M240 255Q204 279 245 298L352 275Z" fill="#ef792c"/>
+  <path d="M160 312Q250 407 352 312" fill="none" stroke="#233448" stroke-width="15"
+    stroke-linecap="round" stroke-dasharray="1 32"/>
+</svg>`);
+
 export async function createFallbackAvatarAssets(
-  normalisedJpg: Buffer,
+  input: Buffer,
   size = 512,
 ): Promise<AvatarAssets> {
-  const { data: squareRaw } = await sharp(normalisedJpg)
+  const { data: squareRaw } = await sharp(input)
     .resize(size, size, { fit: 'cover', position: 'centre' })
     .ensureAlpha()
     .raw()

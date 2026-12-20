@@ -52,24 +52,41 @@ async function main() {
   const ui = new TvUi(app);
   const roster = new Roster(scene, params.quality === 'high' ? 'high' : 'low', params.seed);
 
-  // Compile the character shader variants nothing has used yet (crown, team armband, ghost,
-  // FX sprites) while the lobby is idle, in the same HDR target state as the post-FX pass,
-  // so they never compile mid-round. Programs are shared by all characters.
+  // Compile the character shader variants nothing has used yet (crown, team armband, FX
+  // sprites, and the translucent "ghost" look shown after a respawn/elimination) while the lobby
+  // is idle, in the same HDR target state as the post-FX pass, so they never compile mid-round.
+  // Programs are shared by all characters. The ghost look flips `transparent`, which switches
+  // the OPAQUE define and so needs its own program: flip it just for the compile, then restore.
   const warmRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   const warmVisual = (p: { visual: { setDecoration(d: { crown?: boolean; teamColor?: string | null; ghost?: boolean }): void; emote(e: 'celebrate'): void; object: THREE.Object3D } | null }) => {
     const v = p.visual;
     if (!v || !v.object.parent) return;
     const prev = renderer.getRenderTarget();
+    const flipped: [THREE.Material, boolean][] = [];
     try {
-      v.setDecoration({ crown: true, teamColor: '#ff4040', ghost: true });
+      v.setDecoration({ crown: true, teamColor: '#ff4040' });
       v.emote('celebrate');
+      v.object.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          if (flipped.some(([f]) => f === m)) continue;
+          flipped.push([m, m.transparent]);
+          m.transparent = true;
+          m.needsUpdate = true;
+        }
+      });
       renderer.setRenderTarget(warmRT);
       renderer.compileAsync(scene, camera.camera).catch(() => {});
     } catch (e) {
       console.warn('character warm-up failed', e);
     } finally {
       renderer.setRenderTarget(prev);
-      v.setDecoration({ crown: false, teamColor: null, ghost: false });
+      for (const [m, t] of flipped) {
+        m.transparent = t;
+        m.needsUpdate = true;
+      }
+      v.setDecoration({ crown: false, teamColor: null });
     }
   };
 

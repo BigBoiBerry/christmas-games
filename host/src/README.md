@@ -37,6 +37,7 @@ npx tsx tools/shot.ts --round <id> --bots 8 --t 2,6,12      # → tools/out/<id>
 npx tsx tools/shot.ts --round <id> --query "intro=1" --t 1,4
 npx tsx tools/shot.ts --show --bots 6                       # whole show, one PNG per phase
 npx tsx tools/shot.ts --round <id> --bots 12 --bench 10 --gpu --query stats=1   # FPS / draw calls
+npx tsx tools/hitch.ts --round <id> --secs 25                # long frames + shader programs compiled mid-game (real GPU)
 npx tsx tools/probe.ts --round <id> --bots 8 --secs 40      # logs every player's state each second
 npx tsx tools/feel.ts                                       # measures the real movement numbers
 ```
@@ -82,7 +83,16 @@ apart. `yaw: 0` faces -Z. The spawn point is also each player's first checkpoint
   more than 3 m behind the camera window and off-screen for 2 s are respawned. They go to their
   checkpoint, or to the furthest visible checkpoint if theirs is off-screen. `offset` is
   relative to the rail direction (default `(0, 10, 13)`).
-- **arena**: frames all active players around `center`, with zoom-to-fit.
+- **Framing for faces** (races): put the rail at **face height** over the course (about 0.9 m
+  above the floor), not far below it. The focus sits on the rail, so a low rail makes zoom-to-fit
+  back off and shrinks every face. Use a close, low offset such as `(0, 6.5, -11.5)` (about 30°
+  pitch, 13 m away) and set `window` (metres behind the leader that must fit, 8 is good), `minZoom`
+  (0.8) and `maxZoom`. Runners further back may sit off the top of the screen. They are only
+  respawned beyond 15 m, and the fit widens (up to +4 m) until half the runners are in frame.
+  Check with `npx tsx tools/shot.ts --round <id> --bots 12 --t 6,12,25 --metrics`: it prints the
+  lead pack's height as % of the screen and the head size in px (aim for 45 px or more).
+- **arena**: frames all active players around `center`, with zoom-to-fit (`offset`, `minZoom`, `maxZoom`
+  work as above), so the camera comes in when the action clusters.
 - **fixed**: uses `position` and `lookAt`.
 - **`introFlyover`**: camera path points for the 7 s intro. The camera looks along the path,
   and the last point should be near the gameplay camera. Without it, core builds a sweep from
@@ -137,8 +147,14 @@ Masses are relative to a player (60). A present of 2–5 gets pushed around, and
 snowball plows through players. Any sideways velocity change of 10.5 m/s or more knocks a
 player over. To control the reaction yourself, call `hit()` with an explicit tumble time.
 
+### Props
+
+`RoundDefinition.props` lists the art props `create()` loads. Core preloads them before `create()` runs.
+
 ### Results and ending
 
+- Finals (`kind: 'final'`): the HUD shows one slot (`★ Winner`). When the first finisher ends the round,
+  core holds a close-up on them (celebrate emote, confetti) for the longer outro, then shows the results.
 - Races and the final: call `ctx.finish(p)` at the goal. Core records the order and freezes and
   hides the finisher. The round ends when `raceQualifyCount(n)` players have finished (default:
   everyone) or at `timeLimitSec`. Unfinished players are ranked by how far along the

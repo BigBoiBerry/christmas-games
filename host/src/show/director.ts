@@ -104,10 +104,6 @@ export class ShowDirector {
     d.roster.onRemoved = (p) => this.onPlayerRemoved(p);
     d.roster.onChanged = () => this.refreshLobby();
     d.roster.onVisual = (p) => {
-      if (!this.warmed && p.visual) {
-        this.warmed = true;
-        this.d.warmVisual?.(p);
-      }
       if (this.phase === 'lobby') p.visual?.emote('wave');
     };
     onKeyDown((code) => this.onKey(code));
@@ -719,6 +715,14 @@ export class ShowDirector {
 
   render(dt: number, alpha: number) {
     const rt = this.runtime;
+    if (!this.warmed && this.d.warmVisual) {
+      // Once the first character is in the scene, compile its shader variants (see main.ts).
+      const p = this.players.find((q) => q.visual?.object.parent);
+      if (p) {
+        this.warmed = true;
+        this.d.warmVisual(p);
+      }
+    }
     if (rt) rt.render(dt, alpha);
     else for (const p of this.players) p.renderIdle(dt);
     this.d.camera.update(dt, rt?.framed() ?? []);

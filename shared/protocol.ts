@@ -6,7 +6,9 @@ export const PROTOCOL_VERSION = 1;
 export const MAX_PLAYERS = 12;
 /** Phones send input at most this often (and immediately on button changes). */
 export const INPUT_SEND_HZ = 30;
-/** WebSocket path (same origin as the page). */
+/** WebSocket path (same origin as the page). Connect with a role query param:
+ *  new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${WS_PATH}?role=host`)
+ *  (or `?role=player`). JSON text frames, one message per frame. */
 export const WS_PATH = '/ws';
 
 /** 12 distinct, saturated colors that read well on snow. Assigned by the server in order. */

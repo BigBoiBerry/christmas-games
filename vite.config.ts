@@ -3,12 +3,15 @@ import { resolve } from 'node:path';
 
 // Dev: Vite on :5173 (LAN-exposed) proxies realtime + API traffic to the Node server on :3000.
 // Prod: `npm run build` then `npm start` — the Node server serves dist/ itself on :3000.
-const SERVER = 'http://localhost:3000';
+// Ports are configurable so several agents/devs can run side by side:
+//   PORT=3011 VITE_PORT=5181 npm run dev
+const SERVER = `http://localhost:${process.env.PORT ?? 3000}`;
 
 export default defineConfig({
   server: {
     host: true,
-    port: 5173,
+    port: Number(process.env.VITE_PORT ?? 5173),
+    strictPort: true,
     proxy: {
       '/ws': { target: SERVER, ws: true },
       '/api': SERVER,

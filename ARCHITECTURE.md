@@ -26,7 +26,7 @@ game's levels, characters, art, sounds or UI. Characters are chibi 3D versions o
   their checkpoint (core handles it).
 * Phones join by scanning the QR code on the TV. No app install. Plain http on LAN, so the
   selfie uses `<input type="file" accept="image/*" capture="user">` (works without https).
-* Dev: `npm run dev` (Vite :5173 + server :3000, Vite proxies `/ws`, `/api`, `/avatars`,
+* Dev: `npm run dev` (Vite :5173 + server :3000 — override with `PORT=… VITE_PORT=…`; Vite proxies `/ws`, `/api`, `/avatars`,
   `/presets`). Prod: `npm run build && npm start` (server serves `dist/` on :3000).
 
 ## Tech
@@ -57,7 +57,7 @@ Every contract has a working stub implementation so all workstreams can run inde
 |------|------------------|
 | `shared/`, `*/types.ts` contracts, `ARCHITECTURE.md` | architect |
 | `tv.html`, `host/src/main.ts`, `host/src/engine/`, `host/src/player/`, `host/src/show/`, `host/src/ui/`, `tools/` | **core** |
-| `server/` (except `server/avatar/`), `index.html`, `phone/` | **net** |
+| `server/` (except `server/avatar/`), `index.html`, `phone/`, `tools/fake-phones.ts` | **net** |
 | `server/avatar/`, `data/presets/` tooling | **avatar-gen** |
 | `host/src/character/`, `assets/characters/` | **character** |
 | `host/src/art/`, `assets/art/` | **art** |

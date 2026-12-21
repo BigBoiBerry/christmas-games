@@ -29,13 +29,13 @@ const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump n
 export const FALL_DELAY = 1.1; // seconds from first touch until the floe gives way
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
-const STAGE2 = 0.5;
+const STAGE2 = 0.5; // second warning stage (louder creak)
 const PANIC_PER_BOT = 28; // bots start slipping more when fewer than this many free floes per player remain
 const SLIP_BASE = 0.008; // chance per fresh floe that a bot dawdles one beat too long: 0.8%..3% depending on the bot
 const SLIP_SPAN = 0.022;
 const SLIP_FROM = 5; // bots start making mistakes this many seconds into the round...
 const SLIP_RAMP = 8; // ...reaching full rate after this many more
-const SLIP_PANIC = 5; // ...up to (1 + this) x the base slip chance // second warning stage (louder creak)
+const SLIP_PANIC = 5; // ...up to (1 + this) x the base slip chance when ice per player runs short
 
 export type TileState = 'solid' | 'sinking' | 'gone';
 
@@ -977,7 +977,7 @@ export class IceField {
       // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
       // beat too long and goes in with the floe. Spreads the eliminations out.
       // Pressure (little ice per player left) makes everybody sloppier.
-      const slipP = (SLIP_BASE + mix01(p.id as string, -7) * SLIP_SPAN) * (1 + SLIP_PANIC * this.panic) * Math.min(1.8, Math.max(0.6, 8 / this.aliveMax)) * Math.min(1, Math.max(0, (this.elapsed - SLIP_FROM) / SLIP_RAMP)); // no slips in the first seconds
+      const slipP = (SLIP_BASE + mix01(p.id as string, -7) * SLIP_SPAN) * (1 + SLIP_PANIC * this.panic) * Math.min(1.25, Math.max(0.6, 8 / this.aliveMax)) * Math.min(1, Math.max(0, (this.elapsed - SLIP_FROM) / SLIP_RAMP));
       const slip = from.touched && mix01(p.id as string, from.i) < slipP;
       if (slip) return mk(from);
       if (from.touched && !slip && from.damage < dwell && left > 0.5) {

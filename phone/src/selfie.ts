@@ -74,7 +74,9 @@ export class SelfieEditor {
   /** Extent of the image after rotation. */
   private ext() { return this.rot % 2 ? { w: this.h, h: this.w } : { w: this.w, h: this.h }; }
   private cropSide() { return this.size * GUIDE * CROP; }
-  private min() { return this.base * this.cropSide() / this.size; }   // image must still cover the crop square
+  // The photo must always cover the guide itself; the margin beyond it may show white padding
+  // when the head is near the photo's edge.
+  private min() { return this.base * GUIDE; }
   private max() { return this.base * MAX_ZOOM; }
 
   private fit() {
@@ -102,7 +104,7 @@ export class SelfieEditor {
   private clamp() {
     const { w, h } = this.ext();
     this.scale = Math.min(this.max(), Math.max(this.min(), this.scale));
-    const c = this.cropSide();
+    const c = this.size * GUIDE;
     const mx = Math.max(0, (w * this.scale - c) / 2);
     const my = Math.max(0, (h * this.scale - c) / 2);
     this.ox = Math.min(mx, Math.max(-mx, this.ox));
@@ -124,7 +126,7 @@ export class SelfieEditor {
     const { ctx, size } = this;
     const k = this.canvas.width / size;
     ctx.setTransform(k, 0, 0, k, size / 2 * k, size / 2 * k);
-    ctx.fillStyle = '#001338';
+    ctx.fillStyle = '#fff';
     ctx.fillRect(-size / 2, -size / 2, size, size);
     ctx.imageSmoothingQuality = 'high';
     this.paint(ctx, this.proxy, this.scale);

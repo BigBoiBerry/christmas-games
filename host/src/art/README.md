@@ -70,6 +70,30 @@ front = +Z, real metres. Shadows are already on. `preload([...])` in `create()` 
 | `snow-pile` | 0.6 m | wide soft mound, 3 × 3.3 m |
 | `bench` | 0.9 m | 1.4 m long along X |
 
+**Norwegian Christmas** (procedural, `norsk-props.ts`):
+
+| Prop | Height | Notes |
+|---|---|---|
+| `red-cabin` | 5 m | falu-red board house, white trim/frames, snowy roof, warm windows, door + wreath at +Z. ~6.9 × 5.4 m |
+| `stabbur` | 4 m | storehouse on stilts, overhanging upper storey, stair at +Z. ~4 × 3.8 m |
+| `julenek` | 2.2 m | oat sheaf on a pole, red bow, two bullfinches |
+| `julebukk` | 1.2 m | straw goat with red ribbons, head toward +Z, ~1.4 m long |
+| `nisse` | 1.0 m | grey wool, red knitted cap, white beard, faces +Z |
+| `troll` | 3 m | friendly mossy troll with a pine on its head (static), ~2.5 m wide |
+| `birch-tree` | 4.5 m | bare winter birch, snow on branches |
+| `lantern` | 0.5 m | candle lantern (glows) |
+| `flag-garland` | — | 4 m string of Norwegian flags along X, sags 0.4 m (like `fairy-lights`) |
+| `kicksled` | 1.0 m | spark: chair on long runners, ~1.7 m along Z, front +Z |
+| `cheese-wheel` | 0.4 m | brown cheese wheel lying flat, 0.9 m wide. Rotate 90° about X to roll it |
+| `gingerbread-house` | 1.2 m | icing roof, gumdrops, glowing windows |
+| `ring-cake` | 0.9 m | stacked almond rings + tiny flags |
+| `stave-church` | 14 m | backdrop scale, dragon heads, ~10 × 8 m |
+| `rowboat` | 0.9 m | double-ended boat with raised stems, ~3.3 m along Z, oars inside |
+| `paper-star` | 0.6 m | glowing window star; hang it (cord at the top) |
+| `wooden-sign` | 1.6 m | signpost with two blank arrow boards |
+
+Review them with `gallery.html?cam=lineup` (also `lineup-close`, `lineup-big`).
+
 **Many copies, one draw call**: `await ctx.art.propInstanced('pine-tree-snowy', matrices)`
 returns a Group of InstancedMeshes (one per material). Use it for rows of trees, fences,
 candy canes and so on. The budget is ≤ 250 draw calls with 12 players.
@@ -87,6 +111,12 @@ a forest/village **outside your play area**, a far ground and snowfall. You don'
 | `frozen-lake-dusk` | pink/purple dusk, low sun glow, glossy ice | dark water 4 m below |
 | `village-night` | moonlit night, stars, cosy houses, heavy snow, strong bloom | snow at your floor level |
 | `starry-night` | dramatic finale: aurora, moon, dense stars | snow 20 m below |
+| `fjord-dock` | blue hour on a fjord: steep snowy walls, first stars, faint aurora, red boathouses on a shore ring 85 m from the play-area centre | dark water 3 m below |
+| `mountain-farm` | hilltop summer-farm, low golden winter sun, birches, red farm buildings, alpenglow peaks | snow 10 m below |
+
+Every outdoor preset scatters Norwegian board houses (falu red / ochre / white, warm windows),
+spruce + birches and stave-church silhouettes around (never inside) the play area. Night
+presets (`lobby`, `village-night`, `starry-night`) have northern lights.
 
 - The play area is measured automatically from `ctx.root` a few frames after `create()`. Huge
   planes (>150 m) are ignored. Override it with `ctx.scene.userData.artPlayArea = new THREE.Box3(...)`

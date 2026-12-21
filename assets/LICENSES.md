@@ -10,6 +10,7 @@ One line per asset pack: path — source URL — license — author.
 - Music tracks (`host/src/audio/music.ts`, no recordings; synthesized at runtime with Web Audio): "O Tannenbaum" (traditional German carol, 19th c.), "Jingle Bells" (James Lord Pierpont, 1857), "God Rest Ye Merry Gentlemen" (traditional English carol, c. 1650), "Deck the Halls" / "Nos Galan" (traditional Welsh tune, 16th c.), "We Wish You a Merry Christmas" (traditional English carol, 16th c.) — melodies from https://abcnotation.com/ (tunebooks: `pgh_xmas_tunebook`, `EverydaySongBook`) and https://trillian.mit.edu/~jc/music/abc/ — Public domain (traditional carols; original arrangements by the Christmas Games audio workstream) — traditional / public domain
 
 - `assets/art/kenney-holiday/*.glb` — Kenney Holiday Kit 2.0, https://kenney.nl/assets/holiday-kit (official zip, files copied 1:1, license copy in `assets/art/kenney-holiday/License.txt`) — CC0 1.0 — Kenney (www.kenney.nl)
+- `assets/ui/*.svg` (knit-band, rose-corner, rose-corner-r, rose-divider, paper-star, candles) — original artwork drawn for this project (rosemaling-inspired scrolls/tulips, lusekofte-style star band, folded paper star, advent candles; no external source) — project-owned, CC0-equivalent — Christmas Games UI workstream
 
 ---
 

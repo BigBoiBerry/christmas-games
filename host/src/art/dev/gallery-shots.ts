@@ -10,7 +10,7 @@ const arg = (k: string, d: string) => {
   return i >= 0 ? process.argv[i + 1] : d;
 };
 const port = Number(process.env.VITE_PORT ?? 5184);
-const presets = arg('presets', 'lobby,snowy-day,workshop,frozen-lake-dusk,village-night,starry-night').split(',');
+const presets = arg('presets', 'lobby,snowy-day,workshop,frozen-lake-dusk,village-night,starry-night,fjord-dock,mountain-farm').split(',');
 const cams = arg('cams', 'front').split(',');
 const quality = arg('quality', 'medium');
 const t = arg('t', '2');

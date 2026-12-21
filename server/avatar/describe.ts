@@ -99,13 +99,15 @@ export async function describePerson(photo: Buffer, env: NodeJS.ProcessEnv, time
       model: env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_GEMINI_TEXT_MODEL,
       contents: [{ inlineData: { mimeType: 'image/jpeg', data: photo.toString('base64') } }, { text: DESCRIBE_PROMPT }],
       config: {
-        abortSignal: AbortSignal.timeout(timeout), httpOptions: { timeout },
+        // Abort locally: the API rejects server deadlines under 10 s.
+        abortSignal: AbortSignal.timeout(timeout),
         responseMimeType: 'application/json', responseSchema: SCHEMA,
         thinkingConfig: { thinkingBudget: 0 }, temperature: 0.2,
       },
     });
     return response.text ? parseNotes(response.text, width, height) : undefined;
-  } catch {
+  } catch (error) {
+    if (env.AVATAR_DEBUG) console.warn('describe failed', error instanceof Error ? error.message : error);
     return;
   }
 }

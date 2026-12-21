@@ -1,7 +1,7 @@
 // Stable reference editing model. Other image-capable IDs can be set with GEMINI_IMAGE_MODEL.
 export const DEFAULT_GEMINI_IMAGE_MODEL = 'gemini-nano-banana-3';
 // Fast vision model for the likeness notes + head box. Override with GEMINI_TEXT_MODEL.
-export const DEFAULT_GEMINI_TEXT_MODEL = 'gemini-3.5-flash';
+export const DEFAULT_GEMINI_TEXT_MODEL = 'gemini-3.1-flash-lite';
 
 export const DESCRIBE_PROMPT = `You help a caricature artist draw a recognisable cartoon of the main person in this photo (the largest, most central face).
 Return the bounding box of their whole head including all hair, then describe concretely and briefly what makes THIS face different from an average face. Be specific about shapes and proportions (e.g. "long narrow face, strong square jaw, pointed chin", "wide round face, full cheeks"), not compliments.

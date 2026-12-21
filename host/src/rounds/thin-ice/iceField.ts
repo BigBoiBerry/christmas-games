@@ -19,17 +19,19 @@ export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
 
 const OUTER_R = LAKE_R - 0.05; // floes stay inside this radius
-const SEP_MIN = 1.05; // site separation range: small (tight) .. large (roomy) regions of the lake
-const SEP_MAX = 1.7;
+const SEP_MIN = 0.86; // site separation range: small (tight) .. large (roomy) regions of the lake
+const SEP_MAX = 1.3;
 const SITE_DROP = 0.07; // sites removed so some cells stay open-water leads
-const MIN_AREA = 0.75; // floes smaller than this (m^2) are left as open water
-const MIN_INR = 0.3; // ...or narrower than this (inradius, m)
+const MIN_AREA = 0.55; // floes smaller than this (m^2) are left as open water
+const MIN_INR = 0.26; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
 export const FALL_DELAY = 1.1; // seconds from first touch until the floe gives way
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
-const STAGE2 = 0.5; // second warning stage (louder creak)
+const STAGE2 = 0.5;
+const PANIC_PER_BOT = 18; // bots start slipping more when fewer than this many free floes per player remain
+const SLIP_PANIC = 5; // ...up to (1 + this) x the base slip chance // second warning stage (louder creak)
 
 export type TileState = 'solid' | 'sinking' | 'gone';
 
@@ -106,6 +108,13 @@ const hash = (s: string) => {
   let h = 7;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return h;
+};
+/** Well-mixed 0..1 value from a string and an index (deterministic per bot and floe). */
+const mix01 = (s: string, n: number) => {
+  let h = (hash(s) ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const easeIn = (t: number) => t * t;
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -358,6 +367,9 @@ export class IceField {
   private clock = 0;
   private frame = 0;
   private group = { x: 0, z: 0 };
+  private alive = 1;
+  /** 0 = plenty of ice per player, 1 = hardly any (bots get sloppy). */
+  private panic = 0;
 
   constructor(deps: IceFieldDeps) {
     this.deps = deps;
@@ -702,9 +714,11 @@ export class IceField {
     this.clock += dt;
     const events: TileEvent[] = [];
     const melt = 0;
+    let free = 0;
     for (const t of this.tiles) {
       switch (t.state) {
         case 'solid': {
+          if (!t.touched && !this.outside(t, melt)) free++;
           if (!t.touched && this.outside(t, melt)) {
             // The melting rim cracks under the same warning as a touched floe.
             t.touched = true;
@@ -739,6 +753,7 @@ export class IceField {
           break;
       }
     }
+    this.panic = Math.min(1, Math.max(0, (PANIC_PER_BOT - free / this.alive) / PANIC_PER_BOT));
     return events;
   }
 
@@ -757,9 +772,10 @@ export class IceField {
   }
 
   /** Where the living players are centred (bots stay near it so the camera keeps faces big). */
-  setGroup(x: number, z: number) {
+  setGroup(x: number, z: number, alive = 1) {
     this.group.x = x;
     this.group.z = z;
+    this.alive = Math.max(1, alive);
   }
 
   private outside(t: Tile, _melt: number): boolean {
@@ -948,13 +964,14 @@ export class IceField {
     // (not as early as possible: that burns ice faster than any human would).
     if (from && from.state === 'solid' && p.grounded) {
       const h = hash(p.id as string);
-      const dwell = 0.5 + (h % 100) / 100 * 0.25; // fraction of the fuse spent before moving on
+      const dwell = 0.6 + (h % 100) / 100 * 0.25; // fraction of the fuse spent before moving on
       const left = (1 - from.damage) * from.fallTime;
       // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
       // beat too long and goes in with the floe. Spreads the eliminations out.
-      const slipP = 0.004 + ((h >> 8) % 100) / 100 * 0.016;
-      const slip = from.touched && hash(`${p.id}:${from.i}`) % 10000 < slipP * 10000;
-      if (slip && left > 0.1) return mk(from);
+      // Pressure (little ice per player left) makes everybody sloppier.
+      const slipP = (0.004 + mix01(p.id as string, -7) * 0.016) * (1 + SLIP_PANIC * this.panic) * Math.min(1, this.clock / 8); // no slips in the first seconds
+      const slip = from.touched && mix01(p.id as string, from.i) < slipP;
+      if (slip) return mk(from);
       if (from.touched && !slip && from.damage < dwell && left > 0.5) {
         const c = this.targetCache.get(p.id as string);
         if (!c || c.tile === from.i || now >= c.until) return mk(from);

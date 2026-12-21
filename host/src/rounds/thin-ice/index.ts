@@ -16,8 +16,8 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 const FUSE_START = 2.0; // fuse (s) of a floe touched at the start of the round...
-const FUSE_END = 1.2; // ...tightening to this (the user's "a second or so")...
-const FUSE_RAMP = 55; // ...by this many seconds in
+const FUSE_END = 1.3; // ...tightening to this (the user's "a second or so")...
+const FUSE_RAMP = 60; // ...by this many seconds in
 const SQUEEZE_START = 30;
 const SQUEEZE_R0 = 26; // half-width (m) of the ice kept around the pack at SQUEEZE_START (26 = whole lake)...
 const SQUEEZE_RATE = 0.4; // ...shrinking by this many m/s...
@@ -244,7 +244,7 @@ function build(ctx: RoundContext): RoundInstance {
           cx += p.position.x;
           cz += p.position.z;
         }
-        if (n) field.setGroup(cx / n, cz / n);
+        if (n) field.setGroup(cx / n, cz / n, n);
         // The lake closes in around the survivors' centre (wider than deep: it is a TV).
         if (n && time > SQUEEZE_START) {
           let d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);

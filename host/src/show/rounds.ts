@@ -6,11 +6,13 @@ const modules = import.meta.glob<{ default: RoundDefinition }>('../rounds/*/inde
 
 /** Show order from ARCHITECTURE.md. */
 export const SHOW_SLOTS: { id: string; title: string; kind: RoundKind }[] = [
-  { id: 'snowball-slope', title: 'Snowball Slope', kind: 'race' },
-  { id: 'workshop-rush', title: 'Workshop Rush', kind: 'race' },
+  { id: 'snowball-slope', title: 'Snowball Slope', kind: 'race' }, // avalanche chase
+  { id: 'troll-bowling', title: 'Troll Bowling', kind: 'survival' },
   { id: 'thin-ice', title: 'Thin Ice', kind: 'survival' },
   { id: 'present-panic', title: 'Present Panic', kind: 'team' },
-  { id: 'star-on-top', title: 'Star on Top', kind: 'final' },
+  { id: 'goat-stampede', title: 'Julebukk Stampede', kind: 'survival' },
+  { id: 'star-on-top', title: 'Star on Top', kind: 'final' }, // chase climb
+  // workshop-rush: retired from the show (2026-12-21); still playable via ?round=workshop-rush
 ];
 
 export const SANDBOX_ID = 'sandbox';

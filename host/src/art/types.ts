@@ -54,7 +54,25 @@ export type PropName =
   | 'train-wagon' // toy train wagon to follow 'toy-train'
   | 'candy-cane-green'
   | 'present-tall'
-  | 'present-round';
+  | 'present-round'
+  // add-only (Norwegian Christmas re-theme):
+  | 'red-cabin' // red wooden Norwegian house, white window frames/trim, ~5 m
+  | 'stabbur' // traditional storehouse on stilts, ~4 m
+  | 'julenek' // sheaf of oats on a pole for the birds, ~2.2 m
+  | 'julebukk' // straw Christmas goat with red ribbons, ~1.2 m
+  | 'nisse' // farm gnome: grey wool, red knitted cap, white beard, ~1.0 m
+  | 'troll' // friendly mossy mountain troll (static scenery), ~3 m
+  | 'birch-tree' // snowy bare birch, ~4.5 m
+  | 'lantern' // candle lantern, ~0.5 m
+  | 'flag-garland' // 4 m string of small Norwegian flags along +X, hang from its ends
+  | 'kicksled' // kick-sled (spark), ~1.0 m
+  | 'cheese-wheel' // brown cheese wheel, ~0.9 m wide
+  | 'gingerbread-house' // ~1.2 m
+  | 'ring-cake' // tower of stacked almond rings with tiny flags, ~0.9 m
+  | 'stave-church' // dark wooden stave church, backdrop scale ~14 m
+  | 'rowboat' // small wooden boat, ~0.9 m
+  | 'paper-star' // window advent star, ~0.6 m
+  | 'wooden-sign'; // signpost, ~1.6 m
 
 export type EnvironmentPreset =
   | 'lobby' // cosy evening village square, warm lights
@@ -62,7 +80,10 @@ export type EnvironmentPreset =
   | 'workshop' // indoor toy factory, warm tungsten + coloured accents (Workshop Rush)
   | 'frozen-lake-dusk' // pink/purple dusk sky, ice reflections (Thin Ice)
   | 'village-night' // festive night, fairy lights (Present Panic)
-  | 'starry-night'; // dramatic final, northern lights (Star on Top)
+  | 'starry-night' // dramatic final, northern lights (Star on Top)
+  // add-only:
+  | 'fjord-dock' // wooden dock on a fjord, steep snowy mountains, clear blue hour (Troll Bowling)
+  | 'mountain-farm'; // snowy mountain summer-farm in low winter sun (Julebukk Stampede)
 
 export interface EnvironmentHandle {
   /** Animate sky, snowfall etc. */

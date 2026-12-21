@@ -133,7 +133,7 @@ export class CameraDirector {
 
   setRound(setup: CameraSetup, snap = true) {
     this.setup = setup;
-    this.mode = setup.mode;
+    this.mode = setup.mode === 'chase' ? 'rail' : setup.mode; // TODO(core): real chase scroll
     this.rail = setup.rail && setup.rail.length ? new Rail(setup.rail) : null;
     if (this.mode === 'rail' && !this.rail) this.mode = 'arena';
     this.offset.copy(setup.offset ?? DEFAULT_OFFSET);
@@ -188,7 +188,8 @@ export class CameraDirector {
   resume(snap = false) {
     this.spot = null;
     if (this.setup) {
-      this.mode = this.setup.mode === 'rail' && !this.rail ? 'arena' : this.setup.mode;
+      const m = this.setup.mode === 'chase' ? 'rail' : this.setup.mode; // TODO(core): real chase scroll
+      this.mode = m === 'rail' && !this.rail ? 'arena' : m;
       this.camera.fov = this.baseFov;
       this.camera.updateProjectionMatrix();
     }

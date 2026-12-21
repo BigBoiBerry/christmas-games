@@ -225,6 +225,9 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     scatter: { pines: 0.5, houses: 0, snowyPines: 1, windowColor: '#ffaa40', windowGlow: 1, wallTints: ['#ffffff'], radius: 230, cell: 11 },
     ground: { material: 'snow', tile: 6, drop: 20 },
   },
+  // ARCHITECT PLACEHOLDERS — art agent gives these their own look (see types.ts).
+  get 'fjord-dock'() { return PRESETS['frozen-lake-dusk']; },
+  get 'mountain-farm'() { return PRESETS['snowy-day']; },
 };
 
 // ---- shared state set by the kit ------------------------------------------------------------

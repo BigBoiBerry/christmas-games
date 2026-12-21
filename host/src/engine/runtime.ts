@@ -58,6 +58,8 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   players: PlayerController[];
   readonly teams: Team[];
   elapsed = 0;
+  /** TODO(core): live chase state for camera.mode === 'chase'. */
+  chase: RoundContext['chase'] = null;
 
   // runtime state
   instance: RoundInstance | null = null;

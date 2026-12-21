@@ -56,8 +56,13 @@ export interface CameraSetup {
    *         checkpoint by core. Best for races.
    * 'arena': camera frames all active players around `center`, zooming to fit. Survival/team.
    * 'fixed': static shot.
+   * 'chase': like 'rail' (front camera), but the camera advances along `rail` ON ITS OWN at
+   *          `chase.speed` and never waits for stragglers. Players caught behind the catch line
+   *          are eliminated by core. Shared screen = nobody plays off-screen. Add-only.
    */
-  mode: 'rail' | 'arena' | 'fixed';
+  mode: 'rail' | 'arena' | 'fixed' | 'chase';
+  /** Required when mode === 'chase'. Add-only. */
+  chase?: ChaseSetup;
   rail?: THREE.Vector3[];
   /** Metres to look ahead along the rail. Defaults to 3.5 for a front camera. */
   lead?: number;
@@ -76,6 +81,22 @@ export interface CameraSetup {
   /** Zoom-to-fit limits as a multiple of `offset` (defaults: rail 0.8–2.3, arena 0.7–2.2). Add-only. */
   minZoom?: number;
   maxZoom?: number;
+}
+
+/** Auto-scrolling chase (add-only). Progress is measured in metres along `CameraSetup.rail`. */
+export interface ChaseSetup {
+  /** Scroll speed along the rail in m/s, given seconds since start(). Runners do ~7 m/s on flat
+   *  ground; a fair pace is ~4.5 ramping to ~6 (slower through hard sections). */
+  speed(elapsed: number): number;
+  /** Seconds after start() before the camera starts moving. Default 3. */
+  graceSec?: number;
+  /** The catch line sits this many metres behind the camera focus along the rail. Default 8.
+   *  Any player whose rail progress is behind it is eliminated by core. Rounds should SHOW the
+   *  line (avalanche, fog wall…) using `RoundContext.chase`. */
+  catchDistance?: number;
+  /** If the leader gets more than this far ahead of the focus, the camera speeds up so the
+   *  leader stays on screen. Default 9. */
+  maxLead?: number;
 }
 
 export interface RoundInstance {
@@ -98,7 +119,9 @@ export interface RoundInstance {
   update?(dt: number, time: number): void;
   /**
    * Player fell below killY. Default for race/final/team: 'respawn' at checkpoint;
-   * default for survival: 'eliminate'.
+   * default for survival: 'eliminate'. Chase: 'respawn' goes to the checkpoint, but if that
+   * checkpoint is behind the catch line the player is eliminated instead — set checkpoints
+   * every ~8–12 m so a fall costs time, not the round.
    */
   onPlayerOut?(player: PlayerHandle): 'respawn' | 'eliminate';
   dispose(): void;
@@ -212,6 +235,14 @@ export interface RoundContext {
   rng(): number;
   /** Seconds since start() (0 before). */
   readonly elapsed: number;
+  /** Chase rounds (camera.mode === 'chase'): live scroll state; null otherwise. `progress` = rail
+   *  distance of the camera focus, `catchLine` = progress - catchDistance (players behind it are
+   *  out). `railPoint(d)` = world point at rail distance d (clamped). Add-only. */
+  readonly chase: {
+    readonly progress: number;
+    readonly catchLine: number;
+    railPoint(distance: number, target?: THREE.Vector3): THREE.Vector3;
+  } | null;
 
   // ---- results -----------------------------------------------------------
   /** Race/final: player reached the goal. Core records finishing order and removes them from play. */

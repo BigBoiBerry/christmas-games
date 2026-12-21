@@ -1,7 +1,10 @@
 # Christmas Games — Architecture
 
 A 3D Christmas obstacle-course party game for 5–12 family members (teens/adults), played on
-**Dec 24, 2026**. Test run Dec 23, feature freeze evening Dec 22. English UI.
+**Dec 24, 2026**. Feature freeze **Dec 23 12:00**, family test run Dec 23 evening. English UI.
+**Theme: Norwegian Christmas** (red wooden houses, storehouses on stilts, fjords, northern lights,
+nisse in grey wool + red caps, straw goats, oat sheaves for birds, gingerbread, Norwegian-flag
+garlands, folk-art flower patterns) — all original art.
 
 Party-game *genre* (wobbly characters, chaotic obstacle races, survival and team rounds), but
 **100% original**: our own levels, characters, names, art and look. Do not copy any existing
@@ -22,8 +25,10 @@ game's levels, characters, art, sounds or UI. Characters are chibi 3D versions o
 
 * **TV host is authoritative.** Physics + game logic run only in the TV browser. Phones are
   dumb gamepads sending `InputState` at ≤30 Hz; the server relays (no simulation on server).
-* **One shared screen.** Camera frames the whole pack; stragglers far off-screen respawn at
-  their checkpoint (core handles it).
+* **One shared screen — nobody plays off-screen.** No teleport-to-the-pack catch-up. Running
+  rounds are CHASES (`camera.mode = 'chase'`): the camera scrolls on its own and whoever is
+  caught behind the catch line is OUT. Everything else is an arena where the whole field fits
+  on screen (dodge / survival / team).
 * **Faces first.** Races use a FRONT camera: it sits ahead of the pack looking back, players
   run toward the TV ("down the screen"), so everyone sees each other's faces. Controls are
   camera/screen-relative.
@@ -78,7 +83,8 @@ If you need a change outside your path, don't make it — write it under
 → `playing` → `round-results` (placings + points) → `standings` → … → final round
 → `final-podium` (top 3 on podium, crown, confetti).
 
-Round order: `snowball-slope`, `workshop-rush`, `thin-ice`, `present-panic`, `star-on-top`
+Round order: `snowball-slope`, `troll-bowling`, `thin-ice`, `present-panic`, `goat-stampede`,
+`star-on-top` (`host/src/show/rounds.ts`; `workshop-rush` retired but still loadable via ?round=)
 (skips missing rounds). Rounds are auto-discovered via `import.meta.glob('./*/index.ts')`.
 
 **Show format is pluggable** (`host/src/show/format.ts`): `points` now (everyone plays every
@@ -90,11 +96,13 @@ spectators — maybe saboteurs). Keep scoring/participation logic behind that in
 
 | id | kind | env preset | idea |
 |----|------|-----------|------|
-| `snowball-slope` | race | `snowy-day` | Run up a snowy hill: giant snowballs roll down, candy-cane hammers swing, slippery ice patches |
-| `workshop-rush` | race | `workshop` | Toy factory: conveyor belts, stamping presses, wrapping-paper rollers, toy trains |
-| `thin-ice` | survival | `frozen-lake-dusk` | Ice tiles crack and sink after being stepped on; last ones standing |
+| `snowball-slope` | race (chase) | `snowy-day` | Avalanche chase down a mountain: camera scrolls, snow wall swallows stragglers |
+| `troll-bowling` | survival | `fjord-dock` | A troll rolls giant snowballs / cheese wheels down a dock at you; get knocked into the fjord and you're out |
+| `thin-ice` | survival | `frozen-lake-dusk` | Big frozen lake, no island; any floe you touch falls ~1 s later; field shrinks |
 | `present-panic` | team | `village-night` | Presents fall from a sleigh; carry them to your team's sack; tackle to steal |
-| `star-on-top` | final | `starry-night` | Climb a giant slowly rotating Christmas tree; first to grab the star wins the crown |
+| `goat-stampede` | survival | `mountain-farm` | Straw-goat herds charge across a hilltop farm in telegraphed waves; dodge or get knocked off |
+| `star-on-top` | final (chase) | `starry-night` | Chase climb up a giant tree; catch line rises behind you; first to grab the star wins the crown |
+| ~~`workshop-rush`~~ | race | `workshop` | Retired from the show (left-behind problem) |
 
 ## Gameplay feel (core, character)
 

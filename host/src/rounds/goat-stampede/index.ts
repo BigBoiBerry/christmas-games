@@ -4,7 +4,7 @@ import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnP
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const HALF = 9;
 const MAX_GOATS = 24;
-type Goat = { x: number; z: number; dx: number; dz: number; lane: number; big: boolean; hit: Set<string> };
+type Goat = { x: number; z: number; dx: number; dz: number; lane: number; big: boolean; delay: number; size: number; hit: Set<string> };
 type Wave = { goats: Goat[]; axis: 'x' | 'z'; gap: number; start: number; zigzag: boolean };
 
 function build(ctx: RoundContext): RoundInstance {
@@ -64,6 +64,8 @@ function build(ctx: RoundContext): RoundInstance {
   for (const x of [-0.46, 0.46]) for (const z of [-0.25, 0.25])
     part(new THREE.CylinderGeometry(0.09, 0.075, 1, 5), darkStraw, v(x, 0.35, z), v(1, 0.65, 1), (x + z) * 4);
   for (const z of [-0.19, 0.19]) part(new THREE.ConeGeometry(0.1, 0.55, 6), darkStraw, v(0.7, 1.52, z), v(1, 1, 1));
+  const dust = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), snow, MAX_GOATS * 2);
+  dust.frustumCulled = false; root.add(dust);
   const temp = new THREE.Object3D();
   const hide = new THREE.Matrix4().makeScale(0, 0, 0);
   const markers: THREE.Group[] = [];
@@ -88,7 +90,7 @@ function build(ctx: RoundContext): RoundInstance {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 5), darkStraw); pole.position.y = 0.7; flag.add(pole);
   const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.04), red); cloth.position.set(0.32, 1.35, 0); flag.add(cloth);
   let waves: Wave[] = [];
-  let nextWave = 6;
+  let nextWave = 4.5;
   let number = 0;
   let now = 0;
   let started = false;
@@ -99,7 +101,7 @@ function build(ctx: RoundContext): RoundInstance {
     const goats: Goat[] = [];
     for (let lane = -7.5; lane <= 7.5; lane += 2.5) {
       if (Math.abs(lane - gap) < 1.5) continue;
-      goats.push({ x: axis === 'x' ? -dir * 12 : lane, z: axis === 'z' ? -dir * 12 : lane, dx: axis === 'x' ? dir : 0, dz: axis === 'z' ? dir : 0, lane, big: big && goats.length === 0, hit: new Set() });
+      goats.push({ x: axis === 'x' ? -dir * 12 : lane, z: axis === 'z' ? -dir * 12 : lane, dx: axis === 'x' ? dir : 0, dz: axis === 'z' ? dir : 0, lane: lane + (ctx.rng() - 0.5) * 0.55, big: big && goats.length === 0, delay: ctx.rng() * 0.65, size: 0.85 + ctx.rng() * 0.3, hit: new Set() });
     }
     return { goats, axis, gap, start, zigzag };
   };
@@ -107,23 +109,32 @@ function build(ctx: RoundContext): RoundInstance {
     number++;
     const axis = number % 2 ? 'x' : 'z';
     waves.push(createWave(axis, time + 1.15, time >= 35, time >= 47 && number % 3 === 0));
-    if (time >= 25 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
+    if (time >= 18 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
     ctx.audio.play('jingle', { volume: 0.7, rate: 1.25 });
     ctx.fx.announce(time < 10 ? 'WATCH THE HERD — FIND THE GAP!' : 'INCOMING HERD!', 1.3);
-    nextWave = time + (time < 25 ? 7.5 : time < 55 ? 7 : 6.5);
+    nextWave = time + (time < 20 ? 5 : time < 45 ? 4.5 : 4);
   };
   function renderGoats(time: number) {
     const goats = waves.flatMap(w => w.start <= time ? w.goats : []).slice(0, MAX_GOATS);
+    for (let i = 0; i < MAX_GOATS * 2; i++) {
+      const g = goats[Math.floor(i / 2)];
+      if (!g) { dust.setMatrixAt(i, hide); continue; }
+      const behind = 0.9 + (i % 2) * 0.7;
+      temp.position.set(g.x - g.dx * behind, 0.18 + (i % 2) * 0.13, g.z - g.dz * behind);
+      temp.rotation.set(0, 0, 0); temp.scale.setScalar(0.23 + (i % 2) * 0.16);
+      temp.updateMatrix(); dust.setMatrixAt(i, temp.matrix);
+    }
+    dust.instanceMatrix.needsUpdate = true;
     for (const p of parts) {
       for (let i = 0; i < MAX_GOATS; i++) {
         const g = goats[i]; if (!g) { p.inst.setMatrixAt(i, hide); continue; }
-        const s = g.big ? 1.6 : 1;
+        const s = (g.big ? 1.6 : 1) * g.size;
         const angle = Math.atan2(-g.dz, g.dx);
         const local = p.pos.clone();
-        if (p.leg !== undefined) local.x += Math.sin(time * 16 + p.leg) * 0.13;
+        if (p.leg !== undefined) local.x += Math.sin(time * 16 + p.leg + g.delay * 12) * 0.13;
         local.multiplyScalar(s).applyAxisAngle(v(0, 1, 0), angle);
         temp.position.set(g.x + local.x, local.y + Math.abs(Math.sin(time * 10 + i)) * 0.12, g.z + local.z);
-        temp.rotation.set(0, angle, p.leg === undefined ? Math.sin(time * 10 + i) * 0.06 : Math.sin(time * 16 + p.leg) * 0.35);
+        temp.rotation.set(0, angle, p.leg === undefined ? Math.sin(time * 10 + i) * (p.pos.x > 0.6 ? 0.2 : 0.06) : Math.sin(time * 16 + p.leg + g.delay * 12) * 0.35);
         temp.scale.copy(p.scale).multiplyScalar(s); temp.updateMatrix(); p.inst.setMatrixAt(i, temp.matrix);
       }
       p.inst.instanceMatrix.needsUpdate = true;
@@ -131,7 +142,7 @@ function build(ctx: RoundContext): RoundInstance {
   }
   renderGoats(0);
   return {
-    camera: { mode: 'arena', center: v(0, 0, 0), offset: v(0, 15, 21), fov: 38, minZoom: 1, maxZoom: 1.5 },
+    camera: { mode: 'arena', center: v(0, 0, 0), offset: v(0, 13, 19), fov: 38, minZoom: 1, maxZoom: 1.5 },
     killY: -5,
     getSpawnPoints(count: number): SpawnPoint[] { return Array.from({ length: count }, (_, i) => ({ position: v((i % 4 - 1.5) * 2, 0.2, (Math.floor(i / 4) - 1) * 2), yaw: Math.PI })); },
     botTarget(p: PlayerHandle) {
@@ -151,8 +162,8 @@ function build(ctx: RoundContext): RoundInstance {
       }
       for (const w of waves) {
         if (time < w.start) continue;
-        const travel = (time - w.start) * 8;
         for (const g of w.goats) {
+          const travel = Math.max(0, time - w.start - g.delay) * 10;
           const sideways = w.zigzag ? Math.sin((time - w.start) * 2.1 + g.lane * 0.35) * 0.55 : 0;
           g.x = w.axis === 'x' ? g.dx * (-12 + travel) : g.lane + sideways;
           g.z = w.axis === 'z' ? g.dz * (-12 + travel) : g.lane + sideways;
@@ -160,13 +171,14 @@ function build(ctx: RoundContext): RoundInstance {
             if (p.status !== 'playing' || g.hit.has(p.id) || p.position.y > (g.big ? 1.35 : 0.9) || (g.big && p.motor === 'diving')) continue;
             const radius = g.big ? 1.45 : 0.95;
             if (Math.hypot(p.position.x - g.x, p.position.z - g.z) < radius) {
-              g.hit.add(p.id); physics.hit(p, v(g.dx * (g.big ? 12 : 9), 4.5, g.dz * (g.big ? 12 : 9)), 0.9);
+              g.hit.add(p.id); const outward = v(p.position.x, 0, p.position.z).normalize();
+              physics.hit(p, v(g.dx * 11 + outward.x * 5, 4.5, g.dz * 11 + outward.z * 5), 1.1);
               ctx.audio.play('bonk', { volume: 0.35 }); ctx.fx.haptic(p, [50, 30, 70]);
             }
           }
         }
       }
-      waves = waves.filter(w => time < w.start + 3.1);
+      waves = waves.filter(w => time < w.start + 3.2);
       const upcoming = waves.filter(w => time < w.start).slice(0, 2);
       markers.forEach((m, i) => {
         const w = upcoming[Math.floor(i / 7)]; const g = w?.goats[i % 7]; m.visible = !!g;

@@ -1,6 +1,6 @@
 import type { Put } from './mountain';
 
-// A matching pair of gabled ski lodges bookend the run. The gable faces uphill, toward the TV.
+// A matching pair of gabled ski lodges bookend the run. The gable faces downhill, toward the TV.
 export function lodge(put: Put, x: number, s: number, base: number) {
   const front = s + 2.55;
   put('box', 'wood', x, s, base + 1.3, 7.2, 3.8, 5);

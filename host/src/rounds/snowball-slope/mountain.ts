@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import type { MaterialName } from '../../art/types';
 import type { RoundContext } from '../types';
 
-// s is horizontal distance uphill. Local meshes use the inclined piste as their XZ plane.
-export const grade = 0.11;
+// s is horizontal distance downhill. Local meshes use the inclined piste as their XZ plane.
+export const grade = -0.06;
 export const pitch = Math.atan(grade);
 export const stretch = Math.hypot(1, grade);
 export const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
 export const at = (x: number, s: number, h = 0) => new THREE.Vector3(x, h, -s * stretch).applyQuaternion(tilt);
-export const finish = 350;
+export const finish = 400;
 export const half = 6.5;
-export const gaps = [222, 243, 264];
+export const gaps = [292, 313, 334];
 export const span = 11;
-export const gates = [74, 143, 212, 281];
+export const gates = [74, 143, 212, 281, 351];
 export const ice = [151, 166, 181, 196];
 export const cannons = ice.map(s => s + 6);
 
@@ -50,7 +50,7 @@ export function scenery(ctx: RoundContext) {
         paints.set(paint, material);
       }
       // Boxes carry the course markings and hazard warnings. Cones carry the forest.
-      const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 16 : 512;
+      const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 24 : 512;
       const mesh = new THREE.InstancedMesh(geometries[shape], material, capacity);
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;

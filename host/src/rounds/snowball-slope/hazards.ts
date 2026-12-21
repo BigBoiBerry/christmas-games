@@ -1,5 +1,5 @@
 import type { PlayerHandle, RoundContext } from '../types';
-import { at, cannons, grade, half, type Put } from './mountain';
+import { at, cannons, finish, grade, half, type Put } from './mountain';
 import { Vector3 } from 'three';
 
 export function hazards(ctx: RoundContext, put: Put) {
@@ -9,19 +9,23 @@ export function hazards(ctx: RoundContext, put: Put) {
     if ((immune.get(p) ?? 0) > time || p.motor === 'tumbling' || p.motor === 'getting-up') return;
     immune.set(p, time + 2.1);
     // Core plays the bonk and rumbles the phone on tumble.
-    ctx.physics.hit(p, new Vector3(dx, 5.5, dz), 0.66);
+    ctx.physics.hit(p, new Vector3(dx, 4.6, dz), 0.5);
     ctx.art.effects.puff(ctx.scene, p.position, { size: 1.4 });
   }
   const balls: { x: number; start: number; length: number; r: number; speed: number; offset: number }[] = [];
   for (let i = 0; i < 5; i++) {
     const r = [1.18, 0.72, 1.04, 1.32, 0.89][i];
-    balls.push({ x: 2.5 * (i - 2), start: 71, length: 67, r, speed: 6 + ctx.rng() * 2, offset: [8, 39, 18, 50, 29][i] });
+    balls.push({ x: 2.5 * (i - 2), start: 9, length: 61, r, speed: 11 + ctx.rng() * 2, offset: [8, 39, 18, 50, 29][i] });
+  }
+  // Faster snowballs overtake runners from behind on the long straight.
+  for (const x of [-4, 0, 4]) {
+    balls.push({ x, start: 218, length: 60, r: 1.14, speed: 12, offset: 16 + x * 5 });
   }
   // The final wave alternates its openings. The same lanes stay open for a whole row.
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 5; i++) {
       if ([[1, 3], [0, 2], [2, 4]][row].includes(i)) continue;
-      balls.push({ x: 2.5 * (i - 2), start: 345, length: 62, r: i % 2 ? 1.03 : 1.22, speed: 7.3, offset: row * 21 });
+      balls.push({ x: 2.5 * (i - 2), start: 352, length: finish - 356, r: i % 2 ? 1.03 : 1.22, speed: 11.5, offset: row * 15 });
     }
   }
   const hammers = Array.from({ length: 5 }, (_, i) => {
@@ -48,11 +52,11 @@ export function hazards(ctx: RoundContext, put: Put) {
   function run(time: number, draw: boolean) {
     for (const b of balls) {
       const d = (time * b.speed + b.offset) % b.length;
-      const s = b.start - d;
+      const s = b.start + d;
       const r = b.r * Math.min(1, d / 2, (b.length - d) / 2);
       if (draw) {
         if (r < 0.05) continue;
-        const angle = d / b.r;
+        const angle = -d / b.r;
         put('ball', 'snow', b.x, s, r, r, r, r, '#ffffff', angle);
         put('disc', 'frost', b.x, s, 0.035, r, r, 1, '#88afd1', -Math.PI / 2);
         for (let i = 0; i < 7; i++) {
@@ -61,12 +65,12 @@ export function hazards(ctx: RoundContext, put: Put) {
           const rr = r * Math.sqrt(1 - x * x);
           put('orb', 'frost', b.x + r * x, s - Math.sin(a) * rr, r + Math.cos(a) * rr, 0.16 * r, 0.16 * r, 0.16 * r, '#c9e4fa');
         }
-        // Downhill warning chevrons reach the camera before the ball itself.
+        // Mark the lane ahead of each approaching ball.
         for (let j = 0; j < 5; j++) {
-          const u = s - r - 1 - 2 * j;
-          if (u < b.start - b.length) break;
+          const u = s + r + 1 + 2 * j;
+          if (u > b.start + b.length) break;
           for (const side of [-1, 1]) {
-            put('box', 'frost', b.x + side * 0.39, u, 0.04, 0.94, 0.03, 0.22, '#fa5061', 0, side * 0.53);
+            put('box', 'frost', b.x + side * 0.39, u, 0.04, 0.94, 0.03, 0.22, '#fa5061', 0, -side * 0.53);
           }
         }
       } else {
@@ -76,7 +80,7 @@ export function hazards(ctx: RoundContext, put: Put) {
           const dx = p.position.x - b.x;
           const h = p.position.y + p.position.z * grade;
           const dy = Math.max(h + 0.35 - r, r - h - (p.motor === 'diving' ? 0.35 : 1.05), 0);
-          if (dx * dx + dz * dz + dy * dy < (r + 0.35) ** 2) hit(p, time, dx * 4, 10.4);
+          if (dx * dx + dz * dz + dy * dy < (r + 0.35) ** 2) hit(p, time, dx * 4, 5);
         }
       }
     }

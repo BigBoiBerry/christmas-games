@@ -37,3 +37,4 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
 - [ ] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
 - [ ] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).
+- [ ] troll-bowling: wide cheese wheel covers players while passing — fade/transparent when overlapping players; bot sims + bench not reported (agent hit limit).

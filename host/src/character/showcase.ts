@@ -123,7 +123,11 @@ interface Sim {
   gift?: THREE.Object3D;
 }
 
+// faces=urls&urls=/presets/a/1/face.png,/presets/b/1/face.png — real face PNGs (e.g. presets via the dev proxy)
+const URLS = (q.get('urls') ?? '').split(',').filter(Boolean);
+
 function avatarFor(i: number): AvatarRef {
+  if (FACES === 'urls' && URLS.length) return { status: 'ready', faceUrl: URLS[i % URLS.length] };
   if (FACES === 'neck') return { status: 'ready', faceUrl: i % 2 ? '/assets/characters/test-faces/leo-neck.png' : TEST_FACES[2] };
   if (FACES === 'glb') return { status: 'ready', faceUrl: TEST_FACES[i % TEST_FACES.length], headModelUrl: '/assets/characters/test-faces/test-head.glb' };
   const fallback = FACES === 'fallback' || (FACES === 'mixed' && i % 3 === 2);

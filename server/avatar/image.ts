@@ -10,6 +10,13 @@ export interface AvatarAssets {
   facePng: Buffer;
   portraitPng: Buffer;
   palette: { skin: string; hair: string };
+  /** Written next to face.png as face.json for the character's hair shape. */
+  meta?: FaceMeta;
+}
+
+export interface FaceMeta {
+  hair: { length: 'none' | 'buzz' | 'short' | 'medium' | 'long'; volume: 'flat' | 'normal' | 'big' };
+  glasses: boolean;
 }
 
 export function normalisePhoto(input: Buffer) {

@@ -7,14 +7,14 @@ export class WorkshopError extends Error {}
 // Start the clock at upload, including queue time. Reserve time for one transient
 // retry. A blocked photo, bad configuration or zero quota won't benefit from retry.
 export async function cartoonize(photo: Buffer, env: NodeJS.ProcessEnv, deadline: number,
-  progress: (message: string) => void): Promise<Buffer> {
+  progress: (message: string) => void, prompt = AVATAR_STYLE_PROMPT): Promise<Buffer> {
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new WorkshopError('The cartoon workshop is offline.');
   const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
   const model = env.GEMINI_IMAGE_MODEL?.trim() || DEFAULT_GEMINI_IMAGE_MODEL;
   const contents = [
     { inlineData: { mimeType: 'image/jpeg', data: photo.toString('base64') } },
-    { text: AVATAR_STYLE_PROMPT },
+    { text: prompt },
   ];
   for (let attempt = 0; attempt < 2; attempt++) {
     const timeout = Math.min(attempt ? 40_000 : 25_000, deadline - Date.now());

@@ -5,10 +5,21 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
+import { cropToHead, notesPrompt, parseNotes } from './describe';
 import { mockCartoonize, normalisePhoto } from './image';
 import { createAvatarGenerator } from './index';
 import { contactSheet, writeManifest } from './presets';
 import { AsyncQueue } from './queue';
+
+const NOTES = {
+  headBox: [100, 250, 500, 750], age: 34, presentation: 'woman', face: 'long narrow face, pointed chin',
+  skin: 'fair', hairLength: 'long', hairVolume: 'big', hairStyle: 'wavy, centre parting', hairColour: 'copper',
+  hairCovered: false, brows: 'thick straight', eyes: 'hooded green', nose: 'long straight', mouth: 'wide smile',
+  facialHair: 'none', glasses: 'thin gold round frames', marks: 'none', distinctive: 'copper waves, gold glasses',
+};
+// The likeness notes call (text model) answers with JSON; image calls go to the image model.
+const notesResponse = () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(NOTES) }] } }] });
+const isNotes = (input: string | URL | Request) => /example-text:generateContent/.test(input instanceof Request ? input.url : String(input));
 
 async function setup(t: TestContext) {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'avatar-test-'));
@@ -47,6 +58,7 @@ test('SDK retries once on 503, honours model override, and returns a keyed face'
   const data = (await mockCartoonize(await normalisePhoto(job.image))).toString('base64');
   const requests: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: string | Request) => {
+    if (isNotes(input)) return notesResponse();
     requests.push(input instanceof Request ? input.url : String(input));
     if (requests.length === 1) return Response.json({ error: { code: 503 } }, { status: 503 });
     return Response.json({ candidates: [{ content: { parts: [
@@ -55,7 +67,7 @@ test('SDK retries once on 503, honours model override, and returns a keyed face'
     ] } }] });
   });
   const progress: string[] = [];
-  const avatar = await generator({ GEMINI_API_KEY: 'fixture', GEMINI_IMAGE_MODEL: 'example-image' })
+  const avatar = await generator({ GEMINI_API_KEY: 'fixture', GEMINI_IMAGE_MODEL: 'example-image', GEMINI_TEXT_MODEL: 'example-text' })
     .generate(job, ref => progress.push(ref.message!));
   assert.equal(requests.length, 2);
   assert.match(requests[0], /example-image:generateContent/);
@@ -72,16 +84,33 @@ test('SDK retries once on 503, honours model override, and returns a keyed face'
   assert.ok(first >= 50 && first < 55 && last > 455 && last <= 461);
   const portrait = await sharp(path.join(dataDir, avatar.portraitUrl!)).metadata();
   assert.deepEqual([portrait.format, portrait.width, portrait.height], ['png', 512, 512]);
+  const meta2 = JSON.parse(await readFile(path.join(dataDir, avatar.faceUrl!.replace('face.png', 'face.json')), 'utf8'));
+  assert.deepEqual(meta2, { hair: { length: 'long', volume: 'big' }, glasses: true });
+});
+
+test('likeness notes: parse, crop around the head, prompt text', async () => {
+  const notes = parseNotes(JSON.stringify({ ...NOTES, hairLength: 'mullet', age: 'x' }), 1000, 800);
+  assert.deepEqual(notes.box, { left: 250, top: 80, width: 500, height: 320 });
+  assert.equal(notes.hair.length, 'short');
+  assert.equal(notes.age, 30);
+  const text = notesPrompt(notes);
+  assert.match(text, /30-year-old woman/);
+  assert.match(text, /Glasses, clearly visible: thin gold round frames/);
+  assert.match(text, /Clean-shaven/);
+  const photo = await sharp({ create: { width: 1000, height: 800, channels: 3, background: '#808080' } }).jpeg().toBuffer();
+  const crop = await sharp(await cropToHead(photo, { left: 450, top: 100, width: 100, height: 140 })).metadata();
+  assert.deepEqual([crop.width, crop.height], [1024, 1024]);
+  assert.equal(await cropToHead(photo, undefined), photo);
 });
 
 test('refusal, no key, invalid input and broken callbacks never reject the job', async t => {
   const { generator, dataDir, job } = await setup(t);
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
+  const fetch = t.mock.method(globalThis, 'fetch', async (input: string | Request) => isNotes(input) ? notesResponse() : Response.json({
     promptFeedback: { blockReason: 'SAFETY' },
   }));
-  const refused = await generator({ GEMINI_API_KEY: 'fixture' }).generate(job);
+  const refused = await generator({ GEMINI_API_KEY: 'fixture', GEMINI_TEXT_MODEL: 'example-text' }).generate(job);
   const offline = await generator().generate(job, () => { throw new Error('disconnected'); });
-  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(fetch.mock.calls.filter(c => !isNotes(c.arguments[0])).length, 1);
   assert.notEqual(refused.faceUrl, offline.faceUrl);
   for (const ref of [refused, offline]) {
     assert.equal(ref.status, 'failed');

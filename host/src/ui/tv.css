@@ -1,16 +1,18 @@
 @import '@fontsource-variable/fredoka/index.css';
 
 :root {
-  --red: #d7263d;
-  --red-dark: #8f1426;
-  --green: #145c3e;
-  --green-dark: #0b3324;
+  /* Norwegian Christmas palette: deep red, navy, white/warm cream, gold. */
+  --red: #ba0c2f;
+  --red-dark: #7d0a1e;
+  --blue: #1b4f9e; /* accent on cream (links, points, taglines) */
+  --navy: #00205b;
+  --navy-dark: #001338;
   --gold: #ffcf4a;
   --gold-dark: #c98a12;
   --cream: #fff8ee;
-  --ink: #1d2433;
-  --night: #0b1d3a;
-  --shadow: 0 1.2vh 3vh rgba(10, 20, 40, 0.35);
+  --ink: #1b2447;
+  --night: #001338;
+  --shadow: 0 1.2vh 3vh rgba(0, 19, 56, 0.4);
   --r: 2.4vh;
   font-family: 'Fredoka Variable', 'Fredoka', 'Nunito', system-ui, sans-serif;
 }
@@ -24,7 +26,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #0b1d3a;
+  background: #001338;
   color: var(--ink);
   user-select: none;
   cursor: none;
@@ -53,26 +55,38 @@ body {
 /* ---------- shared pieces ---------- */
 .card {
   background: var(--cream);
+  border: 0.3vh solid var(--navy);
   border-radius: var(--r);
   box-shadow: var(--shadow);
   position: relative;
   overflow: hidden;
 }
+/* Knitted lusekofte-style band along the top of feature cards. */
 .card.striped::before {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 1.1vh;
-  background: repeating-linear-gradient(-45deg, var(--red) 0 1.4vh, #fff 1.4vh 2.8vh);
+  height: 1.9vh;
+  background: url('../../../assets/ui/knit-band.svg') top left / auto 100% repeat-x;
+}
+/* Rosemaling-inspired corner ornaments. */
+.card.striped::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('../../../assets/ui/rose-corner.svg') no-repeat left top,
+    url('../../../assets/ui/rose-corner-r.svg') no-repeat right top;
+  background-size: 11vh auto, 11vh auto;
 }
 
 .outline {
   color: #fff;
-  -webkit-text-stroke: 0.55vh var(--red-dark);
+  -webkit-text-stroke: 0.55vh var(--navy);
   paint-order: stroke fill;
-  text-shadow: 0 0.6vh 0 var(--red-dark), 0 1.2vh 2vh rgba(0, 0, 0, 0.35);
+  text-shadow: 0 0.6vh 0 var(--navy-dark), 0 1.2vh 2vh rgba(0, 0, 0, 0.35);
 }
 
 .chip {
@@ -85,7 +99,7 @@ body {
   font-size: 1.9vh;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  background: var(--green);
+  background: var(--navy);
   color: #fff;
 }
 .chip.red {
@@ -142,6 +156,17 @@ body {
   box-shadow: 0 0.6vh 0 var(--red-dark), var(--shadow);
   transform: rotate(-3deg);
 }
+/* Folded paper-star motifs flanking the ribbon. */
+.logo .ribbon::before,
+.logo .ribbon::after {
+  content: '';
+  display: inline-block;
+  vertical-align: -0.6vh;
+  width: 3.4vh;
+  height: 3.4vh;
+  margin: 0 1.1vh;
+  background: url('../../../assets/ui/paper-star.svg') center / contain no-repeat;
+}
 .logo .big {
   display: block;
   font-size: 13vh;
@@ -173,6 +198,15 @@ body {
   font-weight: 700;
   color: var(--red);
 }
+/* Rosemaling scroll divider under the join card heading. */
+.join h2::after {
+  content: '';
+  display: block;
+  width: 24vh;
+  height: 4vh;
+  margin: 0.6vh auto 0;
+  background: url('../../../assets/ui/rose-divider.svg') center / contain no-repeat;
+}
 .join .qr {
   width: 30vh;
   height: 30vh;
@@ -192,7 +226,7 @@ body {
   margin-top: 1.4vh;
   font-size: 2.1vh;
   font-weight: 600;
-  color: var(--green);
+  color: var(--blue);
   word-break: break-all;
 }
 .join .room {
@@ -268,7 +302,7 @@ body {
   letter-spacing: 0.06em;
 }
 .pcard .st.ready {
-  color: var(--green);
+  color: var(--blue);
 }
 .pcard .st.pending {
   color: var(--gold-dark);
@@ -328,13 +362,23 @@ body {
 .intro .tagline {
   font-size: 3.2vh;
   font-weight: 550;
-  color: var(--green);
+  color: var(--blue);
+}
+/* Rosemaling scroll divider between tagline and instructions. */
+.intro .tagline::after {
+  content: '';
+  display: block;
+  width: 22vh;
+  height: 3.6vh;
+  margin: 1.1vh 0 0;
+  background: url('../../../assets/ui/rose-divider.svg') center / contain no-repeat;
 }
 .howto {
   margin-top: 2.2vh;
   padding: 1.6vh 2vh;
   border-radius: 1.6vh;
-  background: #f3eadb;
+  background: #f4e7cd;
+  border: 0.3vh solid #e0cba1;
   font-size: 2.5vh;
   font-weight: 500;
   line-height: 1.4;
@@ -344,8 +388,23 @@ body {
   display: flex;
   gap: 2.2vh;
   font-size: 1.9vh;
-  color: #666;
+  color: var(--navy);
   font-weight: 600;
+}
+.intro .controls span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7vh;
+}
+.intro .controls svg {
+  width: 2.4vh;
+  height: 2.4vh;
+  color: var(--red);
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 /* ---------- countdown / captions ---------- */
@@ -362,8 +421,8 @@ body {
 }
 .countdown span.go {
   color: var(--gold);
-  -webkit-text-stroke-color: var(--green-dark);
-  text-shadow: 0 1vh 0 var(--green-dark), 0 2vh 4vh rgba(0, 0, 0, 0.4);
+  -webkit-text-stroke-color: var(--navy-dark);
+  text-shadow: 0 1vh 0 var(--navy-dark), 0 2vh 4vh rgba(0, 0, 0, 0.4);
 }
 
 .caption {
@@ -487,7 +546,7 @@ body {
 .backdrop {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 50%, rgba(11, 29, 58, 0.25), rgba(11, 29, 58, 0.65));
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 19, 56, 0.25), rgba(0, 19, 56, 0.65));
   animation: fade-in 0.5s both;
 }
 @keyframes fade-in {
@@ -510,12 +569,30 @@ body {
   color: var(--red);
   text-align: center;
 }
+/* Rosemaling scroll divider under board titles. */
+.board h2::after {
+  content: '';
+  display: block;
+  width: 26vh;
+  height: 4.4vh;
+  margin: 0.4vh auto 0;
+  background: url('../../../assets/ui/rose-divider.svg') center / contain no-repeat;
+}
 .board .subtitle {
   text-align: center;
-  color: var(--green);
+  color: var(--blue);
   font-weight: 600;
   font-size: 2.4vh;
   margin-bottom: 1.8vh;
+}
+/* Advent candle motif under the subtitle. */
+.board .subtitle::after {
+  content: '';
+  display: block;
+  width: 9vh;
+  height: 5.2vh;
+  margin: 1.4vh auto 0;
+  background: url('../../../assets/ui/candles.svg') center / contain no-repeat;
 }
 .rows {
   display: grid;
@@ -541,7 +618,7 @@ body {
   place-items: center;
   font-weight: 700;
   font-size: 2.6vh;
-  background: #e9e1d4;
+  background: #eee0c0;
   color: #555;
   flex: none;
 }
@@ -581,7 +658,7 @@ body {
 .row .pts {
   font-weight: 700;
   font-size: 3vh;
-  color: var(--green);
+  color: var(--blue);
   font-variant-numeric: tabular-nums;
 }
 .row .pts small {
@@ -653,6 +730,17 @@ body {
   padding: 0.8vh 3vh;
   border-radius: 1.2vh;
   box-shadow: 0 0.6vh 0 var(--red-dark);
+}
+/* Paper stars flanking the champion ribbon. */
+.podium-banner .ribbon::before,
+.podium-banner .ribbon::after {
+  content: '';
+  display: inline-block;
+  vertical-align: -0.5vh;
+  width: 3vh;
+  height: 3vh;
+  margin: 0 1vh;
+  background: url('../../../assets/ui/paper-star.svg') center / contain no-repeat;
 }
 .podium-banner .champ {
   display: block;
@@ -736,7 +824,7 @@ body {
   color: #fff;
   font-size: 4vh;
   font-weight: 600;
-  background: radial-gradient(circle at 50% 40%, #173a6b, #0b1d3a);
+  background: radial-gradient(circle at 50% 40%, #123c77, #001338);
   transition: opacity 0.6s;
 }
 .loading.hide {

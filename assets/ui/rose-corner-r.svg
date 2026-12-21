@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150">
+  <!-- Mirrored variant of rose-corner.svg for the top-right corner of cards. -->
+  <g transform="translate(150 0) scale(-1 1)">
+    <g fill="none" stroke-linecap="round">
+      <path d="M10 15 C 42 7 74 10 98 21 C 106 25 108 33 101 37 C 96 40 91 36 92 31"
+        stroke="#ba0c2f" stroke-width="7"/>
+      <path d="M24 27 C 48 24 70 29 84 38" stroke="#00205b" stroke-width="4.5"/>
+      <path d="M15 10 C 7 42 10 74 21 98 C 25 106 33 108 37 101 C 40 96 36 91 31 92"
+        stroke="#ba0c2f" stroke-width="7"/>
+      <path d="M27 24 C 24 48 29 70 38 84" stroke="#00205b" stroke-width="4.5"/>
+      <path d="M58 44 C 72 40 83 45 87 57 C 77 64 64 58 61 49 C 60 47 58 45 58 44Z" fill="#00205b" stroke="none"/>
+      <path d="M44 58 C 40 72 45 83 57 87 C 64 77 58 64 49 61 C 47 60 45 58 44 58Z" fill="#00205b" stroke="none"/>
+      <g transform="translate(112 34) rotate(14)">
+        <path fill="#ba0c2f" stroke="#7d0a1e" stroke-width="2.5"
+          d="M0 18 C -9 12 -13 2 -7 -8 C -4 -13 4 -13 7 -8 C 13 2 9 12 0 18Z"/>
+        <path d="M0 -13 L 0 14" stroke="#fff8ee" stroke-width="2.2"/>
+      </g>
+      <g transform="translate(34 112) rotate(76)">
+        <path fill="#ba0c2f" stroke="#7d0a1e" stroke-width="2.5"
+          d="M0 18 C -9 12 -13 2 -7 -8 C -4 -13 4 -13 7 -8 C 13 2 9 12 0 18Z"/>
+        <path d="M0 -13 L 0 14" stroke="#fff8ee" stroke-width="2.2"/>
+      </g>
+      <circle cx="76" cy="76" r="4.5" fill="#d9a441"/>
+      <circle cx="58" cy="58" r="3" fill="#ba0c2f"/>
+    </g>
+  </g>
+</svg>

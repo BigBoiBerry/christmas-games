@@ -24,6 +24,16 @@ export interface BoardRow {
 
 const KIND_LABEL: Record<RoundKind, string> = { race: 'Race', survival: 'Survival', team: 'Team', final: 'Final' };
 
+/** Original inline control icons (stroke style, 24×24 viewbox). */
+const CTRL_ICON: Record<string, string> = {
+  move: '<path d="M2 12h20M12 2v20M9 5l3-3 3 3m4 4 3 3-3 3m-4 4-3 3-3-3M5 15l-3-3 3-3"/>',
+  jump: '<path d="M4 13 12 4l8 9h-5v7H9v-7Z" fill="currentColor" stroke="none"/>',
+  dive: '<path d="M3 14h6m-4 4h8M2 10h4m4 0 4 4 8-6-4-4Z"/><circle cx="20" cy="16" r="2" fill="currentColor" stroke="none"/>',
+  grab: '<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-4 0-6-3-10-9-1-2 1-4 3-2l2 2Z"/>',
+};
+const ctrlIcon = (name: string, label: string) =>
+  `<span><svg aria-hidden="true" viewBox="0 0 24 24">${CTRL_ICON[name]}</svg>${label}</span>`;
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function portraitHtml(p: PlayerProfile, cls = 'portrait') {
@@ -133,7 +143,7 @@ export class TvUi {
         this.qrUrl = join.url;
         card.innerHTML = `<h2>Scan to join!</h2><div class="qr"></div><div class="url">${esc(join.url.replace(/^https?:\/\//, ''))}</div><div class="room">Room<b>${esc(join.room ?? '')}</b></div>`;
         const qr = card.querySelector('.qr') as HTMLElement;
-        QRCode.toDataURL(join.url, { margin: 1, width: 512, errorCorrectionLevel: 'M', color: { dark: '#1d2433', light: '#ffffff' } })
+        QRCode.toDataURL(join.url, { margin: 1, width: 512, errorCorrectionLevel: 'M', color: { dark: '#00205b', light: '#ffffff' } })
           .then((url) => {
             qr.innerHTML = `<img src="${url}" alt="QR code">`;
           })
@@ -199,7 +209,7 @@ export class TvUi {
         <h1>${esc(info.title)}</h1>
         <div class="tagline">${esc(info.tagline)}</div>
         <div class="howto">${esc(info.howTo)}</div>
-        <div class="controls"><span>🕹️ Move</span><span>⬆️ Jump</span><span>💨 Dive</span><span>✋ Grab</span></div>
+        <div class="controls">${ctrlIcon('move', 'Move')}${ctrlIcon('jump', 'Jump')}${ctrlIcon('dive', 'Dive')}${ctrlIcon('grab', 'Grab')}</div>
       </div>`);
     this.screen.appendChild(card);
   }
@@ -323,7 +333,11 @@ export class TvUi {
   }
 
   confetti(n: number) {
-    const colors = ['#d7263d', '#ffcf4a', '#2a9d8f', '#ffffff', '#3a86ff', '#ff70a6', '#8ac926'];
+    // Norwegian Christmas palette: deep red, navy, gold, white, cream.
+    const colors = ['#ba0c2f', '#ffcf4a', '#00205b', '#ffffff', '#fff8ee', '#c98a12', '#1b4f9e'];
+    // Rough 8-point star for paper-star confetti pieces.
+    const starClip =
+      'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)';
     for (let i = 0; i < n; i++) {
       const c = document.createElement('div');
       c.className = 'confetti';
@@ -331,6 +345,11 @@ export class TvUi {
       c.style.background = colors[i % colors.length];
       c.style.setProperty('--dx', `${(Math.random() - 0.5) * 30}vh`);
       c.style.setProperty('--rot', `${Math.round((Math.random() - 0.5) * 1440)}deg`);
+      if (i % 3 === 0) {
+        c.style.clipPath = starClip;
+        c.style.width = c.style.height = '2.1vh';
+        c.style.borderRadius = '0';
+      }
       c.style.animationDuration = `${3 + Math.random() * 3}s`;
       c.style.animationDelay = `${Math.random() * 2.5}s`;
       this.captions.appendChild(c);

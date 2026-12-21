@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 40">
+  <!-- Original rosemaling-inspired divider: symmetric scrolls meeting a central tulip.
+       Drawn for this project; for cream backgrounds. -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M12 24 C 34 13 58 13 76 22 C 84 26 89 21 86 15" stroke="#00205b" stroke-width="4"/>
+    <path d="M228 24 C 206 13 182 13 164 22 C 156 26 151 21 154 15" stroke="#00205b" stroke-width="4"/>
+    <path d="M18 30 C 42 22 62 25 82 33" stroke="#ba0c2f" stroke-width="4.5"/>
+    <path d="M222 30 C 198 22 178 25 158 33" stroke="#ba0c2f" stroke-width="4.5"/>
+    <path d="M52 30 C 66 36 78 34 86 27" stroke="#00205b" stroke-width="3.5"/>
+    <path d="M188 30 C 174 36 162 34 154 27" stroke="#00205b" stroke-width="3.5"/>
+    <g transform="translate(120 28)">
+      <path fill="#ba0c2f" stroke="#7d0a1e" stroke-width="2.5"
+        d="M0 9 C -10 3 -13 -7 -7 -16 C -4 -21 4 -21 7 -16 C 13 -7 10 3 0 9Z"/>
+      <path d="M0 -18 L 0 5" stroke="#fff8ee" stroke-width="2.2"/>
+    </g>
+    <path d="M96 33 C 104 36 112 35 118 31" stroke="#00205b" stroke-width="3.5"/>
+    <path d="M144 33 C 136 36 128 35 122 31" stroke="#00205b" stroke-width="3.5"/>
+    <circle cx="98" cy="15" r="3.2" fill="#d9a441"/>
+    <circle cx="142" cy="15" r="3.2" fill="#d9a441"/>
+    <circle cx="8" cy="31" r="2.6" fill="#ba0c2f"/>
+    <circle cx="232" cy="31" r="2.6" fill="#ba0c2f"/>
+  </g>
+</svg>

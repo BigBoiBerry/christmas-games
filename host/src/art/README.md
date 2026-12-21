@@ -92,7 +92,28 @@ front = +Z, real metres. Shadows are already on. `preload([...])` in `create()` 
 | `paper-star` | 0.6 m | glowing window star; hang it (cord at the top) |
 | `wooden-sign` | 1.6 m | signpost with two blank arrow boards |
 
-Review them with `gallery.html?cam=lineup` (also `lineup-close`, `lineup-big`).
+**Sørlandet coast** (procedural, `sorland-props.ts`; stylised Homborsund / Grimstad / Lillesand):
+
+| Prop | Height | Notes |
+|---|---|---|
+| `lighthouse` | ~21 m | square concrete tower (glowing lantern room, red cap) against the gable of a white two-family keeper's house running along +X (~9.4 × 6.4 m). **Origin = tower axis at the base, not recentred.** `obj.userData.beamOrigin` (Vector3, local, ≈ y 17.7) is the lamp centre for your beam |
+| `white-house` | 9.2 m | two-storey white Sørlandet house, dark roof, dormer with star, pilastered blue door + wreath at +Z, candle arches. ~8.6 m wide |
+| `boathouse` | 5.3 m | red sjøbu on a granite footing, double doors + hoist beam at +Z, landing planks |
+| `stone-church` | 12 m | grey stone church, west tower with dark octagonal spire at −X, chancel at +X, glowing windows, graveyard candles |
+| `pharmacy-house` | 8 m | old white corner pharmacy (chamfered corner door, hanging mortar-and-pestle sign) |
+| `skerry` | ~3 m (raw) | granite skerry ~6 m wide. **Origin at the waterline; walkable top at y ≈ 1.0, rock reaches y −2.** Not rescaled. Place it with y = water level |
+| `sailboat` | real metres | 4.2 m double-ended snekke with mast, furled sail and Christmas lights; long along Z. Waterline at y ≈ 0.35 |
+| `signal-flag` | 3.2 m | granite block, white pole, gold finial and a cloth flag |
+
+- **Signal-flag cloth**: the flag is a separate child mesh named `'cloth'` with its own material
+  per `prop()` clone, so `(obj.getObjectByName('cloth') as Mesh).material.color.set(teamColor)`
+  only tints that flag. With `propInstanced`, the `'cloth'` InstancedMesh has its own material
+  (base red): set its colour to white once, then `setColorAt(i, teamColor)` per instance.
+- `lighthouse` and `skerry` are "raw": their origins are where the real thing touches the
+  ground/water, and the catalogue height is only informative.
+
+Review them with `gallery.html?cam=lineup` (also `lineup-close`, `lineup-big`), and the coast
+props with `gallery.html?preset=skerry-coast&cam=coast` (also `coast-close`, `coast-wide`).
 
 **Many copies, one draw call**: `await ctx.art.propInstanced('pine-tree-snowy', matrices)`
 returns a Group of InstancedMeshes (one per material). Use it for rows of trees, fences,
@@ -112,15 +133,27 @@ a forest/village **outside your play area**, a far ground and snowfall. You don'
 | `village-night` | moonlit night, stars, cosy houses, heavy snow, strong bloom | snow at your floor level |
 | `starry-night` | dramatic finale: aurora, moon, dense stars | snow 20 m below |
 | `fjord-dock` | blue hour on a fjord: steep snowy walls, first stars, faint aurora, red boathouses on a shore ring 85 m from the play-area centre | dark water 3 m below |
-| `mountain-farm` | hilltop summer-farm, low golden winter sun, birches, red farm buildings, alpenglow peaks | snow 10 m below |
+| `mountain-farm` | coastal farm near Homborsund: low golden winter sun, birches, white + red farm houses, sea beyond 95 m, far lighthouse | snow 10 m below |
+| `skerry-coast` | winter archipelago at dusk: open sea, distant skerries and low islands, far lighthouse with a sweeping beam | water 1 m below (set `artGroundY` to your water level) |
+| `white-town` | Sørlandet harbour town at night: rows of white houses with warm windows, stone church, stars | snow at your floor level |
 
-Every outdoor preset scatters Norwegian board houses (falu red / ochre / white, warm windows),
-spruce + birches and stave-church silhouettes around (never inside) the play area. Night
-presets (`lobby`, `village-night`, `starry-night`) have northern lights.
+Every outdoor preset is tuned towards Sørlandet: low rounded granite hills with forest and
+patchy snow, mostly white houses with some red and ochre ones (warm windows), pine + birch, and
+stone-church silhouettes, all around (never inside) the play area. Night presets (`lobby`,
+`village-night`, `starry-night`) have northern lights.
+
+- **Far lighthouse** (`mountain-farm`, `skerry-coast`): a small lighthouse with a rotating
+  beam, placed far out ahead of the camera on the env ground. It is the scene object named
+  `'art:far-lighthouse'`; hide it (`scene.getObjectByName('art:far-lighthouse')!.visible = false`)
+  if your round has its own lighthouse in that direction.
+- Rounds on water should set `ctx.scene.userData.artGroundY` to the water level so the far
+  islands, skerries and lighthouse sit on the sea, not on a floor 10 m below.
 
 - The play area is measured automatically from `ctx.root` a few frames after `create()`. Huge
   planes (>150 m) are ignored. Override it with `ctx.scene.userData.artPlayArea = new THREE.Box3(...)`
-  and the env ground height with `ctx.scene.userData.artGroundY = y`. Set both in `create()`.
+  and the env ground height with `ctx.scene.userData.artGroundY = y`. Set both in `create()`
+  and restore them in `dispose()`. Pin them if you keep pooled or hidden meshes far below the
+  arena (e.g. at y −40): they otherwise drag the env ground down and bury the scenery.
 - **Lighting is "faces first"**: the key light's direction slowly follows the camera azimuth, so
   the faces turned toward the camera are always 3/4 front-lit. The sun/moon glow sits in front
   of the camera.

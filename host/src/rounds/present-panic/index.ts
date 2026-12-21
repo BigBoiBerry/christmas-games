@@ -83,14 +83,14 @@ function sackPositions(n: number): [number, number][] {
   return [[-9, 3], [9, 3], [-4.5, -8], [4.5, -8]];
 }
 
-function build(ctx: RoundContext): RoundInstance {
+async function build(ctx: RoundContext): Promise<RoundInstance> {
   const R = ctx.RAPIER;
   const { art, root, physics, fx, audio } = ctx;
   const rnd = ctx.rng;
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(o: T): T => (owned.push(o), o);
 
-  const scenery = buildScenery(ctx);
+  const scenery = await buildScenery(ctx);
 
   // ---- teams, sacks --------------------------------------------------------------------------------
   const teams = ctx.teams.length ? [...ctx.teams] : [];
@@ -707,6 +707,7 @@ const presentPanic: RoundDefinition = {
   tagline: 'The sleigh is dropping presents — get them to your sack before the other team does!',
   howTo: 'GRAB a present and run it to your team’s sack. DIVE into carriers to knock presents loose. Gold = 3 points!',
   environment: 'village-night',
+  props: ['red-cabin', 'stabbur', 'julenek', 'nisse', 'lantern', 'flag-garland', 'paper-star', 'birch-tree'],
   timeLimitSec: TIME_LIMIT,
   teamCount: (n) => (n >= 9 ? 3 : 2),
   create: (ctx) => build(ctx),

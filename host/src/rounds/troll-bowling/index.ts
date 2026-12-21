@@ -12,25 +12,33 @@ interface Volley {
   release: THREE.Vector3;
 }
 
+const GHOST_OPACITY = 0.26; // how see-through a big bowl gets while it hides a player
+const FADE_RATE = 9; // opacity units per second (in and out)
 const bowlBounds = new THREE.Box3();
 const sight = new THREE.Ray();
-const head = new THREE.Vector3();
+const aim = new THREE.Vector3();
 const intersection = new THREE.Vector3();
 
+/** True when the bowl sits between the camera and a player's head OR torso (with a small margin,
+ *  so the fade starts just before the overlap and the name tag never gets swallowed). */
 function coversPlayer(bowl: THREE.Mesh, shot: Shot, players: readonly PlayerHandle[]) {
   const { x, y, z } = bowl.position;
   const { halfWidth, radius } = BOWLS[shot.kind];
   const eye = camera.position!;
-  bowlBounds.min.set(x - halfWidth, y - radius, z - radius);
-  bowlBounds.max.set(x + halfWidth, y + radius, z + radius);
+  const m = 0.3;
+  bowlBounds.min.set(x - halfWidth - m, y - radius - m, z - radius - m);
+  bowlBounds.max.set(x + halfWidth + m, y + radius + m, z + radius + m);
   sight.origin.copy(eye);
   return players.some((player) => {
     if (player.status !== 'playing') return false;
     const p = player.position;
-    head.set(p.x, p.y + 1.18, p.z);
-    sight.direction.subVectors(head, eye).normalize();
-    return sight.intersectBox(bowlBounds, intersection) !== null &&
-      eye.distanceToSquared(intersection) < eye.distanceToSquared(head);
+    for (const height of [1.18, 0.55]) {
+      aim.set(p.x, p.y + height, p.z);
+      sight.direction.subVectors(aim, eye).normalize();
+      if (sight.intersectBox(bowlBounds, intersection) !== null &&
+        eye.distanceToSquared(intersection) < eye.distanceToSquared(aim)) return true;
+    }
+    return false;
   });
 }
 
@@ -38,7 +46,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
   const foregroundMaterial = material.clone();
   foregroundMaterial.transparent = true;
-  foregroundMaterial.opacity = 0.53;
+  foregroundMaterial.opacity = GHOST_OPACITY;
   foregroundMaterial.depthWrite = false;
   const warningMaterial = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
@@ -62,7 +70,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const artGroundY = WATER_Y - 0.04;
   ctx.scene.userData.artGroundY = artGroundY;
   const waves = new BowlingWaves();
-  const visuals = new Map<Shot, { mesh: THREE.Mesh; volley: Volley }>();
+  const visuals = new Map<Shot, { mesh: THREE.Mesh; volley: Volley; ghost: THREE.MeshStandardMaterial | null; fade: number }>();
   const grip = new THREE.Vector3();
   let volley: Volley | undefined;
   let started = false;
@@ -103,11 +111,12 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
           const mesh = models[shot.kind].clone();
           mesh.visible = false;
           ctx.root.add(mesh);
-          visuals.set(shot, { mesh, volley });
+          const big = shot.kind === 'cheese' || shot.kind === 'snow';
+          visuals.set(shot, { mesh, volley, ghost: big ? foregroundMaterial.clone() : null, fade: 1 });
         }
       }
       let rolling = false;
-      for (const [shot, { mesh, volley: batch }] of visuals) {
+      for (const [shot, { mesh, volley: batch, ghost }] of visuals) {
         const z = ENTRY_Z + (time - shot.launch) * shot.speed;
         if (batch.shots[0] === shot) {
           const release = shot.launch - FLIGHT;
@@ -121,6 +130,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         if (z < ENTRY_Z) continue;
         if (z > EXIT_Z) {
           mesh.removeFromParent();
+          ghost?.dispose();
           visuals.delete(shot);
         } else {
           applyHits(ctx, shot, z);
@@ -134,7 +144,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         nextRollSound = time + 1.6;
       }
     },
-    update(_dt, time) {
+    update(dt, time) {
       water.uniforms.clock.value = time;
       const lead = volley?.shots[0];
       const sinceRelease = lead ? time - (lead.launch - FLIGHT) : Infinity;
@@ -151,7 +161,8 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         warningMaterial.opacity = (0.65 + 0.35 * Math.sin(windUp * 15) ** 2) *
           (1 - THREE.MathUtils.smoothstep(sinceRelease, FLIGHT, FLIGHT + 0.14));
       }
-      for (const [shot, { mesh, volley: batch }] of visuals) {
+      for (const [shot, entry] of visuals) {
+        const { mesh, volley: batch, ghost } = entry;
         mesh.visible = time >= shot.launch - FLIGHT || batch.shots[0] === shot;
         if (!mesh.visible) continue;
         if (time < shot.launch - FLIGHT) {
@@ -161,9 +172,16 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         } else {
           mesh.scale.setScalar(1);
           poseBowl(mesh, shot, time, batch.release);
-          // Keep players visible when a large foreground bowl passes between them and the TV.
-          const large = shot.kind === 'cheese' || shot.kind === 'snow';
-          mesh.material = large && coversPlayer(mesh, shot, ctx.players) ? foregroundMaterial : material;
+          if (ghost) {
+            // Big bowls fade to a see-through ghost while they cover a player (seen from the TV camera).
+            const target = coversPlayer(mesh, shot, ctx.players) ? GHOST_OPACITY : 1;
+            entry.fade += Math.sign(target - entry.fade) * Math.min(Math.abs(target - entry.fade), FADE_RATE * dt);
+            if (entry.fade > 0.995) mesh.material = material;
+            else {
+              ghost.opacity = entry.fade;
+              mesh.material = ghost;
+            }
+          } else mesh.material = material;
         }
       }
     },
@@ -172,6 +190,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         if (previousGround === undefined) delete ctx.scene.userData.artGroundY;
         else ctx.scene.userData.artGroundY = previousGround;
       }
+      for (const { ghost } of visuals.values()) ghost?.dispose();
       for (const model of Object.values(models)) model.geometry.dispose();
       for (const resource of owned) resource.dispose();
     },

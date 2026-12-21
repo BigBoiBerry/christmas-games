@@ -4,6 +4,7 @@ import { at, buildCourse, finish, gaps, gates, grade, half, scenery, span } from
 import { avalanche } from './avalanche';
 import { hazards } from './hazards';
 import { lodge } from './lodge';
+import { farms, village, villageProps } from './village';
 
 async function build(ctx: RoundContext): Promise<RoundInstance> {
   const view = scenery(ctx);
@@ -22,6 +23,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }
       const x = side * (edge + 2.2 + ctx.rng() * 4.3);
       const size = 0.8 + ctx.rng() * 1.3;
+      if (farms.some((u, i) => side === (i % 2 ? 1 : -1) && Math.abs(s - u) < 5)) continue;
       if (ravine || (side === -1 && Math.abs(s - (finish - 6)) < 5)) continue;
       const base = 0;
       put('rod', 'wood', x, s, base, size * 0.18, size * 2, size * 0.18);
@@ -57,12 +59,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
 
-  const cabin = await ctx.art.prop('cabin');
-  cabin.position.copy(at(6.5, finish + 11));
-  cabin.scale.setScalar(1.8);
-  cabin.rotation.y = -0.5;
-  ctx.root.add(cabin);
-
+  await village(ctx, put);
   for (const s of gates) {
     put('box', 'felt-green', 0, s, 0.012, 13, 0.02, 0.65);
     put('box', 'glow-cold', 0, s, 0.025, 13, 0.02, 0.13);
@@ -70,7 +67,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       put('rod', 'gold', side * half, s, 1.55, 0.085, 3.1, 0.085);
       put('box', 'felt-green', side * (half - 0.68), s, 2.55, 1.35, 0.92, 0.09);
       for (const arm of [-1, 1]) {
-        put('box', 'frost', side * (half - 0.68) + arm * 0.2, s + 0.06, 2.54, 0.52, 0.12, 0.05, '#ffffff', 0, 0, arm * 0.65);
+        put('box', 'frost', side * (half - 0.68) + arm * 0.2, s - 0.06, 2.54, 0.52, 0.12, 0.05, '#ffffff', 0, 0, arm * 0.65);
       }
     }
   }
@@ -149,7 +146,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 }
 
 const round: RoundDefinition = {
-  id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: ['cabin'],
+  id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: villageProps,
   tagline: 'Outrun the avalanche to the valley lodge!',
   howTo: 'Hold UP to run downhill. Dodge red lanes, JUMP the hammers and cross on the logs.',
   timeLimitSec: 90, create: build,

@@ -20,6 +20,7 @@ export interface PlayerWorld {
   /** False during intro/countdown/results: players stand still. */
   readonly controlEnabled: boolean;
   readonly players: readonly PlayerController[];
+  onTeleport?(p: PlayerController): void;
   findFreeSpot(around: THREE.Vector3, self: PlayerController): THREE.Vector3;
   sfx(name: SfxName, opts?: { volume?: number; rate?: number }): void;
   puff(at: THREE.Vector3, opts?: { color?: THREE.ColorRepresentation; size?: number }): void;
@@ -222,6 +223,7 @@ export class PlayerController implements PhysPlayer {
     this.prevFeet.copy(position);
     this.curFeet.copy(position);
     this.position.copy(position);
+    this.w?.onTeleport?.(this);
     this.velocity.set(0, 0, 0);
     this.bodyQuat.identity();
     this.prevBodyQuat.identity();

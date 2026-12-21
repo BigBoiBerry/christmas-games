@@ -6,6 +6,7 @@ import type { CameraSetup, ChaseSetup } from '../rounds/types';
 export interface Framable {
   readonly id: string;
   readonly position: THREE.Vector3;
+  readonly progress?: number;
 }
 
 type Mode = CameraSetup['mode'] | 'flyover' | 'shot' | 'spotlight';
@@ -22,21 +23,24 @@ export class Rail {
     for (let i = 1; i < pts.length; i++) this.cum.push(this.cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     this.total = this.cum[this.cum.length - 1];
   }
-  /** Arc length of the closest point on the polyline. */
-  project(p: THREE.Vector3): { s: number; dist: number } {
+  /** Closest point within an arc-length interval, including clipped end segments. */
+  project(p: THREE.Vector3, from = 0, to = this.total): { s: number; dist: number } {
     let bestS = 0;
     let bestD = Infinity;
     for (let i = 0; i < this.pts.length - 1; i++) {
+      if (this.cum[i + 1] < from) continue;
+      if (this.cum[i] > to) break;
       const a = this.pts[i];
       const b = this.pts[i + 1];
       _v.subVectors(b, a);
-      const len2 = _v.lengthSq() || 1;
-      const t = Math.max(0, Math.min(1, _v2.subVectors(p, a).dot(_v) / len2));
-      _v2.copy(a).addScaledVector(_v, t);
+      const length = this.cum[i + 1] - this.cum[i];
+      const along = _v2.subVectors(p, a).dot(_v) / (length || 1);
+      const s = THREE.MathUtils.clamp(this.cum[i] + along, Math.max(from, this.cum[i]), Math.min(to, this.cum[i + 1]));
+      _v2.copy(a).addScaledVector(_v, (s - this.cum[i]) / (length || 1));
       const d = _v2.distanceToSquared(p);
       if (d < bestD) {
         bestD = d;
-        bestS = this.cum[i] + t * Math.sqrt(len2);
+        bestS = s;
       }
     }
     if (this.pts.length === 1) return { s: 0, dist: p.distanceTo(this.pts[0]) };
@@ -73,6 +77,11 @@ export class Chase {
 
   railPoint(distance: number, target = new THREE.Vector3()) {
     return this.rail.at(distance, target);
+  }
+
+  /** One 60 Hz step. Leave room for hits and dives without considering other turns of a spiral. */
+  track(position: THREE.Vector3, previous: number) {
+    return this.rail.project(position, previous - 0.6, previous + 1).s;
   }
 
   advance(dt: number, elapsed: number, leader: number) {
@@ -210,7 +219,8 @@ export class CameraDirector {
       height: opts?.height ?? 1.25,
       fov: opts?.fov ?? 42,
     };
-    this.spotYaw = this.rail ? this.rail.yawAt(this.rail.project(target.position).s) : this.yaw;
+    const s = this.chase ? target.progress : undefined;
+    this.spotYaw = this.rail ? this.rail.yawAt(s ?? this.rail.project(target.position).s) : this.yaw;
     this.camera.fov = this.spot.fov;
     this.camera.updateProjectionMatrix();
     this.blendRate = 1.2;
@@ -409,7 +419,7 @@ export class CameraDirector {
     const setup = this.setup!;
     const rail = chase.rail;
     let tail = Infinity;
-    for (const p of players) tail = Math.min(tail, rail.project(p.position).s);
+    for (const p of players) tail = Math.min(tail, p.progress ?? rail.project(p.position).s);
     // Frame from the last live runner. Empty track back to the catch line can
     // slip below the screen, while the clock still sets the minimum scroll.
     const lead = setup.lead ?? 3.5;

@@ -95,7 +95,7 @@ export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
   const lampMat = art.material('glow-warm');
   const poleM = lamps.map(([x, z]) => matrix([x, 1.6, z]));
   const lampM = lamps.map(([x, z]) => matrix([x, 3.35, z]));
-  instanced(root, new THREE.CylinderGeometry(0.08, 0.12, 3.2, 8), poleMat, poleM, { cast: true });
+  instanced(root, new THREE.CylinderGeometry(0.08, 0.12, 3.2, 8), poleMat, poleM, { cast: false });
   instanced(root, new THREE.SphereGeometry(0.32, 10, 8), lampMat, lampM);
   instanced(root, new THREE.ConeGeometry(0.42, 0.3, 8), poleMat, lamps.map(([x, z]) => matrix([x, 3.72, z])));
 
@@ -214,7 +214,7 @@ export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
   const treeGroup = new THREE.Group();
   treeGroup.position.set(0, 0, -HZ - 4.2);
   root.add(treeGroup);
-  tree.build(treeGroup, { cast: true });
+  tree.build(treeGroup, { cast: false });
   snowTier.build(treeGroup);
   const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), art.material('glow-warm'));
   star.scale.set(1, 1.3, 0.6);

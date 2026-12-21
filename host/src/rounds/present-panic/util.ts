@@ -133,7 +133,9 @@ export function bakeProps(parent: THREE.Object3D, sources: THREE.Object3D[], opt
       const lit = (m.emissiveIntensity ?? 0) > 0 && m.emissive && m.emissive.getHex() !== 0;
       const rep = lit ? undefined : reps.find((r) => {
         const rl = (r.emissiveIntensity ?? 0) > 0 && r.emissive && r.emissive.getHex() !== 0;
-        if (rl || !r.color || !m.color) return false;
+        if (rl || !r.color || !m.color || r.map !== m.map) return false;
+        // White-tinted materials get their real colour from a texture/shader: only merge those with the same kind.
+        if ((r.color.getHex() === 0xffffff || m.color.getHex() === 0xffffff) && r.name !== m.name) return false;
         return Math.hypot(r.color.r - m.color.r, r.color.g - m.color.g, r.color.b - m.color.b) < opts.colorTol!;
       });
       if (!rep) {

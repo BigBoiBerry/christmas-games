@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bakeProps } from './util';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const HALF = 9;
 const MAX_GOATS = 24;
 type Goat = { x: number; z: number; dx: number; dz: number; lane: number; big: boolean; delay: number; size: number; hit: Set<string> };
-type Wave = { goats: Goat[]; axis: 'x' | 'z'; gap: number; start: number; zigzag: boolean };
+type Wave = { goats: Goat[]; axis: 'x' | 'z'; gap: number; start: number; zigzag: boolean; charged: boolean };
 
-function build(ctx: RoundContext): RoundInstance {
+async function build(ctx: RoundContext): Promise<RoundInstance> {
   const { root, physics, RAPIER: R, art } = ctx;
   const owned: THREE.Material[] = [];
   const material = (color: string, emissive = '#000000') => {
@@ -39,17 +41,35 @@ function build(ctx: RoundContext): RoundInstance {
   }
   root.add(crags);
   physics.addStatic(R.ColliderDesc.cuboid(7, 2.2, 7), { position: v(0, -2.2, 0) });
-  const slabs: { object: THREE.Object3D; x: number; z: number; at: number }[] = [];
-  const rockGeo = new THREE.CylinderGeometry(1.43, 1.17, 4.4, 7);
-  const capGeo = new THREE.SphereGeometry(1, 9, 6);
+  // Rim slabs: invisible kinematic dummies carry the physics; two InstancedMeshes draw them.
+  const slabs: { object: THREE.Object3D; x: number; z: number; at: number; yaw: number; capS: number; moved: boolean }[] = [];
   for (let x = -8; x <= 8; x += 2) for (let z = -8; z <= 8; z += 2) {
     if (Math.abs(x) < 8 && Math.abs(z) < 8) continue;
-    const g = new THREE.Group(); g.position.set(x, -2.2, z);
-    const base = new THREE.Mesh(rockGeo, cliff); base.rotation.y = ctx.rng(); base.receiveShadow = true; g.add(base);
-    const cap = new THREE.Mesh(capGeo, snow); cap.position.y = 2.2; cap.scale.set(1.48, 0.19, 1.48); cap.receiveShadow = true; g.add(cap);
-    root.add(g); physics.addKinematic(g, [R.ColliderDesc.cuboid(1, 2.2, 1)]);
-    slabs.push({ object: g, x, z, at: 30 + ctx.rng() * 25 });
+    const g = new THREE.Object3D(); g.position.set(x, -2.2, z); root.add(g);
+    physics.addKinematic(g, [R.ColliderDesc.cuboid(1, 2.2, 1)]);
+    slabs.push({ object: g, x, z, at: 30 + ctx.rng() * 25, yaw: ctx.rng() * 3, capS: 1.38 + ctx.rng() * 0.2, moved: true });
   }
+  const slabBase = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.43, 1.17, 4.4, 7), cliff, slabs.length);
+  const slabCap = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 9, 6), snow, slabs.length);
+  for (const m of [slabBase, slabCap]) { m.receiveShadow = true; m.frustumCulled = false; root.add(m); }
+  const slabTone = new THREE.Color();
+  slabs.forEach((sl, i) => slabBase.setColorAt(i, slabTone.setHSL(0.56 + ctx.rng() * 0.04, 0.12, 0.7 + ctx.rng() * 0.3)));
+  const slabMat = new THREE.Matrix4();
+  const slabTmp = new THREE.Object3D();
+  const writeSlabs = () => {
+    slabs.forEach((sl, i) => {
+      if (!sl.moved) return;
+      sl.moved = false;
+      sl.object.updateMatrix();
+      slabTmp.position.set(0, 0, 0); slabTmp.rotation.set(0, sl.yaw, 0); slabTmp.scale.set(1, 1, 1); slabTmp.updateMatrix();
+      slabMat.multiplyMatrices(sl.object.matrix, slabTmp.matrix); slabBase.setMatrixAt(i, slabMat);
+      slabTmp.position.set(0, 2.2, 0); slabTmp.rotation.set(0, 0, 0); slabTmp.scale.set(sl.capS, 0.19, sl.capS); slabTmp.updateMatrix();
+      slabMat.multiplyMatrices(sl.object.matrix, slabTmp.matrix); slabCap.setMatrixAt(i, slabMat);
+    });
+    slabBase.instanceMatrix.needsUpdate = true; slabCap.instanceMatrix.needsUpdate = true;
+    if (slabBase.instanceColor) slabBase.instanceColor.needsUpdate = true;
+  };
+  writeSlabs();
   // Low-contrast wind-scoured patches avoid a featureless white playing surface.
   const patches = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10), packedSnow, 20);
   const patch = new THREE.Object3D();
@@ -60,41 +80,39 @@ function build(ctx: RoundContext): RoundInstance {
     patch.updateMatrix(); patches.setMatrixAt(i, patch.matrix);
   }
   root.add(patches);
-  // A single instance per goat part keeps the herd affordable even during crossing waves.
-  const parts: { inst: THREE.InstancedMesh; pos: THREE.Vector3; scale: THREE.Vector3; leg?: number }[] = [];
-  const part = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: THREE.Vector3, scale: THREE.Vector3, leg?: number) => {
-    const inst = new THREE.InstancedMesh(geo, mat, MAX_GOATS); inst.frustumCulled = false; inst.castShadow = false; root.add(inst);
-    parts.push({ inst, pos, scale, leg });
-  };
-  part(new THREE.SphereGeometry(1, 8, 6), straw, v(0, 0.85, 0), v(0.78, 0.47, 0.38));
-  part(new THREE.SphereGeometry(1, 8, 6), straw, v(0.69, 1.1, 0), v(0.35, 0.34, 0.3));
-  part(new THREE.BoxGeometry(1, 1, 1), red, v(0, 0.86, 0), v(0.16, 0.88, 0.79));
-  part(new THREE.SphereGeometry(1, 6, 5), gold, v(0.55, 0.71, 0), v(0.13, 0.13, 0.13));
-  for (const x of [-0.46, 0.46]) for (const z of [-0.25, 0.25])
-    part(new THREE.CylinderGeometry(0.09, 0.075, 1, 5), darkStraw, v(x, 0.35, z), v(1, 0.65, 1), (x + z) * 4);
-  for (const z of [-0.19, 0.19]) part(new THREE.ConeGeometry(0.1, 0.55, 6), darkStraw, v(0.7, 1.52, z), v(1, 1, 1));
+  // One art-kit julebukk per goat: a single InstancedMesh per material (3-4 draws for the whole herd).
+  const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+  const goatProp = await art.propInstanced('julebukk', Array.from({ length: MAX_GOATS }, () => hide.clone()));
+  const goatMeshes: THREE.InstancedMesh[] = [];
+  goatProp.traverse(o => { const m = o as THREE.InstancedMesh; if (m.isInstancedMesh) { m.frustumCulled = false; m.castShadow = false; goatMeshes.push(m); } });
+  root.add(goatProp);
   const dust = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), snow, MAX_GOATS * 2);
   dust.frustumCulled = false; root.add(dust);
   const temp = new THREE.Object3D();
-  const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-  const markers: THREE.Group[] = [];
-  for (let i = 0; i < 14; i++) {
-    const m = new THREE.Group();
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(15, 0.32), warning); line.rotation.x = -Math.PI / 2; m.add(line);
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.1, 3), warning);
-    arrow.rotation.z = -Math.PI / 2; arrow.position.x = 5.5; m.add(arrow);
-    m.position.y = 0.18; m.visible = false; root.add(m); markers.push(m);
-  }
-  let disposed = false;
-  const prop = (name: Parameters<typeof art.prop>[0], x: number, z: number, scale = 1, y = 0) => {
-    void art.prop(name).then(o => { if (disposed) return; o.position.set(x, y, z); o.scale.setScalar(scale); root.add(o); }).catch(() => {});
-  };
-  prop('stabbur', -27, -20, 1.15, -2); prop('red-cabin', 27, -20, 1.1, -2);
-  prop('birch-tree', -11, -10, 0.8, -1); prop('pine-tree-snowy', 11, -11, 0.8, -1);
-  prop('rock-snowy', -10, -7, 1, -2); prop('rock-snowy', 10, -7, 1, -2);
-  prop('fence', -7, -10, 0.7, -0.8); prop('fence', 7, -10, 0.7, -0.8);
+  const MARKERS = 14;
+  const markerGeo = (() => {
+    const line = new THREE.PlaneGeometry(15, 0.32).rotateX(-Math.PI / 2);
+    const arrow = new THREE.ConeGeometry(0.6, 1.1, 3).rotateZ(-Math.PI / 2).translate(5.5, 0, 0);
+    const merged = mergeGeometries([line.toNonIndexed(), arrow.toNonIndexed()])!;
+    line.dispose(); arrow.dispose();
+    return merged;
+  })();
+  const markerMesh = new THREE.InstancedMesh(markerGeo, warning, MARKERS);
+  markerMesh.frustumCulled = false; root.add(markerMesh);
+  for (let i = 0; i < MARKERS; i++) markerMesh.setMatrixAt(i, hide);
+  // Backdrop props baked into a few meshes (near-identical colours share a material).
+  const place = (x: number, y: number, z: number, scale: number, yaw = 0) => new THREE.Matrix4().compose(v(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), v(scale, scale, scale));
+  const scenery = await Promise.all([
+    art.propInstanced('stabbur', [place(-23, -2, -16, 1.15, 0.5)]),
+    art.propInstanced('red-cabin', [place(24, -2, -15, 1.1, -0.6)]),
+    art.propInstanced('birch-tree', [place(-11, -1, -10, 0.8)]),
+    art.propInstanced('pine-tree-snowy', [place(11, -1, -11, 0.8)]),
+    art.propInstanced('rock-snowy', [place(-10, -2, -7, 1), place(10, -2, -7, 1)]),
+    art.propInstanced('fence', [place(-7, -0.8, -10, 0.7), place(7, -0.8, -10, 0.7)]),
+  ]);
+  bakeProps(root, scenery, { colorTol: 0.2 });
   const flagger = new THREE.Group(); flagger.position.set(0, 0, -10.3); root.add(flagger);
-  void art.prop('nisse').then(o => { if (!disposed) { o.position.y = 0.65; flagger.add(o); } }).catch(() => {});
+  bakeProps(flagger, [await art.propInstanced('nisse', [place(0, 0.65, 0, 1.25)])], { colorTol: 0.2 });
   const flag = new THREE.Group(); flag.position.set(0.45, 1.3, 0); flagger.add(flag);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 5), darkStraw); pole.position.y = 0.7; flag.add(pole);
   const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.04), red); cloth.position.set(0.32, 1.35, 0); flag.add(cloth);
@@ -104,6 +122,7 @@ function build(ctx: RoundContext): RoundInstance {
   let now = 0;
   let started = false;
   let slideAnnounced = false;
+  let nextBleat = 4;
   const createWave = (axis: 'x' | 'z', start: number, zigzag: boolean, big: boolean): Wave => {
     const dir = ctx.rng() < 0.5 ? 1 : -1;
     const gap = [-5, -2.5, 0, 2.5, 5][Math.floor(ctx.rng() * 5)];
@@ -112,14 +131,14 @@ function build(ctx: RoundContext): RoundInstance {
       if (Math.abs(lane - gap) < 1.5) continue;
       goats.push({ x: axis === 'x' ? -dir * 12 : lane, z: axis === 'z' ? -dir * 12 : lane, dx: axis === 'x' ? dir : 0, dz: axis === 'z' ? dir : 0, lane: lane + (ctx.rng() - 0.5) * 0.55, big: big && goats.length === 0, delay: ctx.rng() * 0.65, size: 0.85 + ctx.rng() * 0.3, hit: new Set() });
     }
-    return { goats, axis, gap, start, zigzag };
+    return { goats, axis, gap, start, zigzag, charged: false };
   };
   const launch = (time: number) => {
     number++;
     const axis = number % 2 ? 'x' : 'z';
     waves.push(createWave(axis, time + 1.15, time >= 35, time >= 47 && number % 3 === 0));
     if (time >= 35 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
-    ctx.audio.play('jingle', { volume: 0.7, rate: 1.25 });
+    ctx.audio.play('goat-bells', { volume: 0.75 });
     ctx.fx.announce(time < 10 ? 'WATCH THE HERD — FIND THE GAP!' : 'INCOMING HERD!', 1.3);
     nextWave = time + (time < 25 ? 8 : time < 50 ? 7.5 : 7);
   };
@@ -134,24 +153,21 @@ function build(ctx: RoundContext): RoundInstance {
       temp.updateMatrix(); dust.setMatrixAt(i, temp.matrix);
     }
     dust.instanceMatrix.needsUpdate = true;
-    for (const p of parts) {
-      for (let i = 0; i < MAX_GOATS; i++) {
-        const g = goats[i]; if (!g) { p.inst.setMatrixAt(i, hide); continue; }
-        const s = (g.big ? 1.6 : 1) * g.size;
-        const angle = Math.atan2(-g.dz, g.dx);
-        const local = p.pos.clone();
-        if (p.leg !== undefined) local.x += Math.sin(time * 16 + p.leg + g.delay * 12) * 0.13;
-        local.multiplyScalar(s).applyAxisAngle(v(0, 1, 0), angle);
-        temp.position.set(g.x + local.x, local.y + Math.abs(Math.sin(time * 10 + i)) * 0.12, g.z + local.z);
-        temp.rotation.set(0, angle, p.leg === undefined ? Math.sin(time * 10 + i) * (p.pos.x > 0.6 ? 0.2 : 0.06) : Math.sin(time * 16 + p.leg + g.delay * 12) * 0.35);
-        temp.scale.copy(p.scale).multiplyScalar(s); temp.updateMatrix(); p.inst.setMatrixAt(i, temp.matrix);
-      }
-      p.inst.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < MAX_GOATS; i++) {
+      const g = goats[i];
+      if (!g) { for (const m of goatMeshes) m.setMatrixAt(i, hide); continue; }
+      const s = (g.big ? 1.6 : 1) * g.size * 1.5;
+      const gallop = time * 14 + g.delay * 12 + i;
+      temp.position.set(g.x, Math.abs(Math.sin(gallop)) * 0.22, g.z);
+      temp.rotation.set(Math.sin(gallop) * 0.12, Math.atan2(g.dx, g.dz), Math.sin(gallop * 0.5) * 0.05, 'YXZ');
+      temp.scale.setScalar(s); temp.updateMatrix();
+      for (const m of goatMeshes) m.setMatrixAt(i, temp.matrix);
     }
+    for (const m of goatMeshes) m.instanceMatrix.needsUpdate = true;
   }
   renderGoats(0);
   return {
-    camera: { mode: 'fixed', position: v(0, 18, 22), lookAt: v(0, 0, 0), fov: 38 },
+    camera: { mode: 'fixed', position: v(0, 15, 18.5), lookAt: v(0, 0, 0.3), fov: 38 },
     killY: -5,
     getSpawnPoints(count: number): SpawnPoint[] { return Array.from({ length: count }, (_, i) => ({ position: v((i % 4 - 1.5) * 2, 0.2, (Math.floor(i / 4) - 1) * 2), yaw: Math.PI })); },
     botTarget(p: PlayerHandle) {
@@ -173,9 +189,15 @@ function build(ctx: RoundContext): RoundInstance {
       for (const slab of slabs) if (time > slab.at) {
         const t = Math.min(1, (time - slab.at) / 2.5);
         slab.object.position.set(slab.x + Math.sign(slab.x) * t * 2, -2.2 - t * 6, slab.z + Math.sign(slab.z) * t * 2);
+        slab.moved = true;
       }
       for (const w of waves) {
         if (time < w.start) continue;
+        if (!w.charged) {
+          w.charged = true;
+          ctx.audio.play('stampede', { volume: Math.min(1, 0.35 + w.goats.length * 0.08), rate: w.goats.some(g => g.big) ? 0.85 : 1 });
+          if (w.goats.some(g => g.big)) ctx.audio.play('goat-bleat', { volume: 0.8, rate: 0.65 });
+        }
         for (const g of w.goats) {
           const travel = Math.max(0, time - w.start - g.delay) * 10;
           const sideways = w.zigzag ? Math.sin((time - w.start) * 2.1 + g.lane * 0.35) * 0.55 : 0;
@@ -194,15 +216,24 @@ function build(ctx: RoundContext): RoundInstance {
       }
       waves = waves.filter(w => time < w.start + 3.2);
       const upcoming = waves.filter(w => time < w.start).slice(0, 2);
-      markers.forEach((m, i) => {
-        const w = upcoming[Math.floor(i / 7)]; const g = w?.goats[i % 7]; m.visible = !!g;
-        if (w && g) { m.position.x = w.axis === 'z' ? g.lane : 0; m.position.z = w.axis === 'x' ? g.lane : 0; m.rotation.y = Math.atan2(-g.dz, g.dx); }
-      });
+      for (let i = 0; i < MARKERS; i++) {
+        const w = upcoming[Math.floor(i / 7)]; const g = w?.goats[i % 7];
+        if (!w || !g) { markerMesh.setMatrixAt(i, hide); continue; }
+        temp.position.set(w.axis === 'z' ? g.lane : 0, 0.18, w.axis === 'x' ? g.lane : 0);
+        temp.rotation.set(0, Math.atan2(-g.dz, g.dx), 0); temp.scale.set(1, 1, 1); temp.updateMatrix();
+        markerMesh.setMatrixAt(i, temp.matrix);
+      }
+      markerMesh.instanceMatrix.needsUpdate = true;
+      // Occasional bleat while goats are on the field.
+      if (time >= nextBleat && waves.some(w => w.start <= time)) {
+        nextBleat = time + 2.2 + ctx.rng() * 3;
+        ctx.audio.play('goat-bleat', { volume: 0.35 + ctx.rng() * 0.25, rate: 0.85 + ctx.rng() * 0.4 });
+      }
       flag.rotation.z = upcoming.length ? Math.sin(time * 17) * 0.65 : 0.2;
       if (upcoming[0]) flagger.rotation.y = Math.atan2(-upcoming[0].goats[0].dx, -upcoming[0].goats[0].dz);
     },
-    update(_dt, time) { renderGoats(time); },
-    dispose() { disposed = true; for (const m of owned) m.dispose(); },
+    update(_dt, time) { renderGoats(time); writeSlabs(); },
+    dispose() { markerGeo.dispose(); for (const m of owned) m.dispose(); },
   };
 }
 
@@ -210,7 +241,7 @@ const round: RoundDefinition = {
   id: 'goat-stampede', title: 'Julebukk Stampede', kind: 'survival',
   tagline: 'Straw goats are charging across the mountain farm!',
   howTo: 'Find the gaps in the herds, dodge the goats and stay on the snowy plateau!',
-  environment: 'mountain-farm', props: ['stabbur', 'red-cabin', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse'],
+  environment: 'mountain-farm', props: ['stabbur', 'red-cabin', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse', 'julebukk'],
   timeLimitSec: 90, survivorsToWin: () => 1, create: build,
 };
 export default round;

@@ -53,9 +53,13 @@ function build(ctx: RoundContext): RoundInstance {
   for (const z of [-0.19, 0.19]) part(new THREE.ConeGeometry(0.1, 0.55, 6), darkStraw, v(0.7, 1.52, z), v(1, 1, 1));
   const temp = new THREE.Object3D();
   const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-  const markers: THREE.Mesh[] = [];
-  for (let i = 0; i < 2; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(18, 1.3), warning); m.rotation.x = -Math.PI / 2; m.position.y = 0.14; m.visible = false; root.add(m); markers.push(m);
+  const markers: THREE.Group[] = [];
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Group();
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(15, 0.32), warning); line.rotation.x = -Math.PI / 2; m.add(line);
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.1, 3), warning);
+    arrow.rotation.z = -Math.PI / 2; arrow.position.x = 5.5; m.add(arrow);
+    m.position.y = 0.18; m.visible = false; root.add(m); markers.push(m);
   }
   let disposed = false;
   const prop = (name: Parameters<typeof art.prop>[0], x: number, z: number, scale = 1, y = 0) => {
@@ -81,7 +85,7 @@ function build(ctx: RoundContext): RoundInstance {
     const goats: Goat[] = [];
     for (let lane = -7.5; lane <= 7.5; lane += 2.5) {
       if (Math.abs(lane - gap) < 1.5) continue;
-      goats.push({ x: axis === 'x' ? -dir * 12 : lane, z: axis === 'z' ? -dir * 12 : lane, dx: axis === 'x' ? dir : 0, dz: axis === 'z' ? dir : 0, lane, big: big && Math.abs(lane + gap) < 1.3, hit: new Set() });
+      goats.push({ x: axis === 'x' ? -dir * 12 : lane, z: axis === 'z' ? -dir * 12 : lane, dx: axis === 'x' ? dir : 0, dz: axis === 'z' ? dir : 0, lane, big: big && goats.length === 0, hit: new Set() });
     }
     return { goats, axis, gap, start, zigzag };
   };
@@ -113,7 +117,7 @@ function build(ctx: RoundContext): RoundInstance {
   }
   renderGoats(0);
   return {
-    camera: { mode: 'arena', center: v(0, 0, 0), offset: v(0, 15, 21), fov: 42, minZoom: 1, maxZoom: 1.5 },
+    camera: { mode: 'arena', center: v(0, 0, 0), offset: v(0, 15, 21), fov: 38, minZoom: 1, maxZoom: 1.5 },
     killY: -5,
     getSpawnPoints(count: number): SpawnPoint[] { return Array.from({ length: count }, (_, i) => ({ position: v((i % 4 - 1.5) * 2, 0.2, (Math.floor(i / 4) - 1) * 2), yaw: Math.PI })); },
     botTarget(p: PlayerHandle) {
@@ -139,7 +143,7 @@ function build(ctx: RoundContext): RoundInstance {
           g.x = w.axis === 'x' ? g.dx * (-12 + travel) : g.lane + sideways;
           g.z = w.axis === 'z' ? g.dz * (-12 + travel) : g.lane + sideways;
           for (const p of ctx.players) {
-            if (p.status !== 'playing' || g.hit.has(p.id) || p.position.y > (g.big ? 1.6 : 0.9)) continue;
+            if (p.status !== 'playing' || g.hit.has(p.id) || p.position.y > (g.big ? 1.35 : 0.9) || (g.big && p.motor === 'diving')) continue;
             const radius = g.big ? 1.45 : 0.95;
             if (Math.hypot(p.position.x - g.x, p.position.z - g.z) < radius) {
               g.hit.add(p.id); physics.hit(p, v(g.dx * (g.big ? 12 : 9), 4.5, g.dz * (g.big ? 12 : 9)), 0.9);
@@ -150,8 +154,12 @@ function build(ctx: RoundContext): RoundInstance {
       }
       waves = waves.filter(w => time < w.start + 3.1);
       const upcoming = waves.filter(w => time < w.start).slice(0, 2);
-      markers.forEach((m, i) => { const w = upcoming[i]; m.visible = !!w; if (w) { m.rotation.z = w.axis === 'x' ? 0 : Math.PI / 2; m.position.x = w.axis === 'z' ? w.gap : 0; m.position.z = w.axis === 'x' ? w.gap : 0; } });
+      markers.forEach((m, i) => {
+        const w = upcoming[Math.floor(i / 7)]; const g = w?.goats[i % 7]; m.visible = !!g;
+        if (w && g) { m.position.x = w.axis === 'z' ? g.lane : 0; m.position.z = w.axis === 'x' ? g.lane : 0; m.rotation.y = Math.atan2(-g.dz, g.dx); }
+      });
       flag.rotation.z = upcoming.length ? Math.sin(time * 17) * 0.65 : 0.2;
+      if (upcoming[0]) flagger.rotation.y = Math.atan2(-upcoming[0].goats[0].dx, -upcoming[0].goats[0].dz);
     },
     update(_dt, time) { renderGoats(time); },
     dispose() { disposed = true; for (const m of owned) m.dispose(); },

@@ -232,7 +232,7 @@ export class ShowDirector {
       score = row?.points;
     } else if (this.runtime && p.status === 'finished') {
       place = this.runtime.finishOrder.indexOf(p) + 1;
-    } else if (this.runtime?.def.kind === 'survival' && p.status === 'eliminated') {
+    } else if ((this.runtime?.chase || this.runtime?.def.kind === 'survival') && p.status === 'eliminated') {
       place = this.runtime.players.length - this.runtime.elimOrder.indexOf(p);
     }
     this.d.net.toPlayer(p.id, { t: 'status', status: p.status, place, score, team: this.teamInfo(p.team) });
@@ -679,6 +679,8 @@ export class ShowDirector {
           // One slot: whoever grabs it wins.
           const champ = rt.finishOrder[0];
           this.d.ui.setCounter(champ ? `★ ${champ.profile.name}` : '★ Winner: ?');
+        } else if (rt.def.kind === 'race' && rt.chase) {
+          this.d.ui.setCounter(`Finished: ${rt.finishOrder.length} · Out: ${rt.elimOrder.length}`);
         } else if (rt.def.kind === 'race') {
           const need = Math.max(1, Math.min(n, rt.def.raceQualifyCount?.(n) ?? n));
           this.d.ui.setCounter(`Finished: ${rt.finishOrder.length}/${need}`);

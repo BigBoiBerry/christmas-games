@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Scene, Vector3 } from 'three';
+import { CameraDirector } from '../host/src/engine/camera';
+import { RoundRuntime, type RuntimeServices } from '../host/src/engine/runtime';
+import { PlayerController } from '../host/src/player/controller';
+import { NetInput } from '../host/src/player/input';
+
+await RAPIER.init();
+const noop = () => {};
+const at = (s: number, x = 0, y = 0.02) => new Vector3(x, y, -s);
+
+async function load(kind: 'race' | 'final', count = 4) {
+  const players = Array.from({ length: count }, (_, i) => new PlayerController({
+    id: String(i), name: String(i), color: '#ddd', colorIndex: i, avatar: { status: 'none' }, connected: true,
+  }, new NetInput(), false));
+  const statuses: string[] = [];
+  const rt = new RoundRuntime({
+    id: 'chase-test', title: '', kind, tagline: '', howTo: '', environment: 'snowy-day', timeLimitSec: 10,
+    raceQualifyCount: () => 1,
+    create(ctx) {
+      ctx.physics.addStatic(RAPIER.ColliderDesc.cuboid(10, 1, 60), { position: at(50, 0, -1) });
+      return {
+        killY: -4, fixedUpdate: noop, dispose: noop,
+        getSpawnPoints: n => Array.from({ length: n }, (_, i) => ({ position: at(1, i), yaw: 0 })),
+        camera: { mode: 'chase', rail: [at(0), at(100)], chase: { speed: () => 5, graceSec: 0, catchDistance: 6, maxLead: 8 } },
+      };
+    },
+  }, players, {
+    scene: new Scene(), camera: new CameraDirector(16 / 9), seed: 1,
+    art: { applyEnvironment: () => null, effects: { sparkle: noop, puff: noop } }, audio: { play: noop },
+    announce: noop, floatText: noop, feed: noop, haptic: noop,
+    statusChanged: (p: PlayerController) => statuses.push(p.id + '/' + p.status),
+  } as unknown as RuntimeServices);
+  await rt.load();
+  rt.fixedStep(1 / 60);
+  assert.equal(rt.chase!.progress, 0);
+  rt.startPlaying();
+  return { rt, players, statuses };
+}
+
+for (const kind of ['race', 'final'] as const) test(kind + ' catches current positions and checks the actual checkpoint before respawning', async t => {
+  const { rt, players: [leader, caught, safe, stale], statuses } = await load(kind);
+  t.after(() => rt.dispose());
+  leader.teleport(at(20));
+  caught.teleport(at(12, 1));
+  safe.teleport(at(10, 2));
+  stale.teleport(at(10, 3));
+  rt.fixedStep(1 / 60);
+  assert.equal(rt.chase!.catchLine, 6);
+  caught.teleport(at(5, 1));
+  safe.setCheckpoint(at(8, 2));
+  stale.setCheckpoint(at(7.9, 3));
+  safe.teleport(at(12, 2, -5));
+  stale.teleport(at(12, 3, -5));
+  leader.teleport(at(19));
+  // Keep the line exactly at six for the boundary check.
+  rt.instance!.camera.chase!.speed = () => 0;
+  rt.fixedStep(1 / 60);
+  assert.deepEqual(statuses, ['1/eliminated', '3/eliminated']);
+  assert(!caught.body.isEnabled());
+  assert.deepEqual(rt.framed(), [leader, safe]);
+  assert.equal(safe.progress, 8);
+  assert.equal(safe.falls, 1);
+  rt.finish(leader);
+  rt.fixedStep(1 / 60);
+  assert.equal(rt.phase, 'playing');
+  rt.finish(safe);
+  rt.fixedStep(1 / 60);
+  assert.equal(rt.endReason, 'done');
+});
+
+test('unattended chase scrolls without renders, ends on the last catch and stops', async t => {
+  const { rt } = await load('race', 1);
+  t.after(() => rt.dispose());
+  for (let i = 0; i < 120; i++) rt.fixedStep(1 / 60);
+  assert.equal(rt.endReason, 'done');
+  assert.equal(rt.elimOrder.length, 1);
+  assert(Math.abs(rt.elapsed - 1.4) < 0.02);
+  assert(Math.abs(rt.chase!.progress - 5 * rt.elapsed) < 1e-6);
+});

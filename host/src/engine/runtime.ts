@@ -58,7 +58,6 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   players: PlayerController[];
   readonly teams: Team[];
   elapsed = 0;
-  /** TODO(core): live chase state for camera.mode === 'chase'. */
   chase: RoundContext['chase'] = null;
 
   // runtime state
@@ -127,8 +126,11 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     }
     this.instance = inst;
     this.killY = inst.killY;
+    this.camera.setRound(inst.camera);
+    this.chase = this.camera.chase;
     const railPts = inst.camera.rail ?? inst.botPath;
-    if (railPts && railPts.length > 1) this.progressRail = new Rail(railPts);
+    if (this.camera.chase) this.progressRail = this.camera.chase.rail;
+    else if (railPts && railPts.length > 1) this.progressRail = new Rail(railPts);
     if (inst.camera.center) this.wanderCenter.copy(inst.camera.center);
     const spawns = inst.getSpawnPoints(this.players.length);
     this.players.forEach((p, i) => {
@@ -140,7 +142,6 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       for (const s of spawns) this.wanderCenter.add(s.position);
       this.wanderCenter.divideScalar(spawns.length);
     }
-    this.svc.camera.setRound(inst.camera);
     this.phase = 'intro';
   }
 
@@ -258,7 +259,8 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (this.phase === 'playing') p.falls++;
     const decision = this.instance?.onPlayerOut?.(p) ?? (this.def.kind === 'survival' ? 'eliminate' : 'respawn');
     this.sfx('splash', { volume: 0.7 });
-    if (decision === 'eliminate' && this.phase === 'playing') this.eliminate(p);
+    const unsafeCheckpoint = this.chase && this.camera.railProgress(p.checkpoint.position) < this.chase.catchLine + 2;
+    if (this.phase === 'playing' && (decision === 'eliminate' || unsafeCheckpoint)) this.eliminate(p);
     else if (p.status === 'playing' || p.status === 'waiting') this.respawn(p);
   }
 
@@ -295,6 +297,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       }
     }
     p.respawnAt(this.findFreeSpot(cp, p), yaw);
+    if (this.chase) p.progress = this.camera.railProgress(p.position);
   }
 
   findFreeSpot(around: THREE.Vector3, self: PlayerController): THREE.Vector3 {
@@ -346,8 +349,21 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     this.time += dt;
     if (this.phase === 'playing') this.elapsed += dt;
 
-    if (this.progressRail) {
-      for (const p of this.players) if (p.active) p.progress = Math.max(p.progress, this.progressRail.project(p.position).s);
+    // Resolve all falls against the same line, after every body's position is current.
+    const chase = this.camera.chase;
+    if (chase && this.phase === 'playing') {
+      let leader = 0;
+      for (const p of this.players) if (p.active) {
+        p.progress = chase.rail.project(p.position).s;
+        leader = Math.max(leader, p.progress);
+      }
+      chase.advance(dt, this.elapsed, leader);
+      for (const p of this.players) if (p.active && p.progress < chase.catchLine) this.eliminate(p);
+    }
+    for (const p of this.players) {
+      if (!p.active) continue;
+      if (p.position.y < this.killY) this.playerOut(p);
+      if (!chase && this.progressRail) p.progress = Math.max(p.progress, this.progressRail.project(p.position).s);
     }
 
     for (const [p, t] of this.hideAt) {
@@ -359,7 +375,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     }
 
     if (this.phase === 'playing') {
-      for (const p of this.svc.camera.stragglers(dt, this.framed())) this.respawn(p, true);
+      if (!chase) for (const p of this.camera.stragglers(dt, this.framed())) this.respawn(p, true);
       this.checkEnd();
     }
   }
@@ -371,7 +387,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (this.elapsed >= def.timeLimitSec) return this.end('time');
     const stillPlaying = this.players.filter((p) => p.status === 'playing').length;
     if (n > 0 && stillPlaying === 0) return this.end('done');
-    if (def.kind === 'race' || def.kind === 'final') {
+    if (!this.chase && (def.kind === 'race' || def.kind === 'final')) {
       const need = Math.max(1, Math.min(n, def.raceQualifyCount?.(n) ?? n));
       if (this.finishOrder.length >= need) return this.end('done');
     }

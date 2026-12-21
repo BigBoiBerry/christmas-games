@@ -85,20 +85,26 @@ function build(ctx: RoundContext): RoundInstance {
 
   // ---- Norwegian shore ---------------------------------------------------------------------
   const disposed = { value: false };
-  const addProp = (name: Parameters<typeof art.prop>[0], x: number, y: number, z: number, s: number, faceCentre = false, shadow = true, yaw = 0) => {
+  type Prop = Parameters<typeof art.prop>[0];
+  // Repeated props are batched into one InstancedMesh per prop type (draw-call budget).
+  const batches = new Map<Prop, THREE.Matrix4[]>();
+  const _q = new THREE.Quaternion();
+  const _up = new THREE.Vector3(0, 1, 0);
+  const batch = (name: Prop, x: number, y: number, z: number, s: number, faceCentre: boolean) => {
+    const yaw = faceCentre ? Math.atan2(-x, -z) : 0;
+    const m = new THREE.Matrix4().compose(V(x, y, z), _q.setFromAxisAngle(_up, yaw), V(s, s, s));
+    const list = batches.get(name) ?? [];
+    list.push(m);
+    batches.set(name, list);
+  };
+  const addSingle = (name: Prop, x: number, y: number, z: number, s: number, yaw = 0) => {
     art
       .prop(name)
       .then((o) => {
         if (disposed.value) return;
         o.position.set(x, y, z);
         o.scale.setScalar(s);
-        o.rotation.y = faceCentre ? Math.atan2(-x, -z) + yaw : yaw;
-        o.traverse((m) => {
-          if ((m as THREE.Mesh).isMesh) {
-            m.castShadow = shadow;
-            m.receiveShadow = true;
-          }
-        });
+        o.rotation.y = yaw;
         root.add(o);
       })
       .catch(() => {});
@@ -106,9 +112,9 @@ function build(ctx: RoundContext): RoundInstance {
   // Polar placement around the lake: angle measured from +X towards +Z, so the BACK of the lake
   // (behind the arena camera's view) is around -PI/2 and the camera side around +PI/2.
   const polar = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
-  const place = (name: Parameters<typeof art.prop>[0], a: number, r: number, s = 1, face = true, shadow = true) => {
+  const place = (name: Prop, a: number, r: number, s = 1, face = true) => {
     const [x, z] = polar(a, BANK_R + r);
-    addProp(name, x, SHORE_Y, z, s, face, shadow);
+    batch(name, x, SHORE_Y, z, s, face);
   };
   const BACK = -Math.PI / 2;
 
@@ -133,23 +139,32 @@ function build(ctx: RoundContext): RoundInstance {
     ['pine-tree-snowy', BACK - 3.2, 5.8, 1.7],
     ['pine-tree-snowy', BACK + 3.4, 6.2, 1.7],
   ];
-  for (const [n, a, r, s] of trees) place(n as 'pine-tree-snowy', a, r, s);
+  for (const [n, a, r, s] of trees) place(n as Prop, a, r, s);
   // Julenek (oat sheaves for the birds), lanterns, nisser and a kick-sled along the shore.
   place('julenek', BACK - 0.2, 1.8, 1.0);
   place('julenek', BACK + 0.55, 1.6, 0.95);
-  place('nisse', BACK + 0.12, 1.5, 1.7, true, false);
-  place('nisse', BACK - 0.85, 1.4, 1.6, true, false);
-  place('kicksled', BACK + 1.35, 1.2, 1.5, false, false);
-  place('rock-snowy', BACK - 1.7, 1.8, 1.2, false, false);
-  place('rock-snowy', BACK + 2.2, 1.6, 1.1, false, false);
+  place('nisse', BACK + 0.12, 1.5, 1.7);
+  place('nisse', BACK - 0.85, 1.4, 1.6);
+  place('kicksled', BACK + 1.35, 1.2, 1.5, false);
+  place('rock-snowy', BACK - 1.7, 1.8, 1.2, false);
+  place('rock-snowy', BACK + 2.2, 1.6, 1.1, false);
   const lamps = [BACK - 1.1, BACK - 0.25, BACK + 0.6, BACK + 1.45, Math.PI / 2 - 0.95, Math.PI / 2 + 0.95, 0.2, Math.PI - 0.2];
-  for (const a of lamps) place('lantern', a, 0.4, 2.0, false, false);
+  for (const a of lamps) place('lantern', a, 0.4, 2.0, false);
   // Flag garlands strung between lamp posts on the far shore.
   for (const a of [BACK - 0.7, BACK + 1.0]) {
     const [cx, cz] = polar(a, BANK_R + 0.9);
-    addProp('lamp-post', cx - 2.2, SHORE_Y, cz, 1, false, false);
-    addProp('lamp-post', cx + 2.2, SHORE_Y, cz, 1, false, false);
-    addProp('flag-garland', cx, SHORE_Y + 3.3, cz, 1, false, false);
+    batch('lamp-post', cx - 2.2, SHORE_Y, cz, 1, false);
+    batch('lamp-post', cx + 2.2, SHORE_Y, cz, 1, false);
+    addSingle('flag-garland', cx, SHORE_Y + 3.3, cz, 1);
+  }
+  for (const [name, transforms] of batches) {
+    art
+      .propInstanced(name, transforms)
+      .then((o) => {
+        if (disposed.value) return;
+        root.add(o);
+      })
+      .catch(() => {});
   }
 
   // ---- captions + state --------------------------------------------------------------------

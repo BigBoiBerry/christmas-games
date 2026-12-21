@@ -522,7 +522,7 @@ export class ShowDirector {
       this.d.camera.spotlight(champ, rt.def.id === 'star-on-top'
         ? { offset: new THREE.Vector3(1.4, 2.6, 5.2) } : undefined);
       champ.visual.emote('celebrate');
-      this.d.ui.announce(`${champ.profile.name} wins the star!`, this.outroLen - 0.6);
+      this.d.ui.announce(`${champ.profile.name} ${rt.def.id === 'star-on-top' ? 'wins the star' : 'takes the crown'}!`, this.outroLen - 0.6);
       return;
     }
     this.d.ui.announce(pickLine('round-over'), Math.min(2, this.D.outro - 0.4));

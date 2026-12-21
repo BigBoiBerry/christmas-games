@@ -81,12 +81,14 @@ export class HostNet {
       if (this.ws !== ws) return;
       this.ws = null;
       // A replacement TV must not enter a reconnect fight with the original tab.
-      if (event.code === 4001 || event.code === 4004) {
+      if (event.code === 4001) {
         this.closed = true;
-        this.setState(event.code === 4001 ? 'replaced' : 'room-required');
+        this.setState('replaced');
         return;
       }
-      this.setState(this.everConnected ? 'connecting' : 'offline');
+      // A code-less TV may adopt the room once its previous host goes offline.
+      if (event.code === 4004) this.setState('room-required');
+      else this.setState(this.everConnected ? 'connecting' : 'offline');
       this.scheduleRetry();
     };
     ws.onerror = () => {

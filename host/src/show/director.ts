@@ -154,7 +154,7 @@ export class ShowDirector {
       connecting: 'Reconnecting to server…',
       offline: this.d.params.offline ? 'Offline mode' : 'Server not reachable — offline mode',
       replaced: 'Another TV tab took over. Close this tab.',
-      'room-required': 'Room already open. Add ?room=ABCD to the TV URL using the code in the terminal.',
+      'room-required': 'Room already open. Retrying… Use ?room=ABCD with the code in the terminal to take over.',
     };
     this.d.ui.setNetStatus(messages[s]);
     if (s !== 'online') for (const input of this.d.roster.netInputs.values()) input.reset();

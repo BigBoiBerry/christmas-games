@@ -4,11 +4,16 @@ import type { RoundContext } from '../types';
 import { WATER_Y } from './arena';
 import type { ModelKit } from './models';
 
+// Grimstad harbour at Christmas: white Sørlandet houses up the shore, red sea sheds (sjøbuer) at the
+// waterline, a rowboat and a little sailboat moored by the dock (Terje Vigen's brygge).
 const props = [
-  ['red-cabin', 6.65, -0.19, 14, 0.57, 3.03],
-  ['red-cabin', -6.65, -0.12, 14.3, 0.49, 3.36],
-  ['red-cabin', -9.8, -0.06, 15.35, 0.37, 3.12],
+  ['white-house', 6.9, -0.12, 14.6, 0.46, 3.03],
+  ['white-house', -10.3, 0.0, 16.0, 0.4, 3.12],
+  ['white-house', 13.4, 0.1, 16.4, 0.38, 2.9],
+  ['boathouse', -6.4, -0.2, 13.0, 0.55, 3.3],
+  ['boathouse', 10.1, -0.2, 12.9, 0.5, 2.95],
   ['rowboat', 7.65, WATER_Y - 0.06, 3.38, 0.95, 0.63],
+  ['sailboat', -11.2, WATER_Y - 0.21, 8.6, 0.6, 0.35],
   ['lantern', 5.77, 0.45, -4.09, 0.9, 0.1],
   ['lantern', -5.78, 0.45, 6.24, 0.9, 0.3],
   ['flag-garland', 3.65, 1.31, 12.18, 0.74, 0],
@@ -62,10 +67,11 @@ function addShore(ctx: RoundContext, kit: ModelKit, material: THREE.Material) {
   const coastPositions: number[] = [];
   const coastColors: number[] = [];
   const coastIndices: number[] = [];
+  // Smooth pink-grey granite (svaberg) at the waterline, snow above.
   const bands = [
-    [-0.37, -1.49, '#506375'],
-    [0.44, -0.52, '#667987'],
-    [1.15, -0.20, '#c5d4df'],
+    [-0.37, -1.49, '#5a5250'],
+    [0.44, -0.52, '#8a7d78'],
+    [1.15, -0.20, '#b3a49c'],
     [2.55, -0.14, '#d6e0e7'],
     [4.6, 0.01, '#b4c9dc'],
     [6.7, 0.18, '#a2bbc9'],
@@ -80,7 +86,9 @@ function addShore(ctx: RoundContext, kit: ModelKit, material: THREE.Material) {
     const shore = 11.42 + Math.sin(x * 0.42) * 0.74 + Math.sin(x * 1.16) * 0.22;
     for (const [j, [depth, y, color]] of bands.entries()) {
       const rise = j < 3 ? 0.12 : j < 6 ? 0.35 : 0.74 + j * 0.063;
-      coastPositions.push(x, y + Math.sin(i * 2.91 + j * 0.8) * rise, shore + depth + Math.sin(i * 0.73 + j) * 0.2);
+      // rounded hills up the back instead of a jagged crest
+      const wave = j < 6 ? Math.sin(i * 2.91 + j * 0.8) : 0.6 * Math.sin(i * 0.42 + j * 0.9) + 0.4 * Math.sin(i * 0.17 + 1.3);
+      coastPositions.push(x, y + wave * rise, shore + depth + Math.sin(i * 0.73 + j) * 0.2);
       tint.set(color).multiplyScalar(0.91 + 0.12 * Math.sin(i * 17.2 + j));
       tint.toArray(coastColors, coastColors.length);
       if (i === 0 || j === 0) continue;

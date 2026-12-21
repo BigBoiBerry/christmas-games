@@ -27,8 +27,10 @@ const QUALITY = (q.get('quality') ?? 'medium') as Quality;
 const N = Number(q.get('n') ?? 8);
 const FIXED_T = q.has('t') ? Number(q.get('t')) : null;
 const FX = q.get('fx') === '1';
-const LINEUP = q.get('lineup') === '1' || CAM.startsWith('lineup');
-const PRESETS: EnvironmentPreset[] = ['lobby', 'snowy-day', 'workshop', 'frozen-lake-dusk', 'village-night', 'starry-night', 'fjord-dock', 'mountain-farm'];
+const LINEUP = q.get('lineup') === '1' || CAM.startsWith('lineup') || CAM.startsWith('coast');
+const PRESETS: EnvironmentPreset[] = ['lobby', 'snowy-day', 'workshop', 'frozen-lake-dusk', 'village-night', 'starry-night', 'fjord-dock', 'mountain-farm', 'skerry-coast', 'white-town'];
+// Sørlandet coast props (?cam=coast | coast-close | coast-wide)
+const COAST = CAM.startsWith('coast');
 // Norwegian props, shown in a lineup (?cam=lineup | lineup-close | lineup-big)
 const LINEUP_SMALL: PropName[] = ['lantern', 'paper-star', 'cheese-wheel', 'ring-cake', 'gingerbread-house', 'nisse', 'julebukk', 'kicksled', 'wooden-sign', 'rowboat', 'julenek'];
 const LINEUP_BIG: PropName[] = ['birch-tree', 'troll', 'stabbur', 'red-cabin', 'flag-garland'];
@@ -69,7 +71,10 @@ function cyl(mat: MaterialName, r: number, h: number, x: number, y: number, z: n
 }
 
 // Course runs toward -Z; the camera sits at -Z looking back (+Z) at the faces.
-box('snow', LINEUP ? 40 : 26, 2, LINEUP ? 44 : 30, 0, -1, 4, 4); // main snowy platform, top at y=0
+if (COAST) {
+  box('snow', 70, 2, 34, 0, -1, 21, 4); // shore (top at y=0, from z=4 back)
+  box('water', 70, 0.1, 40, 0, -0.65, -16, 8); // sea in front
+} else box('snow', LINEUP ? 40 : 26, 2, LINEUP ? 44 : 30, 0, -1, 4, 4); // main snowy platform, top at y=0
 if (!LINEUP) buildCourse();
 function buildCourse() {
 box('packed-snow', 5, 0.06, 30, 0, 0.03, 4, 3); // the trodden path
@@ -139,7 +144,32 @@ GIFTS.forEach(([c, r], i) => {
 }
 
 // props: an arc behind the characters, plus a few framing the course
+async function placeCoast() {
+  await kit.preload(['lighthouse', 'white-house', 'boathouse', 'stone-church', 'pharmacy-house', 'skerry', 'sailboat', 'signal-flag']);
+  const put = async (name: PropName, x: number, y: number, z: number, ry = Math.PI, s = 1) => {
+    const o = await kit.prop(name);
+    o.position.set(x, y, z);
+    o.rotation.y = ry;
+    o.scale.setScalar(s);
+    root.add(o);
+    return o;
+  };
+  // front row: skerries with a signal flag + sailboat; back row: the buildings
+  await put('skerry', -9, -0.6, -2, 0.4);
+  await put('skerry', -2.5, -0.6, -3, 2.0);
+  (await put('signal-flag', -2.5, 0.45, -3, Math.PI * 0.75)).getObjectByName('cloth');
+  const flag2 = await put('signal-flag', -9, 0.45, -2, Math.PI);
+  ((flag2.getObjectByName('cloth') as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set('#2e7bd6');
+  await put('sailboat', 4, 0, -3.5, Math.PI * 0.6);
+  await put('boathouse', 11, 0, 0, Math.PI * 0.85);
+  await put('white-house', -12, 0, 9, Math.PI);
+  await put('pharmacy-house', -1, 0, 10, Math.PI * 1.15);
+  await put('lighthouse', 9, 0, 14, Math.PI * 1.1);
+  await put('stone-church', -22, 0, 30, Math.PI * 0.85);
+}
+
 async function placeLineup() {
+  if (COAST) return placeCoast();
   await kit.preload([...LINEUP_SMALL, ...LINEUP_BIG, 'stave-church']);
   const put = async (name: PropName, x: number, y: number, z: number, ry = Math.PI) => {
     const o = await kit.prop(name);
@@ -213,6 +243,9 @@ function setCam() {
     lineup: [new THREE.Vector3(0, 5, -16), new THREE.Vector3(0, 2.2, 4), 55],
     'lineup-close': [new THREE.Vector3(0, 1.6, -9.5), new THREE.Vector3(0, 0.6, -3.5), 62],
     'lineup-big': [new THREE.Vector3(-1, 3.5, -7), new THREE.Vector3(-1, 2.6, 5), 70],
+    coast: [new THREE.Vector3(0, 9, -24), new THREE.Vector3(0, 4.5, 8), 55],
+    'coast-close': [new THREE.Vector3(-2, 3, -13), new THREE.Vector3(-2, 0.8, -2), 55],
+    'coast-wide': [new THREE.Vector3(10, 16, -42), new THREE.Vector3(0, 4, 20), 55],
   };
   const [p, l, fov] = shots[CAM] ?? shots.front;
   camera.position.copy(p);
@@ -235,7 +268,7 @@ const link = (k: string, v: string) => {
 };
 hud.innerHTML =
   `<div>${PRESETS.map((p) => `<a href="${link('preset', p)}">${p === PRESET ? `<b>${p}</b>` : p}</a>`).join('')}</div>` +
-  `<div>${['front', 'wide', 'hero', 'props', 'sky', 'lineup', 'lineup-close', 'lineup-big'].map((c) => `<a href="${link('cam', c)}">${c}</a>`).join('')} · ${['low', 'medium', 'high'].map((c) => `<a href="${link('quality', c)}">${c}</a>`).join('')} · <a href="${link('fx', FX ? '0' : '1')}">fx</a></div>` +
+  `<div>${['front', 'wide', 'hero', 'props', 'sky', 'lineup', 'lineup-close', 'lineup-big', 'coast', 'coast-close', 'coast-wide'].map((c) => `<a href="${link('cam', c)}">${c}</a>`).join('')} · ${['low', 'medium', 'high'].map((c) => `<a href="${link('quality', c)}">${c}</a>`).join('')} · <a href="${link('fx', FX ? '0' : '1')}">fx</a></div>` +
   `<div id="stats"></div><div style="opacity:.6">materials: ${Object.keys(RECIPES).length} · props: ${PROP_NAMES.length}</div>`;
 const statsEl = document.getElementById('stats')!;
 

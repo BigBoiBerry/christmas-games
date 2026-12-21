@@ -88,6 +88,28 @@ function build(ctx: RoundContext): RoundInstance {
     });
   }
 
+  // ---- Lillesand shore (scenery only) ------------------------------------------------------
+  // Granite rim where the snowy shore ends, and the open (frozen-over) bay beyond it at the
+  // art kit's water level, dotted with skerries.
+  const rimMat = art.material('packed-snow', { color: '#8f8580', tileSize: 3 }).clone();
+  rimMat.side = THREE.DoubleSide;
+  owned.push(rimMat);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(46, 47.6, 4.2, 96, 1, true), rimMat);
+  rim.position.y = SHORE_Y - 2.1;
+  root.add(rim);
+  owned.push(rim.geometry);
+  const ud = ctx.scene.userData;
+  const prevGround = ud.artGroundY;
+  const envGround = WATER_Y + 1.2;
+  ud.artGroundY = envGround;
+  owned.push({
+    dispose() {
+      if (ud.artGroundY !== envGround) return;
+      if (prevGround === undefined) delete ud.artGroundY;
+      else ud.artGroundY = prevGround;
+    },
+  });
+
   // ---- Norwegian shore ---------------------------------------------------------------------
   const disposed = { value: false };
   type Prop = Parameters<typeof art.prop>[0];
@@ -123,14 +145,27 @@ function build(ctx: RoundContext): RoundInstance {
   };
   const BACK = -Math.PI / 2;
 
-  // The village across the lake (what the camera sees behind the action).
-  place('red-cabin', BACK - 0.55, 5.5, 1.25);
-  place('stabbur', BACK + 0.2, 4.2, 1.15);
-  place('red-cabin', BACK + 0.95, 6.5, 1.15);
-  place('stabbur', BACK - 1.35, 5.2, 1.1);
-  place('red-cabin', BACK + 1.75, 7.0, 1.0); // right flank
+  // Lillesand across the bay (what the camera sees behind the action): white houses up the shore,
+  // red sea sheds at the waterline, a sailboat frozen in, and a small Saltholmen-style lighthouse
+  // on the right flank.
+  place('white-house', BACK - 0.55, 7.0, 0.8);
+  place('white-house', BACK + 0.2, 7.5, 0.86);
+  place('white-house', BACK + 0.95, 7.0, 0.8);
+  place('white-house', BACK - 1.35, 6.5, 0.76);
+  place('boathouse', BACK - 0.9, 1.6, 0.85);
+  place('boathouse', BACK + 0.58, 1.6, 0.85);
+  {
+    const [x, z] = polar(BACK + 1.0, BANK_R + 0.9);
+    batch('sailboat', x, SHORE_Y - 0.45, z, 0.9, false);
+  }
+  {
+    // lighthouse: tower toward the lake, keeper's house trailing off to the right
+    const [x, z] = polar(BACK + 1.75, BANK_R + 6.5);
+    const yaw = -(BACK + 1.75);
+    batches.set('lighthouse', [new THREE.Matrix4().compose(V(x, SHORE_Y, z), _q.setFromAxisAngle(_up, yaw), V(0.55, 0.55, 0.55))]);
+  }
   // Lanterns along the shore. (Props are batched one InstancedMesh per material and prop type, and
-  // every type costs draw calls in both the main and shadow pass, so the shore stays at 3 types.)
+  // every type costs draw calls in both the main and shadow pass; the far shore casts no shadows.)
   const lamps = [BACK - 1.1, BACK - 0.25, BACK + 0.6, BACK + 1.45, Math.PI / 2 - 0.95, Math.PI / 2 + 0.95, 0.2, Math.PI - 0.2];
   for (const a of lamps) place('lantern', a, 0.4, 2.0, false);
   for (const [name, transforms] of batches) {
@@ -138,6 +173,7 @@ function build(ctx: RoundContext): RoundInstance {
       .propInstanced(name, transforms)
       .then((o) => {
         if (disposed.value) return;
+        if (name !== 'lantern') o.traverse((m) => (m.castShadow = false));
         root.add(o);
       })
       .catch(() => {});
@@ -293,11 +329,7 @@ const thinIce: RoundDefinition = {
   tagline: 'Every floe you touch drops in a second. Be the last one dry!',
   howTo: 'KEEP HOPPING! Any ice you touch cracks and falls a moment later. Jump to fresh floes and outlast everyone.',
   environment: 'frozen-lake-dusk',
-  props: [
-    'red-cabin',
-    'stabbur',
-    'lantern',
-  ],
+  props: ['white-house', 'boathouse', 'sailboat', 'lighthouse', 'lantern'],
   timeLimitSec: 100,
   survivorsToWin: () => 1,
   create: (ctx) => build(ctx),

@@ -1,5 +1,6 @@
-// Village square backdrop for Present Panic: floor, border walls, lamp posts + fairy lights,
-// Norwegian cabins + stabbur, a big Christmas tree, pines, and the central snowman. Everything is merged or
+// Town square backdrop for Present Panic (Grimstad at Christmas): floor, border walls, lamp posts +
+// fairy lights, rows of white Sørlandet houses with the old pharmacy on the corner, a big Christmas
+// tree, pines, and the central snowman. Everything is merged or
 // instanced (a handful of draw calls). Colliders live here too (floor, boundary, snowman).
 import * as THREE from 'three';
 import type { PropName } from '../../art/types';
@@ -30,6 +31,15 @@ export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
   physics.addStatic(R.ColliderDesc.cuboid(0.5, wallH, HZ + 3), { position: V(HX + 0.5, wallH, 0) });
   // Snowman in the middle: a ball collider so presents roll off instead of resting on top.
   physics.addStatic(R.ColliderDesc.ball(0.95).setFriction(0.3), { position: V(0, 0.95, 0) });
+
+  // ---- env framing: pin the art kit's play area + ground (pooled meshes far below the square
+  // would otherwise drag the background town ~40 m down under the snow) --------------------
+  const ud = ctx.scene.userData;
+  const prevArea = ud.artPlayArea;
+  const prevGround = ud.artGroundY;
+  const playArea = new THREE.Box3(V(-HX - 13, -0.5, -HZ - 14), V(HX + 13, 6, HZ + 8));
+  ud.artPlayArea = playArea;
+  ud.artGroundY = -0.12;
 
   // ---- ground ----------------------------------------------------------------------------
   const snowMat = art.material('snow', { tileSize: 6 });
@@ -143,41 +153,41 @@ export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
   const bulbs = instanced(root, new THREE.SphereGeometry(0.1, 6, 5), bulbMat, bulbM, { colors: bulbC });
   const bulbBase = bulbC.map((c) => c.clone());
 
-  // ---- Norwegian village: falu-red cabins + stabbur storehouses (instanced art props) -----------
+  // ---- Grimstad town: white Sørlandet houses, a few red ones, the old pharmacy (instanced props) --
   const cabinM: THREE.Matrix4[] = [];
-  const stabburM: THREE.Matrix4[] = [];
-  const starM: THREE.Matrix4[] = [];
+  const whiteM: THREE.Matrix4[] = [];
+  const pharmacyM: THREE.Matrix4[] = [];
   const birchM: THREE.Matrix4[] = [];
   const lanternM: THREE.Matrix4[] = [];
   const julenekM: THREE.Matrix4[] = [];
   const nisseM: THREE.Matrix4[] = [];
   const hm = new THREE.Matrix4();
   const rotQ = new THREE.Quaternion();
-  const building = (kind: 'cabin' | 'stabbur', x: number, z: number, yaw: number, s: number) => {
+  // White houses carry their own advent stars + candle arches in the windows.
+  const building = (kind: 'white' | 'red' | 'pharmacy', x: number, z: number, yaw: number, s: number) => {
     hm.compose(V(x, 0, z), rotQ.setFromEuler(new THREE.Euler(0, yaw, 0)), V(s, s, s));
-    (kind === 'cabin' ? cabinM : stabburM).push(hm.clone());
-    if (kind !== 'cabin') return;
-    // Paper advent stars in the front windows (cabin front = local +Z, windows at x = ±1.85, y = 1.85).
-    for (const wx of [-1.85, 1.85]) {
-      starM.push(hm.clone().multiply(matrix([wx, 1.85 - 0.27, 2.2 + 0.2], undefined, 0.9)));
-    }
+    (kind === 'white' ? whiteM : kind === 'red' ? cabinM : pharmacyM).push(hm.clone());
   };
-  const kinds = ['cabin', 'stabbur', 'cabin', 'cabin', 'stabbur'] as const;
-  // back row (fronts face the square, +Z)
+  const kinds = ['white', 'white', 'red', 'white', 'white'] as const;
+  // back row (fronts face the square, +Z); the old pharmacy stands on the corner left of the tree
   {
     let i = 0;
-    for (let x = -29; x <= 29; x += 7.3) {
-      if (Math.abs(x) < 4.6) continue;
+    for (let x = -30; x <= 30; x += 8.4) {
+      if (Math.abs(x) < 5) continue;
+      if (Math.abs(x + 13.2) < 0.5) {
+        building('pharmacy', x, -HZ - 8.0, 0.08, 1.0);
+        continue;
+      }
       const k = kinds[i++ % kinds.length];
-      building(k, x + (rnd() - 0.5) * 0.6, -HZ - 8.6 - rnd() * 0.8, (rnd() - 0.5) * 0.12, k === 'cabin' ? 1.0 + rnd() * 0.1 : 1.2 + rnd() * 0.2);
+      building(k, x + (rnd() - 0.5) * 0.6, -HZ - 8.6 - rnd() * 0.8, (rnd() - 0.5) * 0.08, k === 'white' ? 0.82 + rnd() * 0.08 : 1.0 + rnd() * 0.1);
     }
   }
   // side rows (fronts face the square)
   for (const sgn of [-1, 1]) {
     let i = sgn < 0 ? 1 : 3;
-    for (let z = -8.5; z <= 12; z += 7.3) {
+    for (let z = -8.5; z <= 14; z += 8.4) {
       const k = kinds[i++ % kinds.length];
-      building(k, sgn * (HX + 8.6 + rnd() * 0.8), z + (rnd() - 0.5) * 0.6, sgn * (Math.PI / 2) + (rnd() - 0.5) * 0.12, k === 'cabin' ? 1.0 + rnd() * 0.1 : 1.2 + rnd() * 0.2);
+      building(k, sgn * (HX + 8.6 + rnd() * 0.8), z + (rnd() - 0.5) * 0.6, -sgn * (Math.PI / 2) + (rnd() - 0.5) * 0.08, k === 'white' ? 0.82 + rnd() * 0.08 : 1.0 + rnd() * 0.1);
     }
   }
   // birches filling the gaps
@@ -195,7 +205,7 @@ export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
     nisseM.push(matrix([sgn * 11.5, 0, -HZ - 1.7], [0, rnd() * 0.5, 0], 1.7));
   }
   const propSets: [PropName, THREE.Matrix4[]][] = [
-    ['red-cabin', cabinM], ['stabbur', stabburM], ['paper-star', starM], ['birch-tree', birchM],
+    ['red-cabin', cabinM], ['white-house', whiteM], ['pharmacy-house', pharmacyM], ['birch-tree', birchM],
     ['lantern', lanternM], ['julenek', julenekM], ['nisse', nisseM], ['flag-garland', flagM],
   ];
   const built = await Promise.all(propSets.filter(([, m]) => m.length).map(([n, m]) => art.propInstanced(n, m)));
@@ -299,6 +309,12 @@ export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
     },
     dispose() {
       for (const m of owned) m.dispose();
+      if (ud.artPlayArea === playArea) {
+        if (prevArea === undefined) delete ud.artPlayArea;
+        else ud.artPlayArea = prevArea;
+        if (prevGround === undefined) delete ud.artGroundY;
+        else ud.artGroundY = prevGround;
+      }
     },
   };
 }

@@ -17,8 +17,8 @@ const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 const START_GRACE = 0.9; // seconds in which fresh touches get a longer fuse (everybody starts on a floe)
 const START_GRACE_MULT = 1.7;
-const MELT_START = 14;
-const MELT_RATE = 0.4; // metres of ice lost per second, inward from the shore
+const MELT_START = 22;
+const MELT_RATE = 0.36; // metres of ice lost per second, inward from the shore
 const MELT_MIN_R = 4;
 
 function build(ctx: RoundContext): RoundInstance {
@@ -39,6 +39,7 @@ function build(ctx: RoundContext): RoundInstance {
     crackTexture: crackTex,
   });
 
+  (window as unknown as { __thinIce?: IceField }).__thinIce = field; // DEBUG
   // ---- water -------------------------------------------------------------------------------
   const waterMat = new THREE.MeshStandardMaterial({
     map: waterTex,

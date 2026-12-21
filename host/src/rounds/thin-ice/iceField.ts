@@ -13,17 +13,17 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 17; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 16; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
 
 const OUTER_R = LAKE_R - 0.05; // floes stay inside this radius
-const SEP_MIN = 1.3; // site separation range: small (tight) .. large (roomy) regions of the lake
-const SEP_MAX = 2.0;
+const SEP_MIN = 1.05; // site separation range: small (tight) .. large (roomy) regions of the lake
+const SEP_MAX = 1.7;
 const SITE_DROP = 0.07; // sites removed so some cells stay open-water leads
-const MIN_AREA = 1.1; // floes smaller than this (m^2) are left as open water
-const MIN_INR = 0.42; // ...or narrower than this (inradius, m)
+const MIN_AREA = 0.75; // floes smaller than this (m^2) are left as open water
+const MIN_INR = 0.3; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
 export const FALL_DELAY = 1.0; // seconds from first touch until the floe gives way
@@ -357,6 +357,7 @@ export class IceField {
   private meltRadius = Infinity;
   private readonly targetCache = new Map<string, { tile: number; until: number }>();
   private clock = 0;
+  private frame = 0;
 
   constructor(deps: IceFieldDeps) {
     this.deps = deps;
@@ -372,7 +373,7 @@ export class IceField {
     const accepted: P[] = [];
     const rMinSite = 0;
     const rMaxSite = OUTER_R - 0.15;
-    for (let attempt = 0; attempt < 7000; attempt++) {
+    for (let attempt = 0; attempt < 16000; attempt++) {
       const r = Math.sqrt(rMinSite * rMinSite + rng() * (rMaxSite * rMaxSite - rMinSite * rMinSite));
       const a = rng() * Math.PI * 2;
       const x = Math.cos(a) * r;
@@ -438,7 +439,7 @@ export class IceField {
       const cell = voronoiCell(accepted, si);
       if (cell.length < 3) continue;
       const foot = clipFootprint(cell, OUTER_R, 0);
-      if (foot.length < 3 || Math.abs(signedArea(foot)) < MIN_AREA * 1.1) continue;
+      if (foot.length < 3 || Math.abs(signedArea(foot)) < MIN_AREA * 1.15) continue;
       if (signedArea(foot) < 0) foot.reverse();
 
       const gaps = foot.map(() => {
@@ -761,8 +762,11 @@ export class IceField {
     const colArr = (this.iceGeo.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
     const base = this.basePos;
     const me = _m.elements;
+    this.frame++;
     for (const t of this.tiles) {
       if (t.settled) continue; // gone for good: pose already written, decal hidden
+      // Untouched floes only bob a hair: refresh them every few frames to keep the sync cheap.
+      if (!t.touched && t.state === 'solid' && (this.frame + t.i) % 4 !== 0 && this.frame > 4) continue;
       const sunk = t.state === 'sinking' || t.state === 'gone';
       const shrink = 1;
       const k = Math.min(1, t.damage);
@@ -945,9 +949,10 @@ export class IceField {
       if (from && this.gapBetween(from, t) > 3.1) continue; // not jumpable
       let open = 0;
       for (const nb of t.neighbors) if (this.tiles[nb].state === 'solid' && !this.tiles[nb].touched) open++;
-      let score = -d * 0.5 + Math.min(open, 5) * 0.55 - t.occupants * 3 + t.seed * 0.5;
-      // Stay with the pack: the camera has to keep everybody's face in frame.
-      score -= t.dist * 0.05;
+      let score = -d * 0.35 + Math.min(open, 5) * 0.5 - t.occupants * 3 + t.seed * 0.5;
+      // Work the middle of the lake first and keep off the rim: the pack stays together (faces
+      // in frame) and nobody digs themselves into a corner.
+      score -= Math.max(0, t.dist - 5) * 0.32;
       if (t.dist > this.meltRadius - 1.5) score -= 20;
       for (const [id, c] of this.targetCache) if (id !== p.id && c.tile === t.i && now < c.until) score -= 3.5;
       cands.push({ t, s: score });

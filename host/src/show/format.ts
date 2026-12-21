@@ -33,6 +33,8 @@ export interface RoundResult {
   index: number;
   total: number;
   isFinal: boolean;
+  /** On timeout the last caught can win the crown even with runners still on course. */
+  chaseWinnerId?: PlayerId;
   /** Sorted by place. Only participants. */
   placements: PlayerResult[];
   teams: TeamResult[];
@@ -82,6 +84,10 @@ const PLACE_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 export const FINAL_MULTIPLIER = 2;
 export const FINAL_WIN_BONUS = 10;
 
+function wonRound(result: RoundResult, r: PlayerResult) {
+  return result.chaseWinnerId !== undefined ? result.chaseWinnerId === r.playerId : r.place === 1 && r.outcome !== 'dnf';
+}
+
 export const pointsFormat: ShowFormat = {
   id: 'points',
   name: 'Points',
@@ -94,7 +100,7 @@ export const pointsFormat: ShowFormat = {
       let note: string | undefined;
       if (result.isFinal) {
         pts *= FINAL_MULTIPLIER;
-        if (r.place === 1 && r.outcome !== 'dnf') {
+        if (wonRound(result, r)) {
           pts += FINAL_WIN_BONUS;
           note = 'Crown bonus';
         }
@@ -105,7 +111,7 @@ export const pointsFormat: ShowFormat = {
   },
   crown(result) {
     if (!result.isFinal) return null;
-    const w = result.placements.find((r) => r.place === 1 && r.outcome !== 'dnf');
+    const w = result.placements.find((r) => wonRound(result, r));
     return w?.playerId ?? null;
   },
   rank(standings) {
@@ -130,7 +136,7 @@ export function applyAwards(format: ShowFormat, standings: StandingsTable, resul
     s.points += a.points;
     s.lastPoints = a.points;
   }
-  for (const r of result.placements) if (r.place === 1 && r.outcome !== 'dnf') {
+  for (const r of result.placements) if (wonRound(result, r)) {
     const s = standings.get(r.playerId);
     if (s) s.wins++;
   }

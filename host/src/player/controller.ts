@@ -20,8 +20,6 @@ export interface PlayerWorld {
   /** False during intro/countdown/results: players stand still. */
   readonly controlEnabled: boolean;
   readonly players: readonly PlayerController[];
-  readonly killY: number;
-  playerOut(p: PlayerController): void;
   findFreeSpot(around: THREE.Vector3, self: PlayerController): THREE.Vector3;
   sfx(name: SfxName, opts?: { volume?: number; rate?: number }): void;
   puff(at: THREE.Vector3, opts?: { color?: THREE.ColorRepresentation; size?: number }): void;
@@ -82,7 +80,7 @@ export class PlayerController implements PhysPlayer {
   checkpoint = { position: new THREE.Vector3(), yaw: 0 };
   /** Set by core for UI: was this player hidden after finishing/elimination? */
   hidden = false;
-  /** Max progress along the course (rail arc length), maintained by the runtime. */
+  /** Rail distance in metres. Current in a chase, furthest reached in other rounds. */
   progress = 0;
 
   private w: PlayerWorld | null = null;
@@ -775,8 +773,6 @@ export class PlayerController implements PhysPlayer {
     } else {
       this.airTime += dt;
     }
-
-    if (this.position.y < w.killY && this.active) w.playerOut(this);
   }
 
   private groundCheck() {

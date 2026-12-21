@@ -99,7 +99,7 @@ function build(ctx: RoundContext): RoundInstance {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 5), darkStraw); pole.position.y = 0.7; flag.add(pole);
   const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 0.04), red); cloth.position.set(0.32, 1.35, 0); flag.add(cloth);
   let waves: Wave[] = [];
-  let nextWave = 4.5;
+  let nextWave = 7;
   let number = 0;
   let now = 0;
   let started = false;
@@ -121,7 +121,7 @@ function build(ctx: RoundContext): RoundInstance {
     if (time >= 18 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
     ctx.audio.play('jingle', { volume: 0.7, rate: 1.25 });
     ctx.fx.announce(time < 10 ? 'WATCH THE HERD — FIND THE GAP!' : 'INCOMING HERD!', 1.3);
-    nextWave = time + (time < 20 ? 5 : time < 45 ? 4.5 : 4);
+    nextWave = time + (time < 25 ? 6.5 : time < 50 ? 6 : 5.5);
   };
   function renderGoats(time: number) {
     const goats = waves.flatMap(w => w.start <= time ? w.goats : []).slice(0, MAX_GOATS);
@@ -151,7 +151,7 @@ function build(ctx: RoundContext): RoundInstance {
   }
   renderGoats(0);
   return {
-    camera: { mode: 'fixed', position: v(0, 19, 25), lookAt: v(0, 0, 0), fov: 38 },
+    camera: { mode: 'fixed', position: v(0, 18, 22), lookAt: v(0, 0, 0), fov: 38 },
     killY: -5,
     getSpawnPoints(count: number): SpawnPoint[] { return Array.from({ length: count }, (_, i) => ({ position: v((i % 4 - 1.5) * 2, 0.2, (Math.floor(i / 4) - 1) * 2), yaw: Math.PI })); },
     botTarget(p: PlayerHandle) {
@@ -186,7 +186,7 @@ function build(ctx: RoundContext): RoundInstance {
             const radius = g.big ? 1.45 : 0.95;
             if (Math.hypot(p.position.x - g.x, p.position.z - g.z) < radius) {
               g.hit.add(p.id); const outward = v(p.position.x, 0, p.position.z).normalize();
-              physics.hit(p, v(g.dx * 11 + outward.x * 5, 4.5, g.dz * 11 + outward.z * 5), 1.1);
+              physics.hit(p, v(g.dx * 8 + outward.x * 3, 3.5, g.dz * 8 + outward.z * 3), 0.8);
               ctx.audio.play('bonk', { volume: 0.35 }); ctx.fx.haptic(p, [50, 30, 70]);
             }
           }

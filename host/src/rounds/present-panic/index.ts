@@ -449,13 +449,11 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       return pts;
     },
     camera: {
-      // Zoom-to-fit on the players (not the whole square), so faces read when the action clusters.
-      mode: 'arena',
-      center: V(0, 0.3, -1.2),
-      offset: V(0, 8.5, 12.5),
+      // Fixed wide shot (user request 2026-12-21): the whole square is always visible.
+      mode: 'fixed',
+      position: V(0, 24, 23),
+      lookAt: V(0, 0, 0.6),
       fov: 46,
-      minZoom: 0.72,
-      maxZoom: 1.8,
     },
     killY: -10,
     introFlyover: [V(-22, 17, -22), V(-9, 10, -10), V(8, 8, -6), V(18, 12, 6), V(0, 15, 17.5)],

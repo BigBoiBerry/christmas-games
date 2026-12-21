@@ -1,7 +1,7 @@
 // Show state machine: lobby → round-intro → countdown → playing → round-results → standings → …
 // → final-podium → (play again) lobby. All timing runs on the simulation clock.
 import * as THREE from 'three';
-import type { EmoteId, RoundInfo, ServerToHost, ShowPhase, TeamInfo } from '../../../shared/protocol';
+import type { EmoteId, RoundInfo, ServerToHost, ServerToPhone, ShowPhase, TeamInfo } from '../../../shared/protocol';
 import type { ArtKit } from '../art/types';
 import type { AudioKit, MusicTrack } from '../audio/types';
 import type { RoundDefinition, Team } from '../rounds/types';
@@ -161,12 +161,15 @@ export class ShowDirector {
     this.refreshLobby();
   }
 
-  onNet(msg: ServerToHost) {
+  onNet(msg: ServerToHost | Extract<ServerToPhone, { t: 'presets' }>) {
     const r = this.d.roster;
     switch (msg.t) {
+      case 'presets':
+        r.setPresets(msg.presets);
+        break;
       case 'room':
         this.join = { url: msg.joinUrl, room: msg.room };
-        r.presets = msg.presets;
+        r.setPresets(msg.presets);
         for (const p of msg.players) r.upsertNet(p);
         // Drop phone players the server no longer knows about.
         for (const p of [...r.players]) if (!r.localKind(p) && !msg.players.some((q) => q.id === p.id)) r.remove(p.id);

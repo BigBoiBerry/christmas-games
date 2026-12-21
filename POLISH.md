@@ -38,7 +38,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
 - [ ] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).
 - [ ] troll-bowling: wide cheese wheel covers players while passing — fade/transparent when overlapping players; bot sims + bench not reported (agent hit limit).
-- [ ] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
+- [x] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
 - [ ] character: head is egg-shaped from the side; long hair cut at chin; hats cover hair.
 - [x] core bot.ts: random jump overshoots small floes — skip when botTarget is within ~2 m.
 - [ ] PERF: thin-ice bench read 30 fps under heavy machine load (old code same) — re-bench on a quiet machine.

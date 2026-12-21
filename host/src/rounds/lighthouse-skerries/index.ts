@@ -104,6 +104,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       s.shake = shake;
       const jig = shake > 0 ? Math.sin(time * 31 + i * 1.7) * 0.035 * shake : 0;
       s.group.position.y = y - TOP + jig;
+      // The pennant pops up once its lower edge clears the sea (never lies flat on the water).
+      s.pennant.visible = y + 1.93 > WATER_Y + 0.05;
       s.group.rotation.set(
         shake > 0 ? Math.sin(time * 23 + i) * 0.03 * shake : 0,
         0,
@@ -280,7 +282,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
         const s = skerries[c.safe];
         const left = c.sink - time;
         countdown.sprite.visible = true;
-        countdown.sprite.position.set(s.def.x, TOP + 1.85 + Math.sin(time * 3) * 0.05, s.def.z);
+        // Over the rock's far edge: clear of the crowd in the middle, still clearly on this rock.
+        countdown.sprite.position.set(s.def.x, TOP + 1.9 + Math.sin(time * 3) * 0.05, s.def.z - s.def.r * 0.8);
         countdown.draw(s.marking, left, c.countdown);
         rim.mesh.visible = true;
         rim.mesh.position.set(s.def.x, TOP + 0.075, s.def.z);

@@ -74,10 +74,10 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
           if (top > 0.15) {
             // Standing: foam collar where the rock meets the sea.
             float sh = uShake[i];
-            float edge = r.z + 0.5 + 0.12 * sin(t * 1.7 + float(i)) + sh * 0.5;
-            float n2 = vnoise(p * 4.0 - t * 3.0 + float(i) * 3.0);
-            float band = 1.0 - smoothstep(0.0, 0.55 + 0.25 * n + sh * 1.1, abs(d - edge) + 0.15 * n);
-            foam = max(foam, band * mix(0.55 + 0.45 * n, 0.4 + 0.6 * smoothstep(0.3, 0.7, n2), sh));
+            float edge = r.z + 0.5 + 0.12 * sin(t * 1.7 + float(i)) + sh * 0.25;
+            float n2 = 0.6 * vnoise(p * 3.0 - t * 3.0 + float(i) * 3.0) + 0.4 * vnoise(p * 6.5 + t * 2.0);
+            float band = 1.0 - smoothstep(0.0, 0.55 + 0.25 * n + sh * 0.45, abs(d - edge) + 0.15 * n);
+            foam = max(foam, band * mix(0.55 + 0.45 * n, 0.45 + 0.55 * n2, sh));
           } else if (top > -2.4) {
             // Sinking / just under: churning foam disc.
             float k = 1.0 - clamp(-top / 2.4, 0.0, 1.0);

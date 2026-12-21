@@ -70,8 +70,10 @@ export function buildSkerries(ctx: RoundContext, defs: SkerryDef[], owned: { dis
     group.position.set(def.x, 0, def.z);
     ctx.root.add(group);
 
-    // Pole on the back-left shoulder (away from the camera) so it never hides anyone.
-    const pa = -Math.PI / 2 - 0.55 + (i % 3) * 0.5;
+    // Pole on the far shoulder (back row) or the outer side (nearer rows) so it never stands
+    // between the camera and players on the rock behind.
+    const backRow = def.z < -4;
+    const pa = backRow ? -Math.PI / 2 - 0.5 + (i % 3) * 0.5 : def.x < -1 ? Math.PI + 0.45 : -0.45;
     const px = Math.cos(pa) * (def.r * 0.86);
     const pz = Math.sin(pa) * (def.r * 0.86);
     const rockGeo = rockGeometry({ r: def.r, top: TOP, bottom: -4.2, seed: i * 2.7 + 1, snow: 0.55 });

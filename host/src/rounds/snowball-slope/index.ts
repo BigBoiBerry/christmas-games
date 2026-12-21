@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
-import { at, buildCourse, finish, gaps, gates, grade, half, scenery, span, stretch } from './mountain';
+import { at, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
+import { avalanche } from './avalanche';
 import { hazards } from './hazards';
 import { lodge } from './lodge';
 
@@ -73,6 +74,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }
     }
   }
+  const drawAvalanche = avalanche(ctx, put);
   view.seal();
   const rail = [at(0, -5, 0.9), at(0, finish + 9, 0.9)];
   const progress = new Map<PlayerHandle, number>();
@@ -135,13 +137,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }
     },
     update(_dt, time) {
-      const chase = ctx.chase!;
-      const line = chase.railPoint(chase.catchLine);
-      const s = -line.z + 0.9 * grade / stretch;
-      put('box', 'red-plastic', 0, s - 0.15, 0.07, 14, 0.14, 0.3);
-      for (let i = -7; i <= 7; i++) {
-        put('orb', 'snow', i, s - 1.5, 0.65 + Math.sin(time * 4 + i) * 0.18, 1.3, 1.5, 1.3);
-      }
+      drawAvalanche(time);
       drawArch(time);
       obstacles.draw(time);
       view.flush();

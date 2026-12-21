@@ -146,3 +146,31 @@ export function disposeMaterials() {
   cache.clear();
   glowMats.length = 0;
 }
+
+// ---- internal finishes for the Norwegian props/scenery (not part of the MaterialName contract) ----
+
+export type Finish = 'painted' | 'straw' | 'bark' | 'cloth' | 'stone' | 'cheese' | 'dough';
+const FINISH: Record<Finish, { tex: TexName | null; tile: number; bump: number; roughness: number; rim: number; sparkle?: number; env?: number }> = {
+  painted: { tex: 'planks', tile: 1.2, bump: 1.1, roughness: 0.72, rim: 0.9 },
+  straw: { tex: 'straw', tile: 0.5, bump: 1.4, roughness: 0.85, rim: 1.3 },
+  bark: { tex: 'bark', tile: 1.0, bump: 0.8, roughness: 0.8, rim: 0.8 },
+  cloth: { tex: 'felt', tile: 0.4, bump: 0.9, roughness: 0.95, rim: 1.2 },
+  stone: { tex: 'snow', tile: 1.2, bump: 1.6, roughness: 0.9, rim: 0.7 },
+  cheese: { tex: 'plastic', tile: 1.0, bump: 0.25, roughness: 0.42, rim: 0.9, env: 1.0 },
+  dough: { tex: 'felt', tile: 0.25, bump: 0.6, roughness: 0.7, rim: 1.0 },
+};
+
+/** Cached tinted finish (painted planks, straw, birch bark, wool cloth, stone, cheese, dough). */
+export function getFinish(kind: Finish, color: THREE.ColorRepresentation, tileSize?: number): THREE.Material {
+  const f = FINISH[kind];
+  const tile = tileSize ?? f.tile;
+  const key = `finish|${kind}|${new THREE.Color(color).getHexString()}|${tile}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const m = new THREE.MeshStandardMaterial({ color, roughness: f.roughness, envMapIntensity: f.env ?? 0.8 });
+  m.name = `art:${kind}`;
+  applyArtShader(m, { tex: f.tex ? artTexture(f.tex) : null, tile, bump: f.bump, sparkle: f.sparkle ?? 0, rim: f.rim, shine: 0 });
+  cache.set(key, m);
+  owned.add(m);
+  return m;
+}

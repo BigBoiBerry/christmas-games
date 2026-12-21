@@ -13,6 +13,11 @@ export function fmtTime(sec: number) {
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
 }
 
+export function finalWinner(rt: RoundRuntime) {
+  if (rt.def.kind !== 'final') return undefined;
+  return rt.finishOrder[0] ?? (rt.chase ? rt.elimOrder.at(-1) : undefined);
+}
+
 export function computeResults(rt: RoundRuntime, info: { index: number; total: number; isFinal: boolean }): RoundResult {
   const finishTimes = rt.times;
   const def = rt.def;
@@ -47,6 +52,14 @@ export function computeResults(rt: RoundRuntime, info: { index: number; total: n
     elim.forEach((p, i) => placements.push({ playerId: p.id, place: place + i, outcome: 'eliminated', detail: `Out at ${fmtTime(finishTimes.get(p.id) ?? 0)}` }));
     // Anyone else (left mid-round).
     for (const p of players) if (!placements.some((r) => r.playerId === p.id)) placements.push({ playerId: p.id, place: players.length, outcome: 'dnf', detail: '—' });
+  } else if (rt.chase) {
+    const runners = players.filter(p => p.status === 'playing').sort((a, b) => b.progress - a.progress);
+    for (const p of [...rt.finishOrder, ...runners, ...rt.elimOrder.toReversed()]) {
+      const time = fmtTime(finishTimes.get(p.id) ?? 0);
+      const outcome = p.status === 'finished' ? 'finished' : p.status === 'eliminated' ? 'eliminated' : 'dnf';
+      const detail = outcome === 'finished' ? time : outcome === 'eliminated' ? `Out at ${time}` : `${Math.floor(p.progress)} m`;
+      placements.push({ playerId: p.id, place: placements.length + 1, outcome, detail, score: score(p) });
+    }
   } else {
     // Race / final / generic: finishers in order, then by score, then by progress.
     rt.finishOrder.forEach((p, i) => placements.push({ playerId: p.id, place: i + 1, outcome: 'finished', detail: fmtTime(finishTimes.get(p.id) ?? 0), score: score(p) }));
@@ -68,7 +81,8 @@ export function computeResults(rt: RoundRuntime, info: { index: number; total: n
     });
   }
   placements.sort((a, b) => a.place - b.place);
-  return { roundId: def.id, title: def.title, kind: def.kind, index: info.index, total: info.total, isFinal: info.isFinal, placements, teams };
+  return { roundId: def.id, title: def.title, kind: def.kind, index: info.index, total: info.total, isFinal: info.isFinal, placements, teams,
+    chaseWinnerId: rt.chase ? finalWinner(rt)?.id : undefined };
 }
 
 const TEAM_STYLES = [

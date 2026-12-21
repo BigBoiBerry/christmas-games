@@ -29,9 +29,9 @@ game's levels, characters, art, sounds or UI. Characters are chibi 3D versions o
   rounds are CHASES (`camera.mode = 'chase'`): the camera scrolls on its own and whoever is
   caught behind the catch line is OUT. Everything else is an arena where the whole field fits
   on screen (dodge / survival / team).
-* **Faces first.** Races use a FRONT camera: it sits ahead of the pack looking back, players
-  run toward the TV ("down the screen"), so everyone sees each other's faces. Controls are
-  camera/screen-relative.
+* **Run into the screen (user decision 2026-12-21).** Running/chase rounds use a camera BEHIND
+  the pack: players run AWAY from the camera; the chase catch line is the bottom of the screen.
+  Faces show in arenas, intros, results and the podium. Controls are camera/screen-relative.
 * Phones join by scanning the QR code on the TV. No app install. Plain http on LAN, so the
   selfie uses `<input type="file" accept="image/*" capture="user">` (works without https).
 * Dev: `npm run dev` (Vite :5173 + server :3000 — override with `PORT=… VITE_PORT=…`; Vite proxies `/ws`, `/api`, `/avatars`,

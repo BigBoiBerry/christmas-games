@@ -13,7 +13,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 
 type Args = Record<string, string | boolean>;
 function parseArgs(argv: string[]): Args {
@@ -47,20 +47,58 @@ async function up(): Promise<boolean> {
   }
 }
 
+/** Kills the whole vite process group (vite + esbuild + workers), escalating to SIGKILL.
+ *  Resolves once the child is gone (or shortly after SIGKILL). */
+async function killTree(child: ChildProcess, timeoutMs = 5000): Promise<void> {
+  const pid = child.pid;
+  if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((r) => child.once('exit', () => r()));
+  const kill = (sig: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, sig); // negative pid = the whole process group
+    } catch { /* group already gone */ }
+    try {
+      child.kill(sig);
+    } catch { /* child already gone */ }
+  };
+  kill('SIGTERM');
+  const grace = new Promise<'timeout'>((r) => {
+    const t = setTimeout(() => r('timeout'), timeoutMs);
+    t.unref();
+  });
+  if ((await Promise.race([exited.then(() => 'exit' as const), grace])) === 'exit') return;
+  kill('SIGKILL');
+  await Promise.race([exited, new Promise((r) => {
+    const t = setTimeout(r, 1000);
+    t.unref();
+  })]);
+}
+
 async function ensureVite(): Promise<ChildProcess | null> {
   if (await up()) return null;
   console.log(`starting vite on :${port}…`);
   const child = spawn(process.execPath, [resolve(import.meta.dirname, '../node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort'], {
     cwd: resolve(import.meta.dirname, '..'),
     env: { ...process.env, VITE_PORT: String(port) },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    // 'pipe' stdio would leave handles in this process that vite's grandchildren
+    // (esbuild service) inherit — they keep our event loop alive after vite dies.
+    // 'inherit' = no pipes to leak. detached: vite leads its own process group,
+    // so killTree(-pid) reaches everything it spawned.
+    stdio: 'inherit',
+    detached: true,
   });
-  child.stderr?.on('data', (d) => process.stderr.write(d));
+  // Last-resort synchronous cleanup on any process exit (incl. SIGINT/SIGTERM, which
+  // don't propagate to a detached child). killTree() is async, 'exit' must be sync.
+  process.once('exit', () => {
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+    }
+  });
   for (let i = 0; i < 120; i++) {
     await new Promise((r) => setTimeout(r, 500));
     if (await up()) return child;
   }
-  child.kill();
+  await killTree(child);
   throw new Error('vite did not start');
 }
 
@@ -80,37 +118,60 @@ async function waitReady(page: Page) {
   await page.waitForFunction(() => !!window.__game?.ready, undefined, { timeout: 180_000, polling: 250 });
 }
 
+// Everything we spawn, for cleanup from any path (success, failure, signal).
+let browser: Browser | null = null;
+let vite: ChildProcess | null = null;
+let cleanupRun: Promise<void> | null = null;
+
+/** Best-effort, idempotent teardown: close Playwright, then kill the vite tree. */
+function cleanup(): Promise<void> {
+  cleanupRun ??= (async () => {
+    try {
+      // browser.close() can hang if Chromium is wedged; don't take the exit down with it.
+      await Promise.race([
+        browser?.close(),
+        new Promise((r) => {
+          const t = setTimeout(r, 10_000);
+          t.unref();
+        }),
+      ]);
+    } catch { /* browser already gone */ }
+    if (vite) await killTree(vite);
+  })();
+  return cleanupRun;
+}
+
 async function main() {
-  const vite = await ensureVite();
-  const [w, h] = String(args.size ?? '1920x1080').split('x').map(Number);
-  const bench = args.bench ? Number(args.bench) : 0;
-  const q = new URLSearchParams();
-  if (args.round) q.set('round', String(args.round));
-  q.set('bots', String(args.bots ?? (args.round ? 8 : 6)));
-  q.set('seed', String(args.seed ?? 1));
-  if (!args.online) q.set('offline', '1');
-  if (!bench) q.set('shot', '1');
-  if (!args.kb) q.set('kb', '0');
-  if (args.show) q.set('autostart', '1');
-  if (args.query) for (const [k, v] of new URLSearchParams(String(args.query))) q.set(k, v);
-  const url = `${base}/tv.html?${q}`;
-  const name = String(args.name ?? (args.show ? 'show' : (args.round ?? 'tv')));
-
-  const glArgs = args.gpu
-    ? ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=default']
-    : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-  const browser = await chromium.launch({ channel: args.gpu ? 'chrome' : undefined, headless: !args.headed, args: glArgs });
-  const page = await browser.newPage({ viewport: { width: w, height: h } });
-  page.on('pageerror', (e) => console.error('[pageerror]', e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.log(`[${m.type()}]`, m.text());
-  });
-  await page.addInitScript('window.__name = (f) => f;'); // tsx keepNames helper used inside evaluate()
-  console.log('open', url);
-  await page.goto(url);
-  await waitReady(page);
-
+  vite = await ensureVite();
   try {
+    const [w, h] = String(args.size ?? '1920x1080').split('x').map(Number);
+    const bench = args.bench ? Number(args.bench) : 0;
+    const q = new URLSearchParams();
+    if (args.round) q.set('round', String(args.round));
+    q.set('bots', String(args.bots ?? (args.round ? 8 : 6)));
+    q.set('seed', String(args.seed ?? 1));
+    if (!args.online) q.set('offline', '1');
+    if (!bench) q.set('shot', '1');
+    if (!args.kb) q.set('kb', '0');
+    if (args.show) q.set('autostart', '1');
+    if (args.query) for (const [k, v] of new URLSearchParams(String(args.query))) q.set(k, v);
+    const url = `${base}/tv.html?${q}`;
+    const name = String(args.name ?? (args.show ? 'show' : (args.round ?? 'tv')));
+
+    const glArgs = args.gpu
+      ? ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=default']
+      : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+    browser = await chromium.launch({ channel: args.gpu ? 'chrome' : undefined, headless: !args.headed, args: glArgs });
+    const page = await browser.newPage({ viewport: { width: w, height: h } });
+    page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.log(`[${m.type()}]`, m.text());
+    });
+    await page.addInitScript('window.__name = (f) => f;'); // tsx keepNames helper used inside evaluate()
+    console.log('open', url);
+    await page.goto(url);
+    await waitReady(page);
+
     if (bench) {
       const device = await page.evaluate(() => {
         const gl = document.querySelector('canvas')!.getContext('webgl2')!;
@@ -144,8 +205,8 @@ async function main() {
       }
     }
   } finally {
-    await browser.close();
-    vite?.kill();
+    // Close the browser and kill the vite tree even when an error is thrown mid-run.
+    await cleanup();
   }
 }
 
@@ -233,7 +294,20 @@ async function runShow(page: Page, name: string) {
   console.warn('show did not reach the podium in time');
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// Signals must not orphan the browser or the detached vite group: default signal
+// death skips 'exit' handlers and this async cleanup. Clean up, then exit via
+// process.exit() so the synchronous 'exit' handler below still runs.
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
+  process.on(sig, () => {
+    void cleanup().finally(() => process.exit(code));
+  });
+}
+
+// Explicit exit codes: cleanup is finished by now, and any stray handle
+// (keep-alive socket, inherited pipe) must not keep the process alive.
+main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

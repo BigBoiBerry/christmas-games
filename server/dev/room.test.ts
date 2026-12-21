@@ -124,3 +124,60 @@ test('room lifecycle, controls and selfie races', { timeout: 12_000 }, async t =
   assert.equal((await tv.next('player-left')).playerId, bo.you.id);
   t.mock.timers.reset();
 });
+
+test('fresh TV adopts an orphaned room', { timeout: 12_000 }, async t => {
+  const room = new Room([], {
+    async listPresets() { return []; },
+    async generate() { throw new Error('no avatar in this test'); },
+  });
+  const server = gameServer(room, 'data');
+  const clients: WebSocket[] = [];
+  t.after(() => {
+    clients.forEach(ws => ws.terminate());
+    server.close();
+  });
+  server.listen(port);
+  await once(server, 'listening');
+  async function connect(role = 'player') {
+    const ws = new WebSocket(`ws://${base}/ws?role=${role}`);
+    clients.push(ws);
+    const events = on(ws, 'message');
+    await once(ws, 'open');
+    return {
+      ws,
+      send(msg: unknown) { ws.send(JSON.stringify(msg)); },
+      async next<T extends Message['t']>(type: T): Promise<Extract<Message, { t: T }>> {
+        for (;;) {
+          const msg = JSON.parse((await events.next()).value![0].toString());
+          if (msg.t === type) return msg;
+        }
+      },
+    };
+  }
+  const tv1 = await connect('host');
+  tv1.send({ t: 'host-hello' });
+  const { room: code } = await tv1.next('room');
+  assert.match(code, /^[A-Z]{4}$/);
+  const phone = await connect();
+  phone.send({ t: 'join', room: code, name: 'Ada' });
+  const { you } = await phone.next('welcome');
+  // While the original TV is online, a second TV without a room code is still rejected.
+  const tv2 = await connect('host');
+  const rejected = once(tv2.ws, 'close');
+  tv2.send({ t: 'host-hello' });
+  assert.equal((await rejected)[0], 4004);
+  // The TV goes offline (tab closed): the phone is told, then a brand-new TV with no
+  // room code adopts the room — same code, same players, phone stays live for it.
+  tv1.ws.close();
+  await phone.next('host-gone');
+  const tv3 = await connect('host');
+  tv3.send({ t: 'host-hello' });
+  const adopted = await tv3.next('room');
+  assert.equal(adopted.room, code);
+  assert.deepEqual(adopted.players, [you]);
+  await phone.next('welcome');
+  phone.send({ t: 'input', seq: 1, input: NEUTRAL_INPUT });
+  const frame = await tv3.next('input');
+  assert.equal(frame.playerId, you.id);
+  assert.equal(frame.seq, 1);
+});

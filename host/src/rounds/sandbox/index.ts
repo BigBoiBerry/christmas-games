@@ -6,6 +6,7 @@
 //   candy bar (kinematic + hit) → checkpoint → ice rink with bumpers (bouncy walls) →
 //   moving platform over a pit → conveyor pushing back → bounce pad over a wall → finish arch.
 import * as THREE from 'three';
+import { chaseSandbox } from './chase';
 import type { MaterialName } from '../../art/types';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
 
@@ -299,4 +300,5 @@ const sandbox: RoundDefinition = {
   create(ctx) { return build(ctx, this.kind); },
 };
 
-export default sandbox;
+const chase = new URLSearchParams(globalThis.location?.search).get('chase');
+export default chase === '1' ? chaseSandbox : chase === 'final' ? { ...chaseSandbox, kind: 'final' as const } : sandbox;

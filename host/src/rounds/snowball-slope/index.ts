@@ -80,7 +80,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
 
-  const disposeVillage = await village(ctx, put);
+  const town = await village(ctx, put);
   for (const s of gates) {
     put('box', 'felt-green', 0, s, 0.012, 13, 0.02, 0.65);
     put('box', 'glow-cold', 0, s, 0.025, 13, 0.02, 0.13);
@@ -153,13 +153,15 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }
     },
     update(_dt, time) {
+      // The intro flyover starts at the valley, so the town shows then too.
+      town.update(time <= 0 ? finish : Math.max(0, ...ctx.players.map(p => -p.position.z)));
       drawAvalanche(time);
       drawArch(time);
       obstacles.draw(time);
       view.flush();
     },
     dispose() {
-      disposeVillage();
+      town.dispose();
       view.dispose();
     },
   };

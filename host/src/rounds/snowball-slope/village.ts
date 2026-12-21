@@ -13,7 +13,7 @@ export async function village(ctx: RoundContext, put: Put) {
   // Batch nearby props together so the camera can cull the rest of the mountain.
   const placements = new Map<string, { name: PropName; transforms: Matrix4[] }>();
   function place(name: typeof villageProps[number], x: number, s: number, y: number, yaw = 0, scale = 1, band = 32) {
-    const key = name + Math.floor(s / band);
+    const key = (s > finish + 20 ? 'town:' : '') + name + Math.floor(s / band);
     const batch = placements.get(key) ?? { name, transforms: [] };
     batch.transforms.push(new Matrix4().makeRotationY(yaw).scale(new Vector3(scale, scale, scale))
       .setPosition(at(x, s, y)));
@@ -68,14 +68,25 @@ export async function village(ctx: RoundContext, put: Put) {
   for (const [x, s] of [[-14, 440], [14, 452], [-6, 474], [24, 482], [-30, 476]] as const) {
     place('birch-tree', x, s, -0.15, 0, 1, 200);
   }
+  const keys = [...placements.keys()];
   const batches = await Promise.all([...placements.values()].map(({ name, transforms }) =>
     ctx.art.propInstanced(name, transforms)));
+  // The town lies beyond the fog for most of the race; draw it only for the final stretch.
+  const town = batches.filter((_, i) => keys[i].startsWith('town:'));
+  for (const b of town) b.visible = false;
   // Keep the shared shadow pass for the runners. Each detailed farm has many materials.
   for (const batch of batches) batch.traverse(o => { o.castShadow = false; });
   ctx.root.add(...batches);
-  return function dispose() {
-    for (const batch of batches) batch.traverse(o => {
-      if (o instanceof InstancedMesh) o.dispose();
-    });
+  return {
+    /** `lead` is the furthest distance downhill reached by the leader or the camera. */
+    update(lead: number) {
+      const show = lead > finish - 220;
+      if (town[0]?.visible !== show) for (const b of town) b.visible = show;
+    },
+    dispose() {
+      for (const batch of batches) batch.traverse(o => {
+        if (o instanceof InstancedMesh) o.dispose();
+      });
+    },
   };
 }

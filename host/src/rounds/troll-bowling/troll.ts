@@ -8,7 +8,7 @@ const SKIN = '#bd9e79';
 const WARM_SKIN = '#d2ab87';
 const KNIT_RED = '#bc283d';
 const KNIT_WHITE = '#ebd9ac';
-const point = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const BOWL_OFFSET = new THREE.Vector3(0.81, 0.17, 0.01);
 
 export function makeTroll(kit: ModelKit, material: THREE.Material) {
   const root = new THREE.Group();
@@ -120,7 +120,7 @@ export function makeTroll(kit: ModelKit, material: THREE.Material) {
     root,
     pose(time: number, raise: number, throwThrough: number, aim: number) {
       const breath = Math.sin(time * 2.1) * 0.025;
-      root.rotation.y = 1.84 + Math.atan2(2.8, Math.max(2.5, aim - TROLL_X)) * 0.28;
+      root.rotation.y = 1.88 + Math.atan2(2.8, Math.max(2.5, aim - TROLL_X)) * 0.28 - raise * 0.36;
       chest.position.y = 1.18 + breath + raise * 0.16 - throwThrough * 0.16;
       chest.rotation.x = -raise * 0.15 + throwThrough * 0.31;
       chest.rotation.z = -raise * 0.08 + throwThrough * 0.14;
@@ -135,7 +135,7 @@ export function makeTroll(kit: ModelKit, material: THREE.Material) {
     grips(out: THREE.Vector3) {
       arms[0].grip.getWorldPosition(left);
       arms[1].grip.getWorldPosition(right);
-      return out.copy(left).lerp(right, 0.5).add(point(0.38, 0.22, -0.18));
+      return out.copy(left).lerp(right, 0.5).add(BOWL_OFFSET);
     },
   };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RoundContext, RoundDefinition, RoundInstance } from '../types';
-import { addFloor, camera, ENTRY_Z, EXIT_Z, spawnPoints, WATER_Y } from './arena';
+import { addDock, camera, ENTRY_Z, EXIT_Z, spawnPoints, WATER_Y } from './arena';
+import { addFjord, fjordProps } from './fjord';
 import { modelKit } from './models';
 import { makeBowlModels, makeWarning, poseBowl } from './telegraph';
 import { makeTroll } from './troll';
@@ -13,8 +14,7 @@ interface Volley {
   release: THREE.Vector3;
 }
 
-function create(ctx: RoundContext): RoundInstance {
-  addFloor(ctx);
+async function create(ctx: RoundContext): Promise<RoundInstance> {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
   const warningMaterial = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
@@ -22,8 +22,12 @@ function create(ctx: RoundContext): RoundInstance {
   const kit = modelKit();
   const models = makeBowlModels(kit, material);
   const troll = makeTroll(kit, material);
-  kit.dispose();
+  const owned: { dispose(): void }[] = [material, warningMaterial];
+  addDock(ctx, kit, material, owned);
   ctx.root.add(troll.root);
+  const water = await addFjord(ctx, kit, material);
+  owned.push(water);
+  kit.dispose();
   const waves = new BowlingWaves();
   const visuals = new Map<Shot, { mesh: THREE.Mesh; volley: Volley }>();
   const grip = new THREE.Vector3();
@@ -33,6 +37,12 @@ function create(ctx: RoundContext): RoundInstance {
   return {
     camera,
     getSpawnPoints: spawnPoints,
+    introFlyover: [
+      new THREE.Vector3(13, 15, -25),
+      new THREE.Vector3(8, 12.6, -20.5),
+      new THREE.Vector3(0.63, 10.53, -15),
+      camera.position!.clone(),
+    ],
     killY: WATER_Y,
     botTarget: makeDodgeBots(ctx, waves),
     start() {
@@ -80,6 +90,7 @@ function create(ctx: RoundContext): RoundInstance {
       }
     },
     update(_dt, time) {
+      water.uniforms.clock.value = time;
       const lead = volley?.shots[0];
       const sinceRelease = lead ? time - (lead.launch - FLIGHT) : Infinity;
       const windUp = 1.05 + sinceRelease;
@@ -110,8 +121,7 @@ function create(ctx: RoundContext): RoundInstance {
     dispose() {
       if (volley?.warning.parent) volley.warning.geometry.dispose();
       for (const model of Object.values(models)) model.geometry.dispose();
-      material.dispose();
-      warningMaterial.dispose();
+      for (const resource of owned) resource.dispose();
     },
   };
 }
@@ -123,6 +133,7 @@ export default {
   tagline: 'A fjord troll is bowling for a Christmas strike.',
   howTo: 'Watch the lit lanes, dodge the bowls and stay on the pier. Jump small snowballs or dive under high bounces.',
   environment: 'fjord-dock',
+  props: fjordProps,
   timeLimitSec: 90,
   create,
 } satisfies RoundDefinition;

@@ -384,7 +384,7 @@ export function buildTroll(): THREE.Object3D {
   for (const sx of [1, -1]) {
     g.add(mesh(sph(0.12, 12, 10), white, sx * 0.24, 2.35, 0.66));
     g.add(mesh(sph(0.06, 10, 8), black, sx * 0.22, 2.35, 0.76));
-    g.add(mesh(sph(0.135, 12, 8, ).scale(1.05, 0.55, 1.0), skin, sx * 0.24, 2.44, 0.66));
+    g.add(mesh(sph(0.135, 12, 8).scale(1.05, 0.45, 1.0), skin, sx * 0.24, 2.47, 0.65));
   }
   // smile + two teeth
   g.add(mesh(new THREE.TorusGeometry(0.22, 0.035, 6, 16, Math.PI * 0.8), black, 0, 1.85, 0.7, 0, 0, Math.PI * 1.1));
@@ -436,12 +436,23 @@ export function buildBirch(): THREE.Object3D {
     const p0 = new THREE.Vector3(dx * 0.05, y, dz * 0.05);
     const p1 = new THREE.Vector3(dx * L * 0.5, y + L * 0.45, dz * L * 0.5);
     const p2 = new THREE.Vector3(dx * L, y + L * 0.75 + 0.1, dz * L);
-    g.add(mesh(taperTube([p0, p1, p2], 0.05, 0.012, 6, 5), i % 3 === 0 ? bark : twig));
-    // fine twig "haze" at the tips (the purple-brown crown of a winter birch)
-    g.add(mesh(new THREE.IcosahedronGeometry(0.34 - i * 0.015, 0).scale(1, 0.75, 1), twig, p2.x * 0.92, p2.y - 0.05, p2.z * 0.92, i, i * 0.7, 0));
-    g.add(mesh(sph(0.14, 8, 4).scale(1.3, 0.35, 1.3), snow, p1.x, p1.y + 0.06, p1.z));
+    g.add(mesh(taperTube([p0, p1, p2], 0.05, 0.014, 6, 5), i % 3 === 0 ? bark : twig));
+    // fine twigs fanning up from the branch (the purple-brown crown of a winter birch)
+    for (let k = 0; k < 4; k++) {
+      const t = 0.45 + k * 0.17;
+      const b0 = p0.clone().lerp(p1, Math.min(1, t * 2)).lerp(p2, Math.max(0, t * 2 - 1));
+      const ta = a + (k - 1.5) * 0.7 + rnd() * 0.3;
+      const tl = 0.45 + rnd() * 0.3;
+      const b1 = b0.clone().add(new THREE.Vector3(Math.cos(ta) * tl * 0.6, tl * 0.55, Math.sin(ta) * tl * 0.6));
+      const b2 = b1.clone().add(new THREE.Vector3(Math.cos(ta) * tl * 0.2, tl * 0.5, Math.sin(ta) * tl * 0.2));
+      g.add(mesh(taperTube([b0, b1, b2], 0.018, 0.005, 4, 4), twig));
+    }
+    g.add(mesh(sph(0.14, 8, 4).scale(1.3, 0.35, 1.3), snow, p1.x, p1.y + 0.05, p1.z));
   }
-  g.add(mesh(new THREE.IcosahedronGeometry(0.4, 0).scale(1, 1.1, 1), twig, 0, 4.2, 0));
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.05;
+    g.add(mesh(taperTube([new THREE.Vector3(0, 3.9, 0), new THREE.Vector3(Math.cos(a) * 0.25, 4.3, Math.sin(a) * 0.25), new THREE.Vector3(Math.cos(a) * 0.4, 4.6, Math.sin(a) * 0.4)], 0.025, 0.006, 5, 4), twig));
+  }
   g.add(mesh(sph(1, 10, 6).scale(0.6, 0.12, 0.6), snow, 0, 0.0, 0));
   return g;
 }
@@ -726,8 +737,8 @@ export function buildRowboat(): THREE.Object3D {
     for (let k = 0; k < rad; k++) {
       const a = i * (rad + 1) + k;
       const b = a + rad + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
-      idxIn.push(a, a + 1, b, b, a + 1, b + 1);
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+      idxIn.push(a, b, a + 1, b, b + 1, a + 1);
     }
   const mk = (pos: number[], ind: number[]) => {
     const geo = new THREE.BufferGeometry();

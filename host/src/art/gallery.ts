@@ -168,8 +168,9 @@ async function placeProps() {
       const sz = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
       ((window as unknown as { __propSizes: Record<string, string> }).__propSizes ??= {})[name] = `${sz.x.toFixed(2)} x ${sz.y.toFixed(2)} x ${sz.z.toFixed(2)}`;
       const a = ((i + 0.5) / n - 0.5) * Math.PI * 0.9;
-      const r = name === 'cabin' ? 16 : name.includes('tree') ? 12.5 : 9.5;
+      const r = name === 'stave-church' ? 34 : name === 'cabin' || name === 'red-cabin' || name === 'stabbur' ? 16 : name.includes('tree') || name === 'troll' ? 12.5 : 9.5;
       o.position.set(Math.sin(a) * r, 0, 4 + Math.cos(a) * r);
+      if (name === 'flag-garland') o.position.y = 2.2;
       if (name === 'fairy-lights') o.position.y = 2.2;
       o.rotation.y = a + Math.PI;
       root.add(o);

@@ -50,7 +50,13 @@ export function hazards(ctx: RoundContext, put: Put) {
 
   // Kinematic overlap tests avoid solid bodies trapping racers or sweeping across the track on reset.
   function run(time: number, draw: boolean) {
+    // Keep the full course for the intro. During play, skip distant decorations
+    // and collisions outside the entire visible stretch, including jump previews.
+    const edge = time > 0 ? ctx.chase!.catchLine : 0;
+    const near = time > 0 ? edge - 26 : -Infinity;
+    const far = time > 0 ? edge + 66 : Infinity;
     for (const b of balls) {
+      if (b.start + b.length < near || b.start > far) continue;
       const d = (time * b.speed + b.offset) % b.length;
       const s = b.start + d;
       const r = b.r * Math.min(1, d / 2, (b.length - d) / 2);
@@ -92,6 +98,7 @@ export function hazards(ctx: RoundContext, put: Put) {
     }
 
     for (const m of hammers) {
+      if (m.s < near || m.s > far) continue;
       const phase = time * m.freq + m.phase;
       const a = Math.sin(phase) * 0.9;
       const c = Math.cos(a), sn = Math.sin(a);
@@ -122,6 +129,7 @@ export function hazards(ctx: RoundContext, put: Put) {
     }
 
     for (const gun of guns) {
+      if (gun.s < near || gun.s > far) continue;
       const t = (time + gun.phase) % 3.2;
       const { s, side } = gun;
       if (t < 1.15) continue;

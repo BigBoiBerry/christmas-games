@@ -1,7 +1,7 @@
 import { InstancedMesh, Matrix4 } from 'three';
 import type { PropName } from '../../art/types';
 import type { RoundContext } from '../types';
-import { at, finish, gates, half, type Put } from './mountain';
+import { at, finish, gates, type Put } from './mountain';
 
 export const villageProps = [
   'red-cabin', 'stabbur', 'julenek', 'birch-tree', 'lantern', 'flag-garland', 'kicksled', 'wooden-sign',
@@ -52,6 +52,8 @@ export async function village(ctx: RoundContext, put: Put) {
   }
   const batches = await Promise.all([...placements.values()].map(({ name, transforms }) =>
     ctx.art.propInstanced(name, transforms)));
+  // Keep the shared shadow pass for the runners. Each detailed farm has many materials.
+  for (const batch of batches) batch.traverse(o => { o.castShadow = false; });
   ctx.root.add(...batches);
   return function dispose() {
     for (const batch of batches) batch.traverse(o => {

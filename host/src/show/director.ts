@@ -1,7 +1,7 @@
 // Show state machine: lobby → round-intro → countdown → playing → round-results → standings → …
 // → final-podium → (play again) lobby. All timing runs on the simulation clock.
 import * as THREE from 'three';
-import type { EmoteId, RoundInfo, ServerToHost, ShowPhase, TeamInfo } from '../../../shared/protocol';
+import type { EmoteId, RoundInfo, ServerToHost, ServerToPhone, ShowPhase, TeamInfo } from '../../../shared/protocol';
 import type { ArtKit } from '../art/types';
 import type { AudioKit, MusicTrack } from '../audio/types';
 import type { RoundDefinition, Team } from '../rounds/types';
@@ -154,19 +154,22 @@ export class ShowDirector {
       connecting: 'Reconnecting to server…',
       offline: this.d.params.offline ? 'Offline mode' : 'Server not reachable — offline mode',
       replaced: 'Another TV tab took over. Close this tab.',
-      'room-required': 'Room already open. Add ?room=ABCD to the TV URL using the code in the terminal.',
+      'room-required': 'Room already open. Retrying… Use ?room=ABCD with the code in the terminal to take over.',
     };
     this.d.ui.setNetStatus(messages[s]);
     if (s !== 'online') for (const input of this.d.roster.netInputs.values()) input.reset();
     this.refreshLobby();
   }
 
-  onNet(msg: ServerToHost) {
+  onNet(msg: ServerToHost | Extract<ServerToPhone, { t: 'presets' }>) {
     const r = this.d.roster;
     switch (msg.t) {
+      case 'presets':
+        r.setPresets(msg.presets);
+        break;
       case 'room':
         this.join = { url: msg.joinUrl, room: msg.room };
-        r.presets = msg.presets;
+        r.setPresets(msg.presets);
         for (const p of msg.players) r.upsertNet(p);
         // Drop phone players the server no longer knows about.
         for (const p of [...r.players]) if (!r.localKind(p) && !msg.players.some((q) => q.id === p.id)) r.remove(p.id);

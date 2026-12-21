@@ -22,7 +22,7 @@ export class Roster {
   readonly players: PlayerController[] = [];
   readonly netInputs = new Map<string, NetInput>();
   readonly ready = new Set<string>();
-  presets: AvatarPreset[] = [];
+  private presets: AvatarPreset[] = [];
   onAdded: ((p: PlayerController) => void) | null = null;
   onRemoved: ((p: PlayerController) => void) | null = null;
   onChanged: (() => void) | null = null;
@@ -148,12 +148,33 @@ export class Roster {
     return p;
   }
 
+  private nextBotPreset() {
+    return this.presets.find(({ claimedBy, avatar }) =>
+      !claimedBy && avatar.status === 'ready' && avatar.faceUrl &&
+      !this.players.some(p => p.profile.avatar.faceUrl === avatar.faceUrl));
+  }
+
+  setPresets(presets: AvatarPreset[]) {
+    this.presets = presets;
+    let changed = false;
+    for (const p of this.players) {
+      if (!p.isBot || p.profile.avatar.faceUrl || p.profile.avatar.headModelUrl) continue;
+      const preset = this.nextBotPreset();
+      if (!preset) break;
+      // Replace the profile so an in-flight createCharacterVisual can detect the change too.
+      p.profile = { ...p.profile, avatar: { ...preset.avatar } };
+      p.visual?.setAvatar(p.profile.avatar).catch(e => console.warn('setAvatar failed', e));
+      changed = true;
+    }
+    if (changed) this.onChanged?.();
+  }
+
   addBots(n: number) {
     const existing = this.players.filter((p) => this.local.get(p.id) === 'bot').length;
     for (let i = 0; i < n && this.players.length < 12; i++) {
       const k = existing + i;
       const c = this.freeColor();
-      const preset = this.presets.filter((pr) => !pr.claimedBy && pr.avatar.status === 'ready')[k];
+      const preset = this.nextBotPreset();
       const profile: PlayerProfile = {
         id: `bot-${k + 1}`,
         name: BOT_NAMES[k % BOT_NAMES.length],

@@ -133,3 +133,24 @@ test('a single sweep catches the furthest behind first, leaving anyone on the li
   assert.deepEqual(rt.elimOrder.map(p => p.id), [behind.id, ahead.id]);
   assert.equal(onLine.status, 'playing');
 });
+
+test('airborne runners keep their own turn of a spiral in both directions', () => {
+  const camera = new CameraDirector(16 / 9);
+  const rail = Array.from({ length: 97 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return new Vector3(5 * Math.cos(a), i / 8, -5 * Math.sin(a));
+  });
+  camera.setRound({ mode: 'chase', rail, chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const middle = chase.rail.cum[48];
+  for (const turn of [16, 80]) {
+    const airborne = rail[turn];
+    assert(Math.abs(chase.rail.project(airborne).s - middle) > 30);
+    let progress = middle;
+    for (let i = 0; i < 60; i++) progress = chase.track(airborne, progress);
+    assert(Math.abs(progress - middle) < 1);
+    assert(Math.abs(chase.track(rail[48], progress) - middle) < 1e-6);
+  }
+  assert.equal(chase.track(rail[50], middle), middle + 1);
+  assert.equal(chase.track(rail[46], middle), middle - 0.6);
+});

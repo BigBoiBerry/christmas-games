@@ -236,7 +236,7 @@ function framingMetrics() {
     });
   }
   if (!rows.length) return { players: 0 };
-  const inFrame = rows.filter((r) => r.bottom > 0 && r.top < 100);
+  const inFrame = rows.filter((r) => r.x >= 0 && r.x <= 100 && r.bottom > 0 && r.top < 100);
   const lead = [...rows].sort((a, b) => b.progress - a.progress).slice(0, Math.max(3, Math.ceil(rows.length * 0.6)));
   const box = (rs: typeof rows) => ({ top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) });
   const lb = box(lead);

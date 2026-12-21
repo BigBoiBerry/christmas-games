@@ -297,7 +297,11 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       }
     }
     p.respawnAt(this.findFreeSpot(cp, p), yaw);
-    if (this.chase && this.phase === 'playing') p.progress = this.chase.rail.project(p.position).s;
+  }
+
+  // Spawns and deliberate checkpoint teleports can move farther than one physics step.
+  onTeleport(p: PlayerController) {
+    if (this.chase) p.progress = this.chase.rail.project(p.position).s;
   }
 
   findFreeSpot(around: THREE.Vector3, self: PlayerController): THREE.Vector3 {
@@ -354,7 +358,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (chase && this.phase === 'playing') {
       let leader = 0;
       for (const p of this.players) if (p.active) {
-        p.progress = chase.rail.project(p.position).s;
+        p.progress = chase.track(p.position, p.progress);
         leader = Math.max(leader, p.progress);
       }
       chase.advance(dt, this.elapsed, leader);

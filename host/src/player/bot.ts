@@ -155,7 +155,8 @@ export class BotBrain implements InputSource {
         this.waitT = 0;
       }
       if (dy > 0.6 && dist < 3.2) doJump = true;
-      if (rng() < 0.0025) doJump = true;
+      // A flourish near a precise target can carry us right over a small floe.
+      if (rng() < 0.0025 && (!env.instance?.botTarget || dist > 2)) doJump = true;
       if (doJump) {
         this.jumpHold = 0.3;
         this.jumpCd = 0.35;

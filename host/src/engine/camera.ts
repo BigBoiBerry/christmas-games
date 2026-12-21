@@ -6,9 +6,13 @@ import type { CameraSetup, ChaseSetup } from '../rounds/types';
 export interface Framable {
   readonly id: string;
   readonly position: THREE.Vector3;
+  readonly progress?: number;
 }
 
 type Mode = CameraSetup['mode'] | 'flyover' | 'shot' | 'spotlight';
+
+// Vertical half-span at the focus for a 0.7 m head to cover 45 pixels at 1080p.
+const READABLE_SPAN = 0.7 * 540 / 45;
 
 const DEFAULT_OFFSET = new THREE.Vector3(0, 10, 13);
 const _v = new THREE.Vector3();
@@ -22,21 +26,24 @@ export class Rail {
     for (let i = 1; i < pts.length; i++) this.cum.push(this.cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
     this.total = this.cum[this.cum.length - 1];
   }
-  /** Arc length of the closest point on the polyline. */
-  project(p: THREE.Vector3): { s: number; dist: number } {
+  /** Closest point within an arc-length interval, including clipped end segments. */
+  project(p: THREE.Vector3, from = 0, to = this.total): { s: number; dist: number } {
     let bestS = 0;
     let bestD = Infinity;
     for (let i = 0; i < this.pts.length - 1; i++) {
+      if (this.cum[i + 1] < from) continue;
+      if (this.cum[i] > to) break;
       const a = this.pts[i];
       const b = this.pts[i + 1];
       _v.subVectors(b, a);
-      const len2 = _v.lengthSq() || 1;
-      const t = Math.max(0, Math.min(1, _v2.subVectors(p, a).dot(_v) / len2));
-      _v2.copy(a).addScaledVector(_v, t);
+      const length = this.cum[i + 1] - this.cum[i];
+      const along = _v2.subVectors(p, a).dot(_v) / (length || 1);
+      const s = THREE.MathUtils.clamp(this.cum[i] + along, Math.max(from, this.cum[i]), Math.min(to, this.cum[i + 1]));
+      _v2.copy(a).addScaledVector(_v, (s - this.cum[i]) / (length || 1));
       const d = _v2.distanceToSquared(p);
       if (d < bestD) {
         bestD = d;
-        bestS = this.cum[i] + t * Math.sqrt(len2);
+        bestS = s;
       }
     }
     if (this.pts.length === 1) return { s: 0, dist: p.distanceTo(this.pts[0]) };
@@ -75,6 +82,11 @@ export class Chase {
     return this.rail.at(distance, target);
   }
 
+  /** One 60 Hz step. Leave room for hits and dives without considering other turns of a spiral. */
+  track(position: THREE.Vector3, previous: number) {
+    return this.rail.project(position, previous - 0.6, previous + 1).s;
+  }
+
   advance(dt: number, elapsed: number, leader: number) {
     const moving = Math.min(dt, elapsed - (this.setup.graceSec ?? 3));
     if (moving <= 0) return;
@@ -84,7 +96,7 @@ export class Chase {
   }
 }
 
-const CHASE_OFFSET = new THREE.Vector3(0, 6.5, -11.5);
+const CHASE_OFFSET = new THREE.Vector3(0, 6.5, 11.5);
 
 export class CameraDirector {
   readonly camera: THREE.PerspectiveCamera;
@@ -95,7 +107,6 @@ export class CameraDirector {
   private setup: CameraSetup | null = null;
   private rail: Rail | null = null;
   chase: Chase | null = null;
-  private readonly catchMarker = { id: 'catch', position: new THREE.Vector3() };
   private chaseAim = 0;
   private readonly offset = DEFAULT_OFFSET.clone();
   private readonly focus = new THREE.Vector3();
@@ -173,6 +184,15 @@ export class CameraDirector {
     this.offset.copy(setup.offset ?? (this.chase ? CHASE_OFFSET : DEFAULT_OFFSET));
     this.railOffset.copy(this.offset);
     this.baseFov = setup.fov ?? 50;
+    // A narrower lens reduces perspective shrinkage across deep arenas. Keep
+    // the round's camera distance limits, and leave close fixed views alone.
+    // Fixed views allow another 10% depth for players behind the centre.
+    const distance = this.mode === 'arena' ? this.offset.length() * (setup.maxZoom ?? 2.2)
+      : this.mode === 'fixed' && setup.position && setup.lookAt ? setup.position.distanceTo(setup.lookAt) * 1.1 : 0;
+    if (distance > 0) {
+      const readableFov = THREE.MathUtils.radToDeg(2 * Math.atan(READABLE_SPAN / distance));
+      this.baseFov = Math.min(this.baseFov, Math.max(29, readableFov));
+    }
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.zoom = 1;
@@ -211,7 +231,8 @@ export class CameraDirector {
       height: opts?.height ?? 1.25,
       fov: opts?.fov ?? 42,
     };
-    this.spotYaw = this.rail ? this.rail.yawAt(this.rail.project(target.position).s) : this.yaw;
+    const s = this.chase ? target.progress : undefined;
+    this.spotYaw = this.rail ? this.rail.yawAt(s ?? this.rail.project(target.position).s) : this.yaw;
     this.camera.fov = this.spot.fov;
     this.camera.updateProjectionMatrix();
     this.blendRate = 1.2;
@@ -362,6 +383,12 @@ export class CameraDirector {
     const tan = Math.tan(this.camera.fov * Math.PI / 360);
     const sideX = Math.cos(this.yaw), sideZ = -Math.sin(this.yaw);
     let distance = min * length;
+    let top = -Infinity, bottom = Infinity;
+    let left = Infinity, rightEdge = -Infinity;
+    const arena = this.mode === 'arena';
+    const rearChase = this.mode === 'chase' && this.offset.z > 0;
+    const topSlope = tan * (arena ? 0.8 : 0.74), bottomSlope = tan * 0.86;
+    const sideSlope = tan * this.camera.aspect * (arena ? 0.9 : 0.86);
     for (const p of players) {
       const local = _ndc.subVectors(p.position, focus);
       for (let i = 0; i < (preview ? 3 : 2); i++) {
@@ -372,9 +399,31 @@ export class CameraDirector {
         }
         const y = local.dot(up);
         const x = Math.abs(local.dot(right)) + 0.4;
+        if (rearChase || arena) {
+          // Shift the aim vertically before backing away. On climbs the path itself
+          // can occupy most of the frame, with very little spare room below the feet.
+          const z = local.dot(back);
+          top = Math.max(top, y + z * topSlope);
+          bottom = Math.min(bottom, y - z * bottomSlope);
+          if (arena) {
+            // Leave at least six metres of the field visible at the near player
+            // so a shrinking group can still see adjacent ice or incoming hazards.
+            distance = Math.max(distance, z + 3 / tan);
+            const side = local.dot(right);
+            left = Math.min(left, side - 0.4 - z * sideSlope);
+            rightEdge = Math.max(rightEdge, side + 0.4 + z * sideSlope);
+          } else distance = Math.max(distance, z + x / sideSlope);
+          continue;
+        }
         const depth = Math.max(x / (0.82 * this.camera.aspect), Math.abs(y) / (y > 0 ? 0.68 : 0.78)) / tan;
         distance = Math.max(distance, depth + local.dot(back));
       }
+    }
+    if (arena) distance = Math.max(distance, (rightEdge - left) / (2 * sideSlope));
+    if (rearChase || arena) {
+      distance = Math.max(distance, (top - bottom) / (topSlope + bottomSlope));
+      if (arena) focus.addScaledVector(right, THREE.MathUtils.clamp(0, rightEdge - distance * sideSlope, left + distance * sideSlope));
+      focus.addScaledVector(up, THREE.MathUtils.clamp(0, top - distance * topSlope, bottom + distance * bottomSlope));
     }
     return Math.min(max, distance / length);
   }
@@ -393,23 +442,19 @@ export class CameraDirector {
     const chase = this.chase!;
     const setup = this.setup!;
     const rail = chase.rail;
-    let leader = 0;
-    for (const p of players) leader = Math.max(leader, rail.project(p.position).s);
-    // The clock stays still during grace, but let the view look ahead to frame fast starters.
-    // Hold that lead when a runner finishes so the shot never pans backwards.
+    let tail = Infinity;
+    for (const p of players) tail = Math.min(tail, p.progress ?? rail.project(p.position).s);
+    // Frame from the last live runner. Empty track back to the catch line can
+    // slip below the screen, while the clock still sets the minimum scroll.
     const lead = setup.lead ?? 3.5;
-    const ahead = Math.max(chase.progress, leader - (chase.setup.maxLead ?? 9));
+    const ahead = Math.max(chase.progress, players.length ? tail : 0);
     this.chaseAim = Math.min(rail.total, Math.max(this.chaseAim, ahead + lead));
     rail.at(this.chaseAim, this.focus);
-    this.yaw += wrap(rail.yawAt(this.chaseAim) - this.yaw) * (this.snapNext ? 1 : smooth(5));
+    // Anticipate bends so the camera stays outside the spiral as the shot eases in.
+    this.yaw += wrap(rail.yawAt(Math.min(rail.total, this.chaseAim + lead)) - this.yaw) * (this.snapNext ? 1 : smooth(5));
     const offset = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
-    // Include the trailing edge even when the entire pack has pulled away. Rails run
-    // at face height. Fit the wall separately so it doesn't need the runners' preview.
-    chase.railPoint(chase.catchLine, this.catchMarker.position).y -= 0.9;
     const min = setup.minZoom ?? 0.8, max = setup.maxZoom ?? 2.3;
-    const wall = this.fitZoom(this.focus, offset, [this.catchMarker], min, max);
-    const pack = this.fitZoom(this.focus, offset, players, min, max, 1.4);
-    this.smoothZoom(Math.max(wall, pack), dt);
+    this.smoothZoom(this.fitZoom(this.focus, offset, players, min, max, 1.4), dt);
     this.tgtPos.copy(this.focus).addScaledVector(offset, this.zoom);
     this.tgtLook.copy(this.focus);
   }
@@ -487,10 +532,13 @@ export class CameraDirector {
       target.divideScalar(players.length);
       target.lerp(center, 0.3);
     } else target.copy(center);
-    const firstFrame = this.snapNext;
-    if (firstFrame) this.focus.copy(target);
-    else this.focus.lerp(target, smooth(2.5));
-    this.smoothZoom(this.fitZoom(target, this.offset, players, this.setup?.minZoom ?? 0.7, this.setup?.maxZoom ?? 2.2), dt);
+    const min = this.setup?.minZoom ?? 0.7;
+    const max = this.setup?.maxZoom ?? 2.2;
+    const readable = READABLE_SPAN / (this.offset.length() * Math.tan(this.baseFov * Math.PI / 360));
+    const zoom = this.fitZoom(target, this.offset, players, min, THREE.MathUtils.clamp(readable, min, max));
+    if (this.snapNext) this.focus.copy(target);
+    else this.focus.lerp(target, smooth(6));
+    this.smoothZoom(zoom, dt);
     this.tgtPos.copy(this.focus).addScaledVector(this.offset, this.zoom);
     this.tgtLook.copy(this.focus);
   }

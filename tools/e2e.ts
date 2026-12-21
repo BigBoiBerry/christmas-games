@@ -31,6 +31,10 @@ const messages: ServerToPhone[] = [];
 const watch = (page: Page, label: string) => {
   page.on('pageerror', e => errors.push(label + ': ' + e.stack));
   page.on('console', m => {
+    // Mock avatars have no hair/glasses sidecar. Only its documented optional
+    // 404 is expected. Missing face/portrait textures must still fail the show.
+    if (m.text().includes('status of 404') && /^\/(avatars|presets)\/[^/]+\/[^/]+\/face\.json$/.test(
+      new URL(m.location().url || '/', base).pathname)) return;
     if (m.type() === 'error') errors.push(label + ': ' + m.text() + ' ' + m.location().url);
   });
 };
@@ -183,7 +187,7 @@ async function run(tv: Page) {
     const first = !taken.has(expected);
     const info = await tv.evaluate(() => {
       const g = (window as any).__game;
-      return { kind: g.director.runtime.def.kind, track: g.director.runtime.audio.debug.desiredTrack,
+      return { id: g.director.runtime.def.id, chase: !!g.director.runtime.chase, kind: g.director.runtime.def.kind, track: g.director.runtime.audio.debug.desiredTrack,
         count: g.director.runtime.players.length, total: g.director.info?.total };
     });
     assert.equal(info.count, n || 1);
@@ -211,7 +215,11 @@ async function run(tv: Page) {
       if (phone) await capture(phone, 'phone-' + expected);
       taken.add(expected);
     }
-    console.log(expected, info.track, info.count);
+    if (expected === 'playing') {
+      if (!first) await advance(0, true);
+      await capture(tv, 'tv-' + info.id);
+    }
+    console.log(expected, info.id, info.track, info.count);
     return info;
   }
 
@@ -242,13 +250,15 @@ async function run(tv: Page) {
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
         await phone.mouse.move(x, y);
         await phone.mouse.down();
-        await phone.mouse.move(x, y + 90);
-        await tv.waitForFunction(() => (window as any).__game.roster.players[0].source.read().moveY < -0.9);
+        // Chase runners move away from the TV. The retired front rail still runs toward it.
+        const forward = info.chase ? 1 : -1;
+        await phone.mouse.move(x, y - forward * 90);
+        await tv.waitForFunction(sign => (window as any).__game.roster.players[0].source.read().moveY * sign > 0.9, forward);
         const progress = () => tv.evaluate(() => (window as any).__game.roster.players[0].progress);
         const before = await progress();
         await advance(0.6);
         await phone.mouse.up();
-        assert(await progress() > before + 0.5, 'pulling down must move the player along the course');
+        assert(await progress() > before + 0.5, `pushing ${info.chase ? 'up' : 'down'} must advance the runner`);
       }
     }
     // Let the real round timer or plugin end play, including the director's outro.

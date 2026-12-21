@@ -23,7 +23,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] Respawn pressure: tighter camera window respawns slow humans earlier — retune rubber-band thresholds.
 - [ ] character: expose `visual.warm()` so core can pre-compile character shaders before the intro.
 - [ ] Re-bench all rounds `--bench --gpu` on a quiet machine before freeze (40–70 ms spikes remain in a few rounds).
-- [ ] core camera: arena zoom-to-fit zooms out hard when the pack spreads — add an arena fit margin / zoom-out cap;
+- [x] core camera: arena zoom-to-fit zooms out hard when the pack spreads — add an arena fit margin / zoom-out cap;
       document in CameraSetup that `window` is rail-only.
 - [ ] core bots: reachability-aware jumps so bots stop dying on narrow leads (thin-ice) and gaps.
 - [x] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.
@@ -32,13 +32,15 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] PERF pass (after art merge): goat-stampede 48 fps / 170 draw calls at 12 bots (target ≥55 fps, ≤150) — instance cliff
       segments/goats/dust; re-bench every round on a quiet machine.
 - [x] goat-stampede: cliff looks segmented; heads ~40 px — tighten arena camera.
+- [x] goat-stampede: heads ~40 px — tighten arena camera.
+- [ ] goat-stampede: cliff looks segmented.
 - [ ] present-panic: add Norwegian props (red-cabin, lantern, julenek, nisse) — gingerbread buildings fill the frame.
 - [x] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
 - [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
 - [x] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
 - [x] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).
 - [ ] troll-bowling: wide cheese wheel covers players while passing — fade/transparent when overlapping players; bot sims + bench not reported (agent hit limit).
-- [ ] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
+- [x] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
 - [ ] character: head is egg-shaped from the side; long hair cut at chin; hats cover hair.
-- [ ] core bot.ts: random jump overshoots small floes — skip when botTarget is within ~2 m.
+- [x] core bot.ts: random jump overshoots small floes — skip when botTarget is within ~2 m.
 - [ ] PERF: thin-ice bench read 30 fps under heavy machine load (old code same) — re-bench on a quiet machine.

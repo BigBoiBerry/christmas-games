@@ -56,7 +56,7 @@ export interface CameraSetup {
    *         checkpoint by core. Best for races.
    * 'arena': camera frames all active players around `center`, zooming to fit. Survival/team.
    * 'fixed': static shot.
-   * 'chase': like 'rail' (front camera), but the camera advances along `rail` ON ITS OWN at
+   * 'chase': behind the pack, but the camera advances along `rail` ON ITS OWN at
    *          `chase.speed` and never waits for stragglers. Players caught behind the catch line
    *          are eliminated by core. Shared screen = nobody plays off-screen. Add-only.
    */
@@ -75,7 +75,7 @@ export interface CameraSetup {
   lookAt?: THREE.Vector3;
   /** Field of view, default 50. */
   fov?: number;
-  /** Rail: metres behind the leader that zoom-to-fit keeps in frame (default 11 front / 18 behind).
+  /** Rail only (ignored in arenas and chases): metres behind the leader that zoom-to-fit keeps in frame (default 11 front / 18 behind).
    *  Runners further back may leave the screen; they are only respawned beyond ~15 m. Add-only. */
   window?: number;
   /** Zoom-to-fit limits as a multiple of `offset` (defaults: rail 0.8–2.3, arena 0.7–2.2). Add-only. */

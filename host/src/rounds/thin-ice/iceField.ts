@@ -903,6 +903,29 @@ export class IceField {
     return out;
   }
 
+  /** Untouched solid floes reachable from `from` within `depth` neighbour steps (capped), excluding it. */
+  private room(from: Tile, depth: number, cap: number): number {
+    const seen = new Set<number>([from.i]);
+    let frontier = [from.i];
+    let n = 0;
+    for (let k = 0; k < depth && frontier.length && n < cap; k++) {
+      const next: number[] = [];
+      for (const i of frontier) {
+        for (const nb of this.tiles[i].neighbors) {
+          if (seen.has(nb)) continue;
+          seen.add(nb);
+          const t = this.tiles[nb];
+          if (t.state !== 'solid' || t.touched) continue;
+          if (this.squeezeBox && this.outside(t, 0)) continue;
+          n++;
+          next.push(nb);
+        }
+      }
+      frontier = next;
+    }
+    return n;
+  }
+
   /** Gap (m) between two floes' outlines. */
   private gapBetween(a: Tile, b: Tile): number {
     return polyDistance(a.poly, b.poly);
@@ -921,11 +944,18 @@ export class IceField {
     const mk = (t: Tile) => new THREE.Vector3(t.cx, TILE_TOP + 0.03, t.cz);
 
     const from = this.tileAt(pos.x, pos.z, 0.3);
-    // Careful-human dwell: stand on a fresh floe for a beat, hop on while the fuse still has room.
+    // Careful-human dwell: stand on a fresh floe for a beat, hop on while the fuse still has room
+    // (not as early as possible: that burns ice faster than any human would).
     if (from && from.state === 'solid' && p.grounded) {
-      const dwell = 0.38 + (hash(p.id as string) % 100) / 100 * 0.2; // fraction of the fuse
+      const h = hash(p.id as string);
+      const dwell = 0.5 + (h % 100) / 100 * 0.25; // fraction of the fuse spent before moving on
       const left = (1 - from.damage) * from.fallTime;
-      if (from.touched && from.damage < dwell && left > 0.6) {
+      // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
+      // beat too long and goes in with the floe. Spreads the eliminations out.
+      const slipP = 0.004 + ((h >> 8) % 100) / 100 * 0.016;
+      const slip = from.touched && hash(`${p.id}:${from.i}`) % 10000 < slipP * 10000;
+      if (slip && left > 0.1) return mk(from);
+      if (from.touched && !slip && from.damage < dwell && left > 0.5) {
         const c = this.targetCache.get(p.id as string);
         if (!c || c.tile === from.i || now >= c.until) return mk(from);
       }
@@ -964,7 +994,8 @@ export class IceField {
       if (from && this.gapBetween(from, t) > 3.1) continue; // not jumpable
       let open = 0;
       for (const nb of t.neighbors) if (this.tiles[nb].state === 'solid' && !this.tiles[nb].touched) open++;
-      let score = -d * 0.55 + Math.min(open, 5) * 0.5 - t.occupants * 3 + t.seed * 0.5;
+      const room = this.room(t, 3, 24);
+      let score = -d * 0.55 + Math.min(open, 5) * 0.5 + Math.min(room, 24) * 0.22 - (room < 4 ? 6 : 0) - t.occupants * 3 + t.seed * 0.5;
       // Work the middle of the lake first and keep off the rim: the pack stays together (faces
       // in frame) and nobody digs themselves into a corner.
       score -= Math.max(0, Math.hypot(t.cx - this.group.x, t.cz - this.group.z) - 3.5) * 0.3;

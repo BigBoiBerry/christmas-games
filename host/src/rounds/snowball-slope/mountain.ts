@@ -24,6 +24,8 @@ type Batch = { mesh: THREE.InstancedMesh; count: number };
 export function scenery(ctx: RoundContext) {
   const group = new THREE.Group();
   group.quaternion.copy(tilt);
+  // Populate depth with the slope before the much larger environment ground.
+  group.renderOrder = -1;
   ctx.root.add(group);
   const geometries = {
     box: new THREE.BoxGeometry(),
@@ -33,6 +35,9 @@ export function scenery(ctx: RoundContext) {
     ball: new THREE.SphereGeometry(1, 24, 16),
     disc: new THREE.CircleGeometry(1, 20),
   };
+  // No triplanar bump or sparkle on the overlapping banks, spray and distant forest.
+  const powder = new THREE.MeshLambertMaterial({ color: '#f0f9ff' });
+  const needles = new THREE.MeshLambertMaterial({ color: '#227761' });
   const paints = new Map<Paint, THREE.Material>();
   const batches = new Map<string, Batch>();
   const stamp = new THREE.Object3D();
@@ -51,8 +56,12 @@ export function scenery(ctx: RoundContext) {
       }
       // Boxes carry the course markings and hazard warnings. Cones carry the forest.
       const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 24 : 512;
+      if (shape === 'cone' && paint === 'pine') material = needles;
+      if (paint === 'snow' && (shape === 'orb' || shape === 'cone')) material = powder;
       const mesh = new THREE.InstancedMesh(geometries[shape], material, capacity);
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = material !== powder && material !== needles;
+      // Draw the distant ground and ice cliff faces after the banks and track.
+      if (key === 'boxfrost') mesh.renderOrder = 2;
       mesh.frustumCulled = false;
       group.add(mesh);
       batch = { mesh, count: 0 };
@@ -93,6 +102,8 @@ export function scenery(ctx: RoundContext) {
     }
   }
   function dispose() {
+    powder.dispose();
+    needles.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
   }
   return { put, seal, flush, dispose };

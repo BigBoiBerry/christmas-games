@@ -4,7 +4,8 @@
 //  - Kenney CC0 packs: Interface Sounds, Impact Sounds, Digital Audio, Music Jingles.
 //    Files were copied 1:1 (no re-encoding; no ffmpeg available) and renamed for clarity.
 //  - Synthesized originals (host/src/audio/dev/synth-sfx.ts): jump, dive, splash, whoosh,
-//    crack, pop, countdown-tick, countdown-go.
+//    crack, pop, countdown-tick, countdown-go, troll-grunt, troll-throw, rolling-heavy,
+//    goat-bleat, goat-bells, stampede, avalanche, ice-creak, splash-big.
 //
 // URLs use `new URL(..., import.meta.url)` with string literals so Vite fingerprints/copies
 // the files in production builds AND Node/tsx can resolve them to disk for checks.
@@ -23,7 +24,7 @@ export interface SfxDef {
   rateJitter: number;
   /** Maximum simultaneous voices for this sound; extra plays are dropped while full. */
   maxVoices: number;
-  category: 'movement' | 'impact' | 'game' | 'ui' | 'stinger';
+  category: 'movement' | 'impact' | 'game' | 'ui' | 'stinger' | 'creature';
 }
 
 // Each URL is a static literal so Vite fingerprints/copies the file in production builds.
@@ -46,6 +47,15 @@ export const SFX_NAMES: readonly SfxName[] = [
   'fanfare',
   'jingle',
   'ui-click',
+  'troll-grunt',
+  'troll-throw',
+  'rolling-heavy',
+  'goat-bleat',
+  'goat-bells',
+  'stampede',
+  'avalanche',
+  'ice-creak',
+  'splash-big',
 ] as const;
 
 export const SFX_MAP: Record<SfxName, SfxDef> = {
@@ -210,6 +220,87 @@ export const SFX_MAP: Record<SfxName, SfxDef> = {
     rateJitter: 0.05,
     maxVoices: 3,
     category: 'ui',
+  },
+  'troll-grunt': {
+    label: 'Troll grunt',
+    description: 'Deep friendly troll grumble/roar before it winds up a throw.',
+    variants: [new URL('../../../assets/audio/sfx/troll-grunt.wav', import.meta.url).href],
+    volume: 0.9,
+    rateJitter: 0.06,
+    maxVoices: 2,
+    category: 'creature',
+  },
+  'troll-throw': {
+    label: 'Troll throw',
+    description: 'Heavy whoosh as the troll launches a giant snowball or cheese wheel.',
+    variants: [new URL('../../../assets/audio/sfx/troll-throw.wav', import.meta.url).href],
+    volume: 0.75,
+    rateJitter: 0.08,
+    maxVoices: 2,
+    category: 'impact',
+  },
+  'rolling-heavy': {
+    label: 'Rolling heavy',
+    description: 'Big snowball/cheese wheel rumbling over dock planks; loopable short one-shot.',
+    variants: [new URL('../../../assets/audio/sfx/rolling-heavy.wav', import.meta.url).href],
+    volume: 0.85,
+    rateJitter: 0.05,
+    maxVoices: 2,
+    category: 'impact',
+  },
+  'goat-bleat': {
+    label: 'Goat bleat',
+    description: 'Single straw-goat bleat with a throaty flutter.',
+    variants: [new URL('../../../assets/audio/sfx/goat-bleat.wav', import.meta.url).href],
+    volume: 0.8,
+    rateJitter: 0.1,
+    maxVoices: 2,
+    category: 'creature',
+  },
+  'goat-bells': {
+    label: 'Goat bells',
+    description: 'Herd of jingling goat bells — warning that a wave is coming.',
+    variants: [new URL('../../../assets/audio/sfx/goat-bells.wav', import.meta.url).href],
+    volume: 0.8,
+    rateJitter: 0.08,
+    maxVoices: 2,
+    category: 'creature',
+  },
+  'stampede': {
+    label: 'Stampede',
+    description: 'Rumble of hooves thundering across the snow.',
+    variants: [new URL('../../../assets/audio/sfx/stampede.wav', import.meta.url).href],
+    volume: 0.95,
+    rateJitter: 0.04,
+    maxVoices: 1,
+    category: 'impact',
+  },
+  'avalanche': {
+    label: 'Avalanche',
+    description: 'Deep rumbling wall of snow bearing down on the slope.',
+    variants: [new URL('../../../assets/audio/sfx/avalanche.wav', import.meta.url).href],
+    volume: 0.95,
+    rateJitter: 0.02,
+    maxVoices: 1,
+    category: 'impact',
+  },
+  'ice-creak': {
+    label: 'Ice creak',
+    description: 'Lake ice groaning and creaking, about to give way.',
+    variants: [new URL('../../../assets/audio/sfx/ice-creak.wav', import.meta.url).href],
+    volume: 0.85,
+    rateJitter: 0.09,
+    maxVoices: 2,
+    category: 'impact',
+  },
+  'splash-big': {
+    label: 'Big splash',
+    description: 'Heavy splash for getting knocked off the dock into the fjord.',
+    variants: [new URL('../../../assets/audio/sfx/splash-big.wav', import.meta.url).href],
+    volume: 0.95,
+    rateJitter: 0.06,
+    maxVoices: 2,
+    category: 'impact',
   },
 };
 

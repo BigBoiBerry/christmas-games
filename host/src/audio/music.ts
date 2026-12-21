@@ -1,13 +1,10 @@
-// Original Web Audio arrangements of PUBLIC-DOMAIN Christmas carol melodies.
+// ORIGINAL Norwegian folk-Christmas music, synthesized live with Web Audio.
 //
-// Carols (all traditional / public domain, see assets/LICENSES.md):
-//  - "O Tannenbaum" (traditional German, 19th century)      -> lobby (cosy waltz), final (grand finale)
-//  - "Jingle Bells" (James Lord Pierpont, 1857)             -> race (upbeat)
-//  - "God Rest Ye Merry Gentlemen" (traditional English, c. 1650) -> survival (tense)
-//  - "Deck the Halls" / "Nos Galan" (traditional Welsh, 16th c.) -> team (bouncy), results (music box)
-//  - "We Wish You a Merry Christmas" (traditional English, 16th c.) -> podium (triumphant fanfare)
-//
-// No recordings are used: every sound is synthesized here with oscillators, noise and filters.
+// Every melody in this file is an ORIGINAL composition written for this project in a
+// Norwegian folk style (Hardanger-fiddle-flavoured lead, drone strings, sleigh bells,
+// waltz / 6/8 folk-dance feels, warm accordion pads). No existing song, carol or
+// traditional tune is reproduced. No recordings are used: every sound is synthesized
+// here with oscillators, noise and filters.
 // Tracks loop at exact bar boundaries (bar-level lookahead scheduling) so loops are seamless.
 import type { MusicTrack } from './types';
 
@@ -62,9 +59,9 @@ const PC: Record<string, number> = {
   'D#': 3,
   Eb: 3,
   E: 4,
-  F: 5,
   'F#': 6,
   Gb: 6,
+  F: 5,
   G: 7,
   'G#': 8,
   Ab: 8,
@@ -115,8 +112,8 @@ function bassMidi(c: ChordDef, ch: string): number | null {
 
 // ============================================================ track definitions
 
-export type LeadInstrument = 'pluck' | 'musicbox' | 'brass' | 'reed';
-export type ChordMode = 'pad' | 'strings' | 'organ' | 'arp' | 'stab';
+export type LeadInstrument = 'pluck' | 'musicbox' | 'brass' | 'reed' | 'fiddle';
+export type ChordMode = 'pad' | 'strings' | 'organ' | 'arp' | 'stab' | 'accordion';
 export type BellInstrument = 'sleigh' | 'shaker' | 'tambourine' | 'chime';
 
 export interface LeadLayer {
@@ -148,14 +145,22 @@ export interface DrumsDef {
   pattern: string | string[];
 }
 
+export interface DroneDef {
+  /** Peak gain of the sustained low drone (Hardanger-style open strings). */
+  gain: number;
+}
+
 export interface TrackDef {
   id: MusicTrack;
   title: string;
-  carol: string;
+  /** Provenance note; every melody is original to this project. */
+  melody: string;
   mood: string;
   description: string;
   bpm: number;
   beatsPerBar: number;
+  /** Display meter, e.g. "3/4" or "6/8". For 6/8 the beat is an eighth note. */
+  meter: string;
   bars: number;
   /** Loop gain sent to the music bus. */
   mix: number;
@@ -167,6 +172,8 @@ export interface TrackDef {
   chordsMode: ChordMode;
   chordsGain: number;
   bass: BassDef;
+  /** Optional sustained low drone on the chord root + fifth. */
+  drone?: DroneDef;
   bells?: BellsDef;
   drums?: DrumsDef;
 }
@@ -176,163 +183,194 @@ function patBars(total: number, base: string, overrides: Record<number, string> 
   return Array.from({ length: total }, (_, i) => overrides[i] ?? base);
 }
 
-// ---- O Tannenbaum (D major, 3/4, 16 bars). Traditional German carol, public domain.
-const OTANNENBAUM_MELODY: MelodyEvent[] = [
-  ...seq(0, 'D4:0.75 D4:0.25 D4:1 E4:1 F#4:0.75 F#4:0.25 F#4:1.5 F#4:0.5 E4:0.5 F#4:0.5 G4:1 C#4:1 E4:1 D4:1 A3:1'),
-  ...seq(12, 'D4:0.75 D4:0.25 D4:1 E4:1 F#4:0.75 F#4:0.25 F#4:1.5 F#4:0.5 E4:0.5 F#4:0.5 G4:1 C#4:1 E4:1 D4:1 r:1'),
-  ...seq(24, 'A4:0.5 F#4:0.5 B4:1.5 A4:0.5 A4:0.5 G4:0.5 G4:1.5 G4:0.5 G4:0.5 E4:0.5 A4:1.5 G4:0.5 G4:0.5 F#4:0.5 F#4:1 A3:1'),
-  ...seq(36, 'D4:0.75 D4:0.25 D4:1 E4:1 F#4:0.75 F#4:0.25 F#4:1.5 F#4:0.5 E4:0.5 F#4:0.5 G4:1 C#4:1 E4:1 D4:2'),
+// All melodies below are ORIGINAL compositions for this project (Norwegian folk
+// style). Chords are one per bar; loop bounds are checked by validateTrackDefs().
+
+// ---- "Fireside Fjord Waltz" (G major, 3/4, 16 bars). Original cosy folk waltz.
+const LOBBY_MELODY: MelodyEvent[] = [
+  ...seq(0, 'D4:0.5 D4:0.5 G4:1 B4:1 | A4:1.5 G4:0.5 E4:1 | D4:1 B3:0.5 D4:0.5 G4:1 | F#4:2 A4:1'),
+  ...seq(12, 'G4:1 E4:0.5 G4:0.5 B4:1 | A4:1.5 G4:0.5 E4:1 | F#4:1 A4:1 F#4:0.5 D4:0.5 | E4:1.5 F#4:0.5 A4:1'),
+  ...seq(24, 'B4:1.5 A4:0.5 G4:1 | E4:0.5 E4:0.5 G4:1 A4:1 | D5:1 B4:1 G4:1 | A4:1.5 F#4:0.5 D4:1'),
+  ...seq(36, 'E4:0.5 G4:0.5 B4:1 A4:1 | G4:1.5 E4:0.5 C4:1 | D4:1 E4:1 F#4:1 | G4:2 r:1'),
 ];
-const OTANNENBAUM_CHORDS = [
-  'D', 'D', 'A7', 'D',
-  'D', 'D', 'A7', 'D',
-  'D', 'A', 'A7', 'D',
-  'D', 'D', 'A7', 'D',
+const LOBBY_CHORDS = [
+  'G', 'C', 'G', 'D',
+  'Em', 'C', 'D', 'D',
+  'G', 'C', 'G', 'D',
+  'Em', 'C', 'D', 'G',
 ];
 
-// ---- Jingle Bells (C major, 4/4, 16 bars). Music: James Lord Pierpont, 1857, public domain.
-const JINGLE_BELLS_MELODY: MelodyEvent[] = [
-  ...seq(0, 'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1 D4:1 E4:4'),
-  ...seq(16, 'F4:1 F4:1 F4:1 F4:1 F4:1 E4:1 E4:1 E4:1 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2'),
-  ...seq(32, 'E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1 D4:1 E4:4'),
-  ...seq(48, 'F4:1 F4:1 F4:1 F4:1 F4:1 E4:1 E4:1 E4:1 G4:1 G4:1 F4:1 D4:1 C4:4'),
+// ---- "Sledding Springar" (D major, 6/8, 12 bars, beat = eighth). Original fast folk-dance sprint.
+const RACE_MELODY: MelodyEvent[] = [
+  ...seq(0, 'F#4:1 A4:1 D5:1 A4:1 F#4:1 A4:1 | B4:1 A4:1 F#4:1 D4:1 E4:1 F#4:1'),
+  ...seq(12, 'G4:1 B4:1 G4:1 B4:1 D5:1 B4:1 | A4:1 F#4:1 D4:1 F#4:1 A4:1 D5:1'),
+  ...seq(24, 'D5:1.5 D5:0.5 D5:1 A4:1 F#4:1 D4:1 | E4:1 F#4:1 G4:1 F#4:1 E4:1 C#4:1'),
+  ...seq(36, 'F#4:1 A4:1 D5:1 F#5:1 E5:1 D5:1 | C#5:1 A4:1 E4:1 A4:1 C#5:1 E5:1'),
+  ...seq(48, 'B4:1 G4:1 D5:1 B4:1 G4:1 B4:1 | A4:1 D5:1 F#5:1 D5:1 A4:1 F#4:1'),
+  ...seq(60, 'E5:1 C#5:1 A4:1 E5:1 C#5:1 A4:1 | D5:2 A4:1 F#4:1 D4:2'),
 ];
-const JINGLE_BELLS_CHORDS = [
-  'C', 'C', 'C', 'C',
-  'F', 'C', 'G', 'G',
-  'C', 'C', 'C', 'C',
-  'F', 'C', 'G7', 'C',
+const RACE_CHORDS = ['D', 'D', 'G', 'D', 'D', 'A', 'D', 'A', 'G', 'D', 'A', 'D'];
+
+// ---- "Under the Ice" (A minor, 4/4, 16 bars). Original tense staccato theme.
+const SURVIVAL_MELODY: MelodyEvent[] = [
+  ...seq(0, 'E4:0.5 E4:0.5 A4:1 B4:0.5 C5:0.5 B4:0.5 A4:0.5 | E4:0.5 E4:0.5 A4:1 G4:0.5 A4:0.5 B4:1'),
+  ...seq(8, 'C5:0.5 C5:0.5 A4:1 F4:0.5 A4:0.5 C5:1 | B4:0.5 G4:0.5 E4:1 D4:0.5 E4:0.5 G4:1'),
+  ...seq(16, 'E4:0.5 E4:0.5 A4:1 C5:0.5 B4:0.5 A4:1 | E4:0.5 E4:0.5 A4:1 B4:0.5 C5:0.5 E5:1'),
+  ...seq(24, 'F4:0.5 A4:0.5 D5:1 C5:0.5 A4:0.5 D5:1 | G#4:0.5 B4:0.5 E5:1 D5:0.5 B4:0.5 G#4:1'),
+  ...seq(32, 'A4:0.5 A4:0.5 E4:1 C5:0.5 B4:0.5 A4:1 | C5:1 E5:0.5 D5:0.5 C5:0.5 B4:0.5 C5:1'),
+  ...seq(40, 'D5:0.5 F5:0.5 A4:1 D5:0.5 C5:0.5 D5:1 | F5:0.5 C5:0.5 A4:1 F4:0.5 G4:0.5 A4:1'),
+  ...seq(48, 'E4:0.5 E4:0.5 A4:1 B4:0.5 C5:0.5 E5:1 | D5:0.5 B4:0.5 G4:1 B4:0.5 D5:0.5 B4:1'),
+  ...seq(56, 'G#4:1 B4:1 E5:1 D5:0.5 B4:0.5 | A4:1 r:0.5 A4:0.5 A4:2'),
+];
+const SURVIVAL_CHORDS = [
+  'Am', 'Am', 'F', 'G',
+  'Am', 'Am', 'Dm', 'E7',
+  'Am', 'C', 'Dm', 'F',
+  'Am', 'G', 'E7', 'Am',
 ];
 
-// ---- God Rest Ye Merry Gentlemen (D minor, 4/4, 19 bars). Traditional English carol, public domain.
-const GOD_REST_MELODY: MelodyEvent[] = [
-  ...seq(0, 'D4:1 A4:1 A4:1 G4:1 F4:1 E4:1 D4:1 C4:1 D4:1 E4:1 F4:1 G4:1 A4:3 A4:1'),
-  ...seq(16, 'D4:1 A4:1 A4:1 G4:1 F4:1 E4:1 D4:1 C4:1 D4:1 E4:1 F4:1 G4:1 A4:3 A4:1'),
-  ...seq(32, 'Bb4:1 G4:1 A4:1 Bb4:1 C5:1 D5:1 A4:1 G4:1 F4:1 D4:1 E4:1 F4:1 G4:2 F4:1 G4:1'),
-  ...seq(48, 'A4:2 Bb4:1 A4:1 A4:1 G4:1 F4:1 E4:1 D4:2 F4:0.5 E4:0.5 D4:1 G4:2 F4:1 G4:1'),
-  ...seq(64, 'A4:1 Bb4:1 C5:1 D5:1 A4:1 G4:1 F4:1 E4:1 D4:4'),
+// ---- "Package Polka" (C major, 4/4, 12 bars). Original bouncy polka.
+const TEAM_MELODY: MelodyEvent[] = [
+  ...seq(0, 'G4:0.5 C5:0.5 E5:1 G5:0.5 E5:0.5 C5:1 | A4:0.5 F4:0.5 A4:1 C5:0.5 A4:0.5 F4:1'),
+  ...seq(8, 'G4:0.5 E4:0.5 G4:1 C5:0.5 E5:0.5 D5:1 | B4:0.5 G4:0.5 D5:1 F5:0.5 D5:0.5 B4:1'),
+  ...seq(16, 'E5:0.5 C5:0.5 G4:1 E5:0.5 G5:0.5 E5:1 | C5:0.5 A4:0.5 F4:1 A4:0.5 C5:0.5 F5:1'),
+  ...seq(24, 'D5:0.5 B4:0.5 G4:1 F5:0.5 D5:0.5 B4:1 | C5:0.5 G4:0.5 E5:1 G5:0.5 E5:0.5 C5:1'),
+  ...seq(32, 'G4:1 E5:0.5 D5:0.5 C5:0.5 D5:0.5 E5:1 | F5:0.5 C5:0.5 A4:1 C5:0.5 A4:0.5 F4:1'),
+  ...seq(40, 'D5:0.5 D5:0.5 G4:1 B4:0.5 D5:0.5 F5:1 | E5:0.5 D5:0.5 C5:2 G4:1'),
 ];
-const GOD_REST_CHORDS = [
-  'Dm', 'Dm', 'Gm', 'A',
-  'Dm', 'Bb', 'Gm', 'A',
-  'Gm', 'F', 'Dm', 'C',
-  'F', 'F', 'Dm', 'C',
-  'Bb', 'F', 'Dm',
-];
+const TEAM_CHORDS = ['C', 'F', 'C', 'G7', 'C', 'F', 'G7', 'C', 'C', 'F', 'G7', 'C'];
 
-// ---- Deck the Halls (F major, 4/4, 12 bars). Traditional Welsh tune "Nos Galan", public domain.
-const DECK_THE_HALLS_MELODY: MelodyEvent[] = [
-  ...seq(0, 'C5:1.5 Bb4:0.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 G4:0.5 A4:0.5 Bb4:0.5 G4:0.5 A4:1.5 G4:0.5 F4:1 E4:1 F4:2'),
-  ...seq(16, 'G4:1.5 A4:0.5 Bb4:1 G4:1 A4:1.5 Bb4:0.5 C5:1 G4:1 A4:0.5 B4:0.5 C5:1 D5:0.5 E5:0.5 F5:1 E5:1 D5:1 C5:2'),
-  ...seq(32, 'C5:1.5 Bb4:0.5 A4:1 G4:1 F4:1 G4:1 A4:1 F4:1 D5:0.5 D5:0.5 D5:0.5 D5:0.5 C5:1.5 Bb4:0.5 A4:1 G4:1 F4:2'),
+// ---- "The Star Chase" (E minor, 6/8, 12 bars, beat = eighth). Original epic hunt-theme.
+const FINAL_MELODY: MelodyEvent[] = [
+  ...seq(0, 'E4:1 B4:1 E5:1 D5:1 B4:1 G4:1 | A4:1 B4:1 C5:1 B4:1 A4:1 F#4:1'),
+  ...seq(12, 'C5:1 G4:1 C5:1 E5:1 D5:1 C5:1 | A4:1 E4:1 A4:1 C5:1 B4:1 A4:1'),
+  ...seq(24, 'G4:1 E4:1 G4:1 B4:1 E5:1 D5:1 | F#4:1 D5:1 B4:1 A4:1 F#4:1 D4:1'),
+  ...seq(36, 'E4:1 G4:1 B4:1 E5:1 G5:1 F#5:1 | D5:1 A4:1 F#4:1 A4:1 D5:1 F#5:1'),
+  ...seq(48, 'E5:1 C5:1 G4:1 C5:1 E5:1 G5:1 | A4:1 C5:1 E5:1 C5:1 A4:1 E4:1'),
+  ...seq(60, 'F#4:1 B4:1 D5:1 F#5:1 E5:1 D5:1 | B4:2 E5:2 B4:2'),
 ];
-const DECK_THE_HALLS_CHORDS = ['F', 'F', 'F', 'F', 'Bb', 'F', 'G7', 'C', 'F', 'F', 'Bb', 'F'];
+const FINAL_CHORDS = ['Em', 'Em', 'C', 'Am', 'Em', 'Bm', 'Em', 'D', 'C', 'Am', 'Bm', 'Em'];
 
-// ---- We Wish You a Merry Christmas (G major, 3/4, 16 bars). Traditional English carol, public domain.
-const WE_WISH_MELODY: MelodyEvent[] = [
-  ...seq(
-    0,
-    'G4:1 G4:0.5 A4:0.5 G4:0.5 F#4:0.5 E4:1 C4:1 E4:1 A4:1 A4:0.5 B4:0.5 A4:0.5 G4:0.5 F#4:1 D4:1 D4:1 ' +
-      'B4:1 B4:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E4:1 D4:0.5 D4:0.5 E4:1 A4:1 F#4:1 G4:2 D4:1',
-  ),
-  ...seq(
-    24,
-    'G4:1 G4:1 G4:1 F#4:2 F#4:1 G4:1 F#4:1 E4:1 D4:2 A4:1 B4:1 A4:0.5 A4:0.5 G4:1 ' +
-      'D5:1 D4:1 D4:0.5 D4:0.5 E4:1 A4:1 F#4:1 G4:3',
-  ),
+// ---- "Winter Night Waltz" (C major, 3/4, 12 bars). Original gentle music-box waltz.
+const RESULTS_MELODY: MelodyEvent[] = [
+  ...seq(0, 'E5:1 G5:0.5 E5:0.5 C5:1 | A4:0.5 C5:0.5 E5:1 D5:1'),
+  ...seq(6, 'C5:1 A4:0.5 F4:0.5 A4:1 | B4:1 D5:0.5 B4:0.5 G4:1'),
+  ...seq(12, 'G5:1 E5:0.5 G5:0.5 C5:1 | E5:1 C5:0.5 E5:0.5 A4:1'),
+  ...seq(18, 'F5:1 D5:0.5 A4:0.5 D5:1 | B4:1 D5:0.5 G5:0.5 D5:1'),
+  ...seq(24, 'B4:1 E5:0.5 G5:0.5 E5:1 | A4:1 C5:0.5 E5:0.5 A4:1'),
+  ...seq(30, 'A4:1 F5:0.5 C5:0.5 A4:1 | B4:0.5 D5:0.5 G5:1 D5:1'),
 ];
-const WE_WISH_CHORDS = ['G', 'C', 'D', 'D', 'G', 'Em', 'D', 'G', 'G', 'D', 'Em', 'D', 'G', 'D', 'D', 'G'];
+const RESULTS_CHORDS = ['C', 'Am', 'F', 'G', 'C', 'Am', 'Dm', 'G', 'Em', 'Am', 'F', 'G'];
+
+// ---- "Fjord Fanfare" (G major, 3/4, 16 bars). Original triumphant waltz fanfare.
+const PODIUM_MELODY: MelodyEvent[] = [
+  ...seq(0, 'D5:1 G5:2 | C5:1 E5:1 A5:1 | G5:1.5 D5:0.5 B4:1 | A4:1 D5:1 F#5:1'),
+  ...seq(12, 'G5:1 E5:1 B4:1 | C5:1 E5:1 G5:1 | F#5:1.5 A5:0.5 F#5:1 | G5:2 D5:1'),
+  ...seq(24, 'G5:1 E5:1 C5:1 | D5:1 B4:1 G5:1 | E5:1 C5:1 A4:1 | F#5:1 A5:1 D5:1'),
+  ...seq(36, 'B5:1.5 A5:0.5 G5:1 | G5:1 E5:1 C5:1 | D5:1 F#5:1 A5:1 | G5:3'),
+];
+const PODIUM_CHORDS = [
+  'G', 'C', 'G', 'D',
+  'Em', 'C', 'D', 'G',
+  'C', 'G', 'Am', 'D',
+  'G', 'C', 'D', 'G',
+];
 
 export const MUSIC_TRACK_IDS: readonly MusicTrack[] = ['lobby', 'race', 'survival', 'team', 'final', 'results', 'podium'] as const;
 
 export const MUSIC_TRACKS: Record<MusicTrack, TrackDef> = {
   lobby: {
     id: 'lobby',
-    title: 'Fireside Gathering',
-    carol: 'O Tannenbaum (traditional, public domain)',
+    title: 'Fireside Fjord Waltz',
+    melody: 'Original — cosy Norwegian folk waltz',
     mood: 'Cosy',
-    description: 'Music-box waltz with warm pad, soft sleigh bells and upright bass. Plays while players join.',
-    bpm: 100,
+    description: 'Warm fiddle waltz over a soft accordion pad, drone strings and gentle sleigh bells. Plays while players join.',
+    bpm: 92,
     beatsPerBar: 3,
+    meter: '3/4',
     bars: 16,
     mix: 0.85,
-    lead: { instrument: 'musicbox', gain: 0.42, events: OTANNENBAUM_MELODY },
-    chords: OTANNENBAUM_CHORDS,
-    chordsMode: 'pad',
-    chordsGain: 0.2,
-    bass: { gain: 0.34, pattern: 'r...f...f...' },
-    bells: { instrument: 'sleigh', gain: 0.14, pattern: '..x...x...x.' },
-    drums: { gain: 0.3, pattern: 'k.......h...' },
+    lead: { instrument: 'fiddle', gain: 0.38, gate: 0.9, events: LOBBY_MELODY },
+    chords: LOBBY_CHORDS,
+    chordsMode: 'accordion',
+    chordsGain: 0.15,
+    drone: { gain: 0.1 },
+    bass: { gain: 0.3, pattern: 'r...f...f...' },
+    bells: { instrument: 'sleigh', gain: 0.1, pattern: 'x.......x...' },
+    drums: { gain: 0.2, pattern: 'k...........' },
   },
   race: {
     id: 'race',
-    title: 'Jingle Dash',
-    carol: 'Jingle Bells (James Lord Pierpont, 1857, public domain)',
+    title: 'Sledding Springar',
+    melody: 'Original — fast 6/8 folk dance',
     mood: 'Upbeat',
-    description: 'Fast sleigh-bell sprint with driving bass, plucked lead and a snappy backbeat.',
-    bpm: 150,
-    beatsPerBar: 4,
-    bars: 16,
+    description: 'Quick 6/8 springar sprint: dancing fiddle over bouncing offbeat stabs, sleigh bells and driving drums.',
+    bpm: 192,
+    beatsPerBar: 6,
+    meter: '6/8',
+    bars: 12,
     mix: 0.9,
-    lead: { instrument: 'pluck', gain: 0.42, transpose: 12, gate: 0.82, events: JINGLE_BELLS_MELODY },
-    chords: JINGLE_BELLS_CHORDS,
+    lead: { instrument: 'fiddle', gain: 0.42, gate: 0.78, events: RACE_MELODY },
+    chords: RACE_CHORDS,
     chordsMode: 'stab',
     chordsGain: 0.2,
-    bass: { gain: 0.42, pattern: 'r.r.r.f.r.r.f.o.' },
-    bells: { instrument: 'sleigh', gain: 0.2, pattern: 'x.x.x.x.x.x.x.x.' },
+    drone: { gain: 0.14 },
+    bass: { gain: 0.42, pattern: 'r.......r...f.......f...' },
+    bells: { instrument: 'sleigh', gain: 0.2, pattern: 'x.x...x.x...x.x...x.x...' },
     drums: {
       gain: 0.46,
-      pattern: patBars(16, 'k.h.s.h.k.h.s.h.', {
-        7: 'k.h.s.h.k.s.s.ss',
-        15: 'k.h.s.h.k.s.s.ss',
+      pattern: patBars(12, 'k...h...s...k...h...s...', {
+        5: 'k...h...s...k.s.s.ssssss',
+        11: 'k...h...s...k.s.s.ssssss',
       }),
     },
   },
   survival: {
     id: 'survival',
-    title: 'Thin Ice',
-    carol: 'God Rest Ye Merry Gentlemen (traditional English, public domain)',
+    title: 'Under the Ice',
+    melody: 'Original — tense staccato folk theme',
     mood: 'Tense',
-    description: 'Minor-key staccato plucks, ticking hats and a restless bass ostinato.',
-    bpm: 126,
+    description: 'Minor-key staccato fiddle over a dark drone, restless bass ostinato and ticking shakers.',
+    bpm: 124,
     beatsPerBar: 4,
-    bars: 19,
-    mix: 0.9,
-    lead: { instrument: 'pluck', gain: 0.44, gate: 0.62, events: GOD_REST_MELODY },
-    chords: GOD_REST_CHORDS,
+    meter: '4/4',
+    bars: 16,
+    mix: 0.82,
+    lead: { instrument: 'fiddle', gain: 0.42, gate: 0.55, events: SURVIVAL_MELODY },
+    chords: SURVIVAL_CHORDS,
     chordsMode: 'pad',
-    chordsGain: 0.18,
-    bass: { gain: 0.44, pattern: 'r.r.r.f.r.r.3.f.' },
-    bells: { instrument: 'shaker', gain: 0.13, pattern: 'x.x.x.x.x.x.x.x.' },
+    chordsGain: 0.14,
+    drone: { gain: 0.22 },
+    bass: { gain: 0.42, pattern: 'r.r.r.f.r.r.3.f.' },
+    bells: { instrument: 'shaker', gain: 0.12, pattern: 'x.x.x.x.x.x.x.x.' },
     drums: {
       gain: 0.4,
-      pattern: patBars(19, 'k.h.k.h.s.h.k.h.', {
+      pattern: patBars(16, 'k.h.k.h.s.h.k.h.', {
         7: 'k.h.k.s.s.s.ssss',
-        11: 'k.h.k.s.s.s.ssss',
         15: 'k.h.k.s.s.s.ssss',
-        18: 'k.h.k.s.s.s.ssss',
       }),
     },
   },
   team: {
     id: 'team',
-    title: 'Deck the Halls Hop',
-    carol: 'Deck the Halls / Nos Galan (traditional Welsh, public domain)',
+    title: 'Package Polka',
+    melody: 'Original — bouncy polka',
     mood: 'Bouncy',
-    description: 'Polka-flavoured reed lead, oom-pah bass, offbeat stabs and tambourine-style sleigh bells.',
-    bpm: 132,
+    description: 'Cheeky fiddle polka with accordion-style offbeat stabs, oom-pah bass and jingling sleigh bells.',
+    bpm: 136,
     beatsPerBar: 4,
+    meter: '4/4',
     bars: 12,
     mix: 0.9,
-    lead: { instrument: 'reed', gain: 0.4, gate: 0.72, events: DECK_THE_HALLS_MELODY },
-    chords: DECK_THE_HALLS_CHORDS,
+    lead: { instrument: 'fiddle', gain: 0.4, gate: 0.7, events: TEAM_MELODY },
+    chords: TEAM_CHORDS,
     chordsMode: 'stab',
     chordsGain: 0.22,
     bass: { gain: 0.42, pattern: 'r.f.r.f.r.f.r.f.' },
-    bells: { instrument: 'sleigh', gain: 0.18, pattern: '..x...x...x...x.' },
+    bells: { instrument: 'sleigh', gain: 0.16, pattern: '..x...x...x...x.' },
     drums: {
       gain: 0.42,
-      pattern: patBars(12, 'k.h.s.h.k.k.s.h.', {
+      pattern: patBars(12, 'k.h.s.h.k.h.s.h.', {
         3: 'k.h.s.h.k.s.s.ss',
         7: 'k.h.s.h.k.s.s.ss',
         11: 'k.h.s.h.k.s.s.ss',
@@ -341,70 +379,73 @@ export const MUSIC_TRACKS: Record<MusicTrack, TrackDef> = {
   },
   final: {
     id: 'final',
-    title: 'O Tannenbaum Grand Finale',
-    carol: 'O Tannenbaum (traditional, public domain)',
+    title: 'The Star Chase',
+    melody: 'Original — epic 6/8 hunt theme',
     mood: 'Epic',
-    description: 'Heroic brass, string pads, timpani-like march drums and sleigh bells at a stately waltz tempo.',
-    bpm: 116,
-    beatsPerBar: 3,
-    bars: 16,
-    mix: 0.95,
-    lead: { instrument: 'brass', gain: 0.44, transpose: 12, gate: 0.88, events: OTANNENBAUM_MELODY },
-    double: { instrument: 'brass', gain: 0.18, transpose: 0 },
-    chords: OTANNENBAUM_CHORDS,
+    description: 'Dark 6/8 hunt: fiddle doubled by heroic brass over drone strings, rolling bass and pounding drums.',
+    bpm: 170,
+    beatsPerBar: 6,
+    meter: '6/8',
+    bars: 12,
+    mix: 0.82,
+    lead: { instrument: 'fiddle', gain: 0.4, gate: 0.85, events: FINAL_MELODY },
+    double: { instrument: 'brass', gain: 0.17, transpose: 0 },
+    chords: FINAL_CHORDS,
     chordsMode: 'strings',
-    chordsGain: 0.24,
-    bass: { gain: 0.45, pattern: 'r.r.o.r.f.o.' },
-    bells: { instrument: 'sleigh', gain: 0.2, pattern: 'x.x.x.x.x.x.' },
+    chordsGain: 0.22,
+    drone: { gain: 0.24 },
+    bass: { gain: 0.45, pattern: 'r.......r...f.......f...' },
+    bells: { instrument: 'sleigh', gain: 0.14, pattern: 'x.x...x.x...x.x...x.x...' },
     drums: {
-      gain: 0.46,
-      pattern: patBars(16, 'k.k.s.k.s.ss', {
-        3: 'k.k.s.s.ssss',
-        7: 'k.k.s.s.ssss',
-        11: 'k.k.s.s.ssss',
-        15: 'k.k.s.s.ssss',
+      gain: 0.48,
+      pattern: patBars(12, 'k...h...s...k...h...s...', {
+        5: 'k...h...s...k.s.s.ssssss',
+        11: 'k...h...s...k.s.s.ssssss',
       }),
     },
   },
   results: {
     id: 'results',
-    title: 'Deck the Halls Music Box',
-    carol: 'Deck the Halls / Nos Galan (traditional Welsh, public domain)',
+    title: 'Winter Night Waltz',
+    melody: 'Original — gentle music-box waltz',
     mood: 'Light',
-    description: 'Gentle music-box carol with soft plucked arpeggios and almost no percussion.',
+    description: 'Delicate music-box waltz with soft plucked arpeggios and almost no percussion.',
     bpm: 104,
-    beatsPerBar: 4,
+    beatsPerBar: 3,
+    meter: '3/4',
     bars: 12,
     mix: 0.85,
-    lead: { instrument: 'musicbox', gain: 0.42, events: DECK_THE_HALLS_MELODY },
-    chords: DECK_THE_HALLS_CHORDS,
+    lead: { instrument: 'musicbox', gain: 0.42, events: RESULTS_MELODY },
+    chords: RESULTS_CHORDS,
     chordsMode: 'arp',
-    chordsGain: 0.2,
-    bass: { gain: 0.3, pattern: 'r.......f.......' },
-    bells: { instrument: 'sleigh', gain: 0.08, pattern: '....x.......x...' },
+    chordsGain: 0.18,
+    drone: { gain: 0.06 },
+    bass: { gain: 0.26, pattern: 'r...f...f...' },
+    bells: { instrument: 'sleigh', gain: 0.05, pattern: 'x.......x...' },
   },
   podium: {
     id: 'podium',
-    title: 'We Wish You a Merry Christmas Fanfare',
-    carol: 'We Wish You a Merry Christmas (traditional English, public domain)',
+    title: 'Fjord Fanfare',
+    melody: 'Original — triumphant folk fanfare',
     mood: 'Triumphant fanfare',
-    description: 'Brassy waltz fanfare with a sparkling music-box octave double, oom-pah bass and rolling drums.',
-    bpm: 138,
+    description: 'Brassy 3/4 fanfare doubled by folk fiddle, accordion pads, oom-pah-pah bass and rolling waltz drums.',
+    bpm: 144,
     beatsPerBar: 3,
+    meter: '3/4',
     bars: 16,
-    mix: 0.95,
-    lead: { instrument: 'brass', gain: 0.48, gate: 0.88, events: WE_WISH_MELODY },
-    double: { instrument: 'musicbox', gain: 0.16, transpose: 12 },
-    chords: WE_WISH_CHORDS,
-    chordsMode: 'strings',
-    chordsGain: 0.22,
-    bass: { gain: 0.44, pattern: 'r.f.r.f.r.f.' },
-    bells: { instrument: 'sleigh', gain: 0.22, pattern: 'x.x.x.x.x.x.' },
+    mix: 0.85,
+    lead: { instrument: 'brass', gain: 0.46, gate: 0.88, events: PODIUM_MELODY },
+    double: { instrument: 'fiddle', gain: 0.16, transpose: 0 },
+    chords: PODIUM_CHORDS,
+    chordsMode: 'accordion',
+    chordsGain: 0.18,
+    bass: { gain: 0.4, pattern: 'o...f...f...' },
+    bells: { instrument: 'sleigh', gain: 0.22, pattern: 'x...x...x...' },
     drums: {
       gain: 0.46,
-      pattern: patBars(16, 'k.k.s.k.s.ss', {
-        7: 'k.k.s.s.ssss',
-        15: 'k.k.s.s.ssss',
+      pattern: patBars(16, 'k...h...s...', {
+        7: 'k...s...ssss',
+        15: 'k...s...ssss',
       }),
     },
   },
@@ -413,11 +454,12 @@ export const MUSIC_TRACKS: Record<MusicTrack, TrackDef> = {
 export interface MusicTrackInfo {
   id: MusicTrack;
   title: string;
-  carol: string;
+  melody: string;
   mood: string;
   description: string;
   bpm: number;
   beatsPerBar: number;
+  meter: string;
   bars: number;
   loopSeconds: number;
 }
@@ -427,11 +469,12 @@ export const MUSIC_TRACK_INFO: MusicTrackInfo[] = MUSIC_TRACK_IDS.map((id) => {
   return {
     id,
     title: d.title,
-    carol: d.carol,
+    melody: d.melody,
     mood: d.mood,
     description: d.description,
     bpm: d.bpm,
     beatsPerBar: d.beatsPerBar,
+    meter: d.meter,
     bars: d.bars,
     loopSeconds: (d.bars * d.beatsPerBar * 60) / d.bpm,
   };
@@ -462,6 +505,7 @@ export function validateTrackDefs(): string[] {
     const loopBeats = def.bars * def.beatsPerBar;
     const steps = def.beatsPerBar * 4;
     if (!(def.bpm > 0)) errors.push(`${id}: invalid bpm`);
+    if (!/^\d+\/\d+$/.test(def.meter)) errors.push(`${id}: invalid meter "${def.meter}"`);
     if (def.chords.length !== def.bars) errors.push(`${id}: ${def.chords.length} chords for ${def.bars} bars`);
     for (const c of def.chords) {
       try {
@@ -479,9 +523,10 @@ export function validateTrackDefs(): string[] {
     for (let i = 1; i < def.lead.events.length; i++) {
       if (def.lead.events[i].beat < def.lead.events[i - 1].beat - 1e-6) errors.push(`${id}: lead events not sorted at index ${i}`);
     }
-    validatePattern(`${id}.bass`, def.bass.pattern, steps, 'rf o3'.replace(' ', ''), errors);
+    validatePattern(`${id}.bass`, def.bass.pattern, steps, 'rfo3', errors);
     if (def.bells) validatePattern(`${id}.bells`, def.bells.pattern, steps, 'xX', errors);
     if (def.drums) validatePattern(`${id}.drums`, def.drums.pattern, steps, 'kshotc', errors);
+    if (def.drone && def.drone.gain <= 0) errors.push(`${id}: non-positive drone gain`);
     if (def.lead.gain <= 0 || def.chordsGain <= 0) errors.push(`${id}: non-positive gain`);
   }
   return errors;
@@ -492,7 +537,7 @@ export function validateTrackDefs(): string[] {
 class Synth {
   private noiseBuf: AudioBuffer;
 
-  constructor(private ctx: AudioContext) {
+  constructor(private ctx: BaseAudioContext) {
     const len = Math.floor(ctx.sampleRate * 2);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -618,7 +663,7 @@ class Synth {
     }
   }
 
-  /** Accordion-ish reed for the bouncy team track. */
+  /** Accordion-ish reed for sustained chord pads. */
   reed(dest: AudioNode, out: Set<AudioScheduledSourceNode>, t: number, freq: number, dur: number, vel: number): void {
     const ctx = this.ctx;
     const d = Math.max(0.11, dur);
@@ -658,6 +703,97 @@ class Synth {
     mk('square', 1, 0.34);
     mk('sawtooth', 1.003, 0.3);
     mk('triangle', 1, 0.36);
+  }
+
+  /**
+   * Hardanger-flavoured fiddle lead: detuned saw body with delayed vibrato plus a
+   * shimmer of quiet "sympathetic-string" partials.
+   */
+  fiddle(dest: AudioNode, out: Set<AudioScheduledSourceNode>, t: number, freq: number, dur: number, vel: number): void {
+    const ctx = this.ctx;
+    const d = Math.max(0.14, dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, vel), t + 0.028);
+    g.gain.setValueAtTime(Math.max(0.0002, vel), t + Math.max(0.05, d * 0.82));
+    g.gain.linearRampToValueAtTime(0.0001, t + d + 0.06);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 1.0;
+    lp.frequency.setValueAtTime(Math.min(5200, freq * 6 + 900), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(800, freq * 2.4), t + d);
+    lp.connect(g);
+    g.connect(dest);
+    // delayed vibrato (~5.3 Hz, ramping in over ~0.2 s)
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 5.3;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.setValueAtTime(0, t);
+    lfoGain.gain.linearRampToValueAtTime(9, t + Math.min(0.22, d * 0.5));
+    lfo.connect(lfoGain);
+    lfo.start(t);
+    this.track(out, lfo, t + d + 0.09);
+    const stopAt = t + d + 0.09;
+    const mk = (type: OscillatorType, mult: number, amp: number, cents = 0, vibrato = true) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq * mult, t);
+      o.detune.setValueAtTime(cents, t);
+      if (vibrato) lfoGain.connect(o.detune);
+      const og = ctx.createGain();
+      og.gain.value = amp;
+      o.connect(og);
+      og.connect(lp);
+      o.start(t);
+      this.track(out, o, stopAt);
+    };
+    // bowed body
+    mk('sawtooth', 1, 0.3);
+    mk('sawtooth', 1, 0.22, 9);
+    mk('triangle', 1, 0.5, 0, false);
+    // sympathetic-string shimmer (quiet, slowly decaying upper partials)
+    mk('sine', 2.01, 0.06, 0, false);
+    mk('sine', 3.02, 0.028, 0, false);
+  }
+
+  /** Sustained low drone on the chord root + fifth (Hardanger-style open strings). */
+  drone(dest: AudioNode, out: Set<AudioScheduledSourceNode>, t: number, midis: number[], dur: number, vel: number): void {
+    const ctx = this.ctx;
+    if (midis.length === 0) return;
+    const release = 0.14;
+    const stopAt = t + dur + release + 0.04;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, vel), t + 0.12);
+    g.gain.setValueAtTime(Math.max(0.0002, vel), t + Math.max(0.14, dur * 0.9));
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + release);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 300;
+    lp.Q.value = 0.7;
+    lp.connect(g);
+    g.connect(dest);
+    const per = 1 / Math.sqrt(midis.length);
+    for (const m of midis) {
+      const f = midiToFreq(m);
+      for (const [type, cents, amp] of [
+        ['sawtooth', -6, 0.3],
+        ['sawtooth', 7, 0.3],
+        ['triangle', 0, 0.25],
+      ] as [OscillatorType, number, number][]) {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(f, t);
+        o.detune.setValueAtTime(cents, t);
+        const og = ctx.createGain();
+        og.gain.value = amp * per;
+        o.connect(og);
+        og.connect(lp);
+        o.start(t);
+        this.track(out, o, stopAt);
+      }
+    }
   }
 
   /** Round synth bass. */
@@ -816,12 +952,20 @@ class Synth {
     this.hat(dest, out, t, vel, true);
   }
 
-  /** Sustained chord (pad / strings / organ). `midis` are chord tones; `vel` is the chord peak. */
-  chord(dest: AudioNode, out: Set<AudioScheduledSourceNode>, t: number, midis: number[], dur: number, vel: number, mode: 'pad' | 'strings' | 'organ'): void {
+  /** Sustained chord. `midis` are chord tones; `vel` is the chord peak. */
+  chord(
+    dest: AudioNode,
+    out: Set<AudioScheduledSourceNode>,
+    t: number,
+    midis: number[],
+    dur: number,
+    vel: number,
+    mode: 'pad' | 'strings' | 'organ' | 'accordion',
+  ): void {
     const ctx = this.ctx;
     if (midis.length === 0) return;
-    const attack = mode === 'strings' ? 0.4 : mode === 'pad' ? 0.22 : 0.02;
-    const release = mode === 'strings' ? 0.45 : mode === 'pad' ? 0.35 : 0.12;
+    const attack = mode === 'strings' ? 0.4 : mode === 'pad' ? 0.22 : mode === 'accordion' ? 0.09 : 0.02;
+    const release = mode === 'strings' ? 0.45 : mode === 'pad' ? 0.35 : mode === 'accordion' ? 0.2 : 0.12;
     const holdEnd = t + Math.max(attack + 0.02, dur * 0.92);
     const stopAt = t + dur + release + 0.05;
     const g = ctx.createGain();
@@ -831,8 +975,8 @@ class Synth {
     g.gain.linearRampToValueAtTime(0.0001, t + dur + release);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = mode === 'strings' ? 1700 : mode === 'pad' ? 1150 : 2600;
-    lp.Q.value = 0.6;
+    lp.frequency.value = mode === 'strings' ? 1700 : mode === 'pad' ? 1150 : mode === 'accordion' ? 1900 : 2600;
+    lp.Q.value = mode === 'accordion' ? 1.1 : 0.6;
     lp.connect(g);
     g.connect(dest);
     const per = 1 / Math.sqrt(midis.length);
@@ -854,6 +998,11 @@ class Synth {
         addOsc('sawtooth', f, 0.42, -7);
         addOsc('sawtooth', f, 0.42, 7);
         addOsc('triangle', f, 0.2, 0);
+      } else if (mode === 'accordion') {
+        // musette-style reed chord: detuned square+saw voices
+        addOsc('square', f, 0.24, -6);
+        addOsc('sawtooth', f, 0.2, 7);
+        addOsc('triangle', f, 0.3, 0);
       } else if (mode === 'pad') {
         addOsc('triangle', f, 0.5, -5);
         addOsc('triangle', f, 0.4, 6);
@@ -866,7 +1015,7 @@ class Synth {
     }
   }
 
-  /** Short offbeat chord stab. */
+  /** Short offbeat chord stab (reedier, accordion-flavoured). */
   stab(dest: AudioNode, out: Set<AudioScheduledSourceNode>, t: number, midis: number[], vel: number, decay = 0.2): void {
     const ctx = this.ctx;
     if (midis.length === 0) return;
@@ -877,17 +1026,17 @@ class Synth {
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(3600, t);
-    lp.frequency.exponentialRampToValueAtTime(1400, t + d);
-    lp.Q.value = 0.9;
+    lp.frequency.setValueAtTime(2400, t);
+    lp.frequency.exponentialRampToValueAtTime(900, t + d);
+    lp.Q.value = 1.0;
     lp.connect(g);
     g.connect(dest);
     const per = 1 / Math.sqrt(midis.length);
     for (const m of midis) {
       const f = midiToFreq(m);
       for (const [type, mult, amp] of [
-        ['triangle', 1, 0.62],
-        ['sawtooth', 1, 0.34],
+        ['square', 1, 0.5],
+        ['sawtooth', 1, 0.3],
       ] as [OscillatorType, number, number][]) {
         const o = ctx.createOscillator();
         o.type = type;
@@ -946,6 +1095,161 @@ function prepareTrack(def: TrackDef): PreparedTrack {
 
 const ARP_ORDER = [0, 1, 2, 1, 0, 2, 1, 2];
 
+/** Schedules every voice of one bar of a prepared track. Shared by the live player and the offline preview renderer. */
+function scheduleTrackBar(
+  prep: PreparedTrack,
+  synth: Synth,
+  dest: AudioNode,
+  sources: Set<AudioScheduledSourceNode>,
+  bar: number,
+  barTime: number,
+): void {
+  const { def, beatDur, stepDur, stepsPerBar, chords, leadByBar, bassByBar, bellsByBar, drumsByBar } = prep;
+  const chord = chords[bar];
+  const midis = chordMidis(chord);
+
+  // --- Lead (+ optional double)
+  const gate = def.lead.gate ?? 0.92;
+  const relStart = bar * def.beatsPerBar;
+  for (const ev of leadByBar[bar]) {
+    const t = barTime + (ev.beat - relStart) * beatDur;
+    const durSec = ev.dur * beatDur * gate;
+    const vel = def.lead.gain * (ev.vel ?? 1);
+    playLeadNote(synth, def.lead.instrument, dest, sources, t, midiToFreq(ev.midi + (def.lead.transpose ?? 0)), durSec, vel);
+    if (def.double) {
+      playLeadNote(
+        synth,
+        def.double.instrument,
+        dest,
+        sources,
+        t,
+        midiToFreq(ev.midi + (def.double.transpose ?? 0)),
+        durSec,
+        def.double.gain * (ev.vel ?? 1),
+      );
+    }
+  }
+
+  // --- Chords
+  if (def.chordsMode === 'pad' || def.chordsMode === 'strings' || def.chordsMode === 'organ' || def.chordsMode === 'accordion') {
+    synth.chord(dest, sources, barTime, midis, prep.barDur, def.chordsGain, def.chordsMode);
+  } else if (def.chordsMode === 'arp') {
+    const eighth = beatDur / 2;
+    const count = def.beatsPerBar * 2;
+    for (let i = 0; i < count; i++) {
+      const idx = ARP_ORDER[i % ARP_ORDER.length] % midis.length;
+      const midi = midis[idx] + 12;
+      synth.pluck(dest, sources, barTime + i * eighth, midiToFreq(midi), def.chordsGain * 0.7, Math.max(0.3, eighth * 2.2));
+    }
+  } else if (def.chordsMode === 'stab') {
+    for (let b = 0; b < def.beatsPerBar; b++) {
+      if (b % 2 === 1) {
+        synth.stab(dest, sources, barTime + (b + 0.5) * beatDur, midis, def.chordsGain, Math.max(0.16, beatDur * 0.32));
+      }
+    }
+  }
+
+  // --- Drone (low open-string root + fifth)
+  if (def.drone) {
+    synth.drone(dest, sources, barTime, [36 + chord.rootPc, 43 + chord.rootPc], prep.barDur, def.drone.gain);
+  }
+
+  // --- Bass
+  const bassPat = bassByBar[bar];
+  for (let i = 0; i < stepsPerBar; i++) {
+    const ch = bassPat[i];
+    if (ch === '.') continue;
+    const midi = bassMidi(chord, ch);
+    if (midi == null) continue;
+    synth.bass(dest, sources, barTime + i * stepDur, midiToFreq(midi), Math.max(0.09, stepDur * 1.75), def.bass.gain);
+  }
+
+  // --- Bells / percussion layer
+  if (def.bells) {
+    const pat = bellsByBar[bar];
+    for (let i = 0; i < stepsPerBar; i++) {
+      const ch = pat[i];
+      if (ch !== 'x' && ch !== 'X') continue;
+      const t = barTime + i * stepDur;
+      const vel = def.bells.gain * (ch === 'X' ? 1.25 : 1);
+      switch (def.bells.instrument) {
+        case 'sleigh':
+          synth.sleigh(dest, sources, t, vel);
+          break;
+        case 'shaker':
+          synth.shaker(dest, sources, t, vel);
+          break;
+        case 'tambourine':
+          synth.tambourine(dest, sources, t, vel);
+          break;
+        case 'chime':
+          synth.musicbox(dest, sources, t, midiToFreq(chordMidis(chord)[0] + 24), vel, 0.8);
+          break;
+      }
+    }
+  }
+
+  // --- Drums
+  if (def.drums) {
+    const pat = drumsByBar[bar];
+    const g = def.drums.gain;
+    for (let i = 0; i < stepsPerBar; i++) {
+      const ch = pat[i];
+      if (ch === '.') continue;
+      const t = barTime + i * stepDur;
+      switch (ch) {
+        case 'k':
+          synth.kick(dest, sources, t, g);
+          break;
+        case 's':
+          synth.snare(dest, sources, t, g * 0.85);
+          break;
+        case 'h':
+          synth.hat(dest, sources, t, g * 0.5);
+          break;
+        case 'o':
+          synth.hat(dest, sources, t, g * 0.45, true);
+          break;
+        case 't':
+          synth.tom(dest, sources, t, g * 0.9);
+          break;
+        case 'c':
+          synth.crash(dest, sources, t, g * 0.55);
+          break;
+      }
+    }
+  }
+}
+
+function playLeadNote(
+  synth: Synth,
+  inst: LeadInstrument,
+  dest: AudioNode,
+  sources: Set<AudioScheduledSourceNode>,
+  t: number,
+  freq: number,
+  durSec: number,
+  vel: number,
+): void {
+  switch (inst) {
+    case 'pluck':
+      synth.pluck(dest, sources, t, freq, vel, Math.max(0.18, Math.min(1.0, durSec * 1.6 + 0.14)));
+      break;
+    case 'musicbox':
+      synth.musicbox(dest, sources, t, freq, vel, Math.max(0.45, Math.min(1.7, durSec * 1.8 + 0.3)));
+      break;
+    case 'brass':
+      synth.brass(dest, sources, t, freq, durSec, vel);
+      break;
+    case 'reed':
+      synth.reed(dest, sources, t, freq, durSec, vel);
+      break;
+    case 'fiddle':
+      synth.fiddle(dest, sources, t, freq, durSec, vel);
+      break;
+  }
+}
+
 class PlayingTrack {
   readonly gain: GainNode;
   private timer: number | null = null;
@@ -987,137 +1291,9 @@ class PlayingTrack {
     }
     let guard = 0;
     while (this.nextBarTime < now + ahead && guard++ < 8) {
-      this.scheduleBar(this.barCounter % this.prep.def.bars, this.nextBarTime);
+      scheduleTrackBar(this.prep, this.synth, this.gain, this.sources, this.barCounter % this.prep.def.bars, this.nextBarTime);
       this.barCounter++;
       this.nextBarTime += this.prep.barDur;
-    }
-  }
-
-  private scheduleBar(bar: number, barTime: number): void {
-    const { def, beatDur, stepDur, stepsPerBar, chords, leadByBar, bassByBar, bellsByBar, drumsByBar } = this.prep;
-    const chord = chords[bar];
-    const midis = chordMidis(chord);
-    const dest = this.gain;
-
-    // --- Lead (+ optional double)
-    const gate = def.lead.gate ?? 0.92;
-    const relStart = bar * def.beatsPerBar;
-    for (const ev of leadByBar[bar]) {
-      const t = barTime + (ev.beat - relStart) * beatDur;
-      const durSec = ev.dur * beatDur * gate;
-      const vel = def.lead.gain * (ev.vel ?? 1);
-      this.playLead(def.lead.instrument, t, midiToFreq(ev.midi + (def.lead.transpose ?? 0)), durSec, vel);
-      if (def.double) {
-        this.playLead(
-          def.double.instrument,
-          t,
-          midiToFreq(ev.midi + (def.double.transpose ?? 0)),
-          durSec,
-          def.double.gain * (ev.vel ?? 1),
-        );
-      }
-    }
-
-    // --- Chords
-    if (def.chordsMode === 'pad' || def.chordsMode === 'strings' || def.chordsMode === 'organ') {
-      this.synth.chord(dest, this.sources, barTime, midis, this.prep.barDur, def.chordsGain, def.chordsMode);
-    } else if (def.chordsMode === 'arp') {
-      const eighth = beatDur / 2;
-      const count = def.beatsPerBar * 2;
-      for (let i = 0; i < count; i++) {
-        const idx = ARP_ORDER[i % ARP_ORDER.length] % midis.length;
-        const midi = midis[idx] + 12;
-        this.synth.pluck(dest, this.sources, barTime + i * eighth, midiToFreq(midi), def.chordsGain * 0.7, Math.max(0.3, eighth * 2.2));
-      }
-    } else if (def.chordsMode === 'stab') {
-      for (let b = 0; b < def.beatsPerBar; b++) {
-        if (b % 2 === 1) {
-          this.synth.stab(dest, this.sources, barTime + (b + 0.5) * beatDur, midis, def.chordsGain, Math.max(0.16, beatDur * 0.32));
-        }
-      }
-    }
-
-    // --- Bass
-    const bassPat = bassByBar[bar];
-    for (let i = 0; i < stepsPerBar; i++) {
-      const ch = bassPat[i];
-      if (ch === '.') continue;
-      const midi = bassMidi(chord, ch);
-      if (midi == null) continue;
-      this.synth.bass(dest, this.sources, barTime + i * stepDur, midiToFreq(midi), Math.max(0.09, stepDur * 1.75), def.bass.gain);
-    }
-
-    // --- Bells / percussion layer
-    if (def.bells) {
-      const pat = bellsByBar[bar];
-      for (let i = 0; i < stepsPerBar; i++) {
-        const ch = pat[i];
-        if (ch !== 'x' && ch !== 'X') continue;
-        const t = barTime + i * stepDur;
-        const vel = def.bells.gain * (ch === 'X' ? 1.25 : 1);
-        switch (def.bells.instrument) {
-          case 'sleigh':
-            this.synth.sleigh(dest, this.sources, t, vel);
-            break;
-          case 'shaker':
-            this.synth.shaker(dest, this.sources, t, vel);
-            break;
-          case 'tambourine':
-            this.synth.tambourine(dest, this.sources, t, vel);
-            break;
-          case 'chime':
-            this.synth.musicbox(dest, this.sources, t, midiToFreq(chordMidis(chord)[0] + 24), vel, 0.8);
-            break;
-        }
-      }
-    }
-
-    // --- Drums
-    if (def.drums) {
-      const pat = drumsByBar[bar];
-      const g = def.drums.gain;
-      for (let i = 0; i < stepsPerBar; i++) {
-        const ch = pat[i];
-        if (ch === '.') continue;
-        const t = barTime + i * stepDur;
-        switch (ch) {
-          case 'k':
-            this.synth.kick(dest, this.sources, t, g);
-            break;
-          case 's':
-            this.synth.snare(dest, this.sources, t, g * 0.85);
-            break;
-          case 'h':
-            this.synth.hat(dest, this.sources, t, g * 0.5);
-            break;
-          case 'o':
-            this.synth.hat(dest, this.sources, t, g * 0.45, true);
-            break;
-          case 't':
-            this.synth.tom(dest, this.sources, t, g * 0.9);
-            break;
-          case 'c':
-            this.synth.crash(dest, this.sources, t, g * 0.55);
-            break;
-        }
-      }
-    }
-  }
-
-  private playLead(inst: LeadInstrument, t: number, freq: number, durSec: number, vel: number): void {
-    switch (inst) {
-      case 'pluck':
-        this.synth.pluck(this.gain, this.sources, t, freq, vel, Math.max(0.18, Math.min(1.0, durSec * 1.6 + 0.14)));
-        break;
-      case 'musicbox':
-        this.synth.musicbox(this.gain, this.sources, t, freq, vel, Math.max(0.45, Math.min(1.7, durSec * 1.8 + 0.3)));
-        break;
-      case 'brass':
-        this.synth.brass(this.gain, this.sources, t, freq, durSec, vel);
-        break;
-      case 'reed':
-        this.synth.reed(this.gain, this.sources, t, freq, durSec, vel);
-        break;
     }
   }
 
@@ -1240,4 +1416,60 @@ export class MusicEngine {
     this.currentId = null;
     this.prepared.clear();
   }
+}
+
+// ============================================================ offline preview rendering
+
+export interface TrackPreview {
+  id: MusicTrack;
+  sampleRate: number;
+  /** Rendered duration in seconds. */
+  duration: number;
+  /** Peak absolute sample value (1.0 = digital full scale). */
+  peak: number;
+  /** Overall RMS level. */
+  rms: number;
+  /** Mono PCM samples, -1..1. */
+  data: Float32Array;
+}
+
+/**
+ * Renders a track to PCM using an OfflineAudioContext (browser only — dev soundboard
+ * and preview tooling). Schedules whole bars up-front so no timer is needed.
+ */
+export async function renderTrackPreview(id: MusicTrack, seconds = 12, sampleRate = 44100): Promise<TrackPreview> {
+  const def = MUSIC_TRACKS[id];
+  if (!def) throw new Error(`Unknown music track: ${String(id)}`);
+  if (typeof OfflineAudioContext === 'undefined') throw new Error('OfflineAudioContext unavailable');
+  const dur = Math.max(1, seconds);
+  const ctx = new OfflineAudioContext(1, Math.ceil(sampleRate * dur), sampleRate);
+  const prep = prepareTrack(def);
+  const synth = new Synth(ctx);
+  const gain = ctx.createGain();
+  gain.gain.value = def.mix;
+  gain.connect(ctx.destination);
+  const sources = new Set<AudioScheduledSourceNode>();
+  const start = 0.05;
+  const bars = Math.ceil((dur - start) / prep.barDur) + 1;
+  for (let b = 0; b < bars; b++) {
+    scheduleTrackBar(prep, synth, gain, sources, b % def.bars, start + b * prep.barDur);
+  }
+  const buffer = await ctx.startRendering();
+  const data = new Float32Array(buffer.length);
+  buffer.copyFromChannel(data, 0);
+  let peak = 0;
+  let sumSq = 0;
+  for (let i = 0; i < data.length; i++) {
+    const a = Math.abs(data[i]);
+    if (a > peak) peak = a;
+    sumSq += data[i] * data[i];
+  }
+  return {
+    id,
+    sampleRate,
+    duration: buffer.duration,
+    peak,
+    rms: Math.sqrt(sumSq / Math.max(1, data.length)),
+    data,
+  };
 }

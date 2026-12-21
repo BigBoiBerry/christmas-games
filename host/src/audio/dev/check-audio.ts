@@ -100,7 +100,7 @@ for (const name of SFX_NAMES) {
     }
   }
 }
-check(SFX_NAMES.length === 18, `expected 18 SfxName entries, got ${SFX_NAMES.length}`);
+check(SFX_NAMES.length === 27, `expected 27 SfxName entries, got ${SFX_NAMES.length}`);
 check(new Set(SFX_NAMES).size === SFX_NAMES.length, 'duplicate entries in SFX_NAMES');
 check(sfxFiles.length === new Set(sfxFiles).size, 'duplicate file URLs in manifest');
 for (const url of sfxFiles) check(isFile(url), `mapped file missing: ${url}`);
@@ -116,7 +116,7 @@ for (const id of MUSIC_TRACK_IDS) {
   check(!!def, `music track "${id}": missing def`);
   const info = MUSIC_TRACK_INFO.find((i) => i.id === id);
   check(!!info && info.loopSeconds > 0, `music track "${id}": invalid info/loopSeconds`);
-  if (info) notes.push(`Track ${id}: "${def.title}" — ${info.bpm} bpm, ${info.beatsPerBar}/4, ${info.bars} bars, loop ${info.loopSeconds.toFixed(1)} s`);
+  if (info) notes.push(`Track ${id}: "${def.title}" — ${info.bpm} bpm, ${info.meter}, ${info.bars} bars, loop ${info.loopSeconds.toFixed(1)} s`);
 }
 
 // ============================================================ 3. static: announcer
@@ -139,6 +139,8 @@ const REQUIRED_CATEGORIES: AnnouncerCategory[] = [
   'round-intro-workshop-rush',
   'round-intro-thin-ice',
   'round-intro-present-panic',
+  'round-intro-troll-bowling',
+  'round-intro-goat-stampede',
   'round-intro-star-on-top',
   'countdown',
   'first-finisher',
@@ -254,7 +256,7 @@ for (const slug of ['interface-sounds', 'impact-sounds', 'digital-audio', 'music
   check(licensesMd.includes(`assets/audio/licenses/kenney-${slug}.txt`), `assets/LICENSES.md missing entry for ${slug}`);
 }
 check(/CC0/i.test(licensesMd), 'assets/LICENSES.md does not mention CC0');
-check(licensesMd.includes('public domain') || licensesMd.includes('public-domain'), 'assets/LICENSES.md missing public-domain carol note');
+check(/original/i.test(licensesMd), 'assets/LICENSES.md missing original-audio note (all music is project-original)');
 const synthScript = fileURLToPath(new URL('./synth-sfx.ts', import.meta.url));
 check(existsSync(synthScript), 'synth-sfx.ts source missing');
 
@@ -397,7 +399,8 @@ async function browserChecks(): Promise<void> {
     );
 
     // -- prove the graph actually produces sound: play one isolated sfx and read master RMS
-    await page.waitForTimeout(1900);
+    // (long settle: the new 3 s avalanche / 2.3 s stampede one-shots must fully decay)
+    await page.waitForTimeout(3400);
     const baseRms = await maxRms(page, 120);
     check(baseRms < 0.01, `browser: expected near-silence before sfx, RMS was ${baseRms.toFixed(4)}`);
     await page.click('.sfx-btn[data-sfx="fanfare"]');

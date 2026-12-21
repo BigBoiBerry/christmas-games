@@ -98,7 +98,7 @@ p { color: var(--pale); font-size: 16px; line-height: 1.45; font-weight: 600; te
   background: url('../../assets/ui/knit-band.svg') top left / auto 100% repeat-x;
 }
 .card p { color: #566091 }
-.mascot { width: min(49vw, 205px); display: block; filter: drop-shadow(0 6px 8px #0816343a) }
+.mascot { width: min(49vw, 205px); display: block; filter: drop-shadow(0 6px 8px #0013383a) }
 .logo {
   text-transform: uppercase; font-size: clamp(34px, 11.1vw, 47px); line-height: .94;
   color: #fff6e8; transform: rotate(-4deg); letter-spacing: -.055em;
@@ -163,7 +163,7 @@ input[name=room] { text-transform: uppercase; font-size: 26px; text-align: cente
 .place sup { font-size: .42em; vertical-align: super; letter-spacing: 0 }
 .result .heading > svg { width: 54px; height: 54px; color: var(--gold); margin-bottom: -23px; transform: rotate(-9deg); z-index: 1 }
 .celebrate .heading { position: relative }
-.celebrate .heading::before, .celebrate .heading::after { content: '✦'; position: absolute; left: 6%; top: 38%; color: #ffda68; font-size: 35px; text-shadow: 20px -53px #ff6b72, -10px 60px #50f5d4; animation: bob 1s ease-in-out infinite alternate }
+.celebrate .heading::before, .celebrate .heading::after { content: ''; position: absolute; left: 6%; top: 38%; width: 35px; height: 35px; background: url('../../assets/ui/paper-star.svg') center / contain no-repeat; filter: drop-shadow(20px -53px #ba0c2f) drop-shadow(-10px 60px #ffcf4a); animation: bob 1s ease-in-out infinite alternate }
 .celebrate .heading::after { left: auto; right: 5%; top: 44%; animation-delay: -.5s }
 
 /* Controls stay mounted across status updates, including while both thumbs are down. */

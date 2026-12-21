@@ -57,8 +57,8 @@ function houseGeometry(): { body: THREE.BufferGeometry; windows: THREE.BufferGeo
   parts.push(part(new THREE.BoxGeometry(W, 0.5, D + 0.2), '#77736e', T(0, 0.25, 0)));
   parts.push(part(new THREE.BoxGeometry(W, H, D), '#ffffff', T(0, 0.5 + H / 2, 0), 1));
   // vertical battens (reads as board cladding even from afar)
-  for (let i = 1; i < 12; i++) {
-    const x = -W / 2 + (i * W) / 12;
+  for (let i = 1; i < 8; i++) {
+    const x = -W / 2 + (i * W) / 8;
     for (const z of [D / 2 + 0.03, -D / 2 - 0.03]) parts.push(part(new THREE.BoxGeometry(0.1, H, 0.06), '#d8d8d8', T(x, 0.5 + H / 2, z), 1));
   }
   // white corner boards + eave boards

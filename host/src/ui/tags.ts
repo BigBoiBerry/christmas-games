@@ -77,7 +77,7 @@ export class TagLayer {
     if (this.enabled) {
       for (const p of players) {
         const vis = p.visual?.object;
-        if (!vis || !vis.visible || !vis.parent || p.hidden) continue;
+        if (!vis || !vis.visible || !vis.parent || p.hidden || p.status === 'eliminated') continue;
         // Below the feet: in a front/arena view the players behind a runner are higher on the
         // screen, so a tag above the head would sit on top of their faces.
         _p.copy(vis.position);
@@ -93,7 +93,7 @@ export class TagLayer {
         t.style.transform = `translate(${x.toFixed(1)}px, ${(y + 3).toFixed(1)}px) translate(-50%, 0) scale(${k.toFixed(2)})`;
         t.style.display = '';
         t.classList.toggle('far', dist > 30);
-        t.classList.toggle('dim', p.status === 'finished' || p.status === 'eliminated' || !p.profile.connected);
+        t.classList.toggle('dim', p.status === 'finished' || !p.profile.connected);
       }
     }
     for (const [id, t] of this.tags) if (!seen.has(id)) t.style.display = 'none';

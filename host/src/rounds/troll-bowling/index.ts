@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
-import { addDock, camera, ENTRY_Z, EXIT_Z, spawnPoints, WATER_Y } from './arena';
+import { addDock, camera, ENTRY_Z, EXIT_Z, FAR_END, NEAR_END, spawnPoints, WATER_Y } from './arena';
 import { addFjord, fjordProps } from './fjord';
 import { modelKit } from './models';
 import { makeBowlModels, poseBowl, warningGeometry } from './telegraph';
@@ -66,6 +66,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const grip = new THREE.Vector3();
   let volley: Volley | undefined;
   let started = false;
+  let nextRollSound = 0;
 
   return {
     camera,
@@ -82,6 +83,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       started = true;
     },
     onPlayerOut(player) {
+      ctx.audio.play('splash-big', { volume: 0.82 });
       ctx.art.effects.puff(ctx.scene, player.position.clone().setY(WATER_Y + 0.12), { color: '#c9efff', size: 1.15 });
       return 'eliminate';
     },
@@ -96,7 +98,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         warning.geometry.dispose();
         warning.geometry = warningGeometry(shots);
         warning.visible = true;
-        ctx.audio.play('whoosh', { volume: 0.24, rate: 0.6 });
+        ctx.audio.play('troll-grunt', { volume: 0.63 });
         for (const shot of shots) {
           const mesh = models[shot.kind].clone();
           mesh.visible = false;
@@ -104,12 +106,13 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
           visuals.set(shot, { mesh, volley });
         }
       }
+      let rolling = false;
       for (const [shot, { mesh, volley: batch }] of visuals) {
         const z = ENTRY_Z + (time - shot.launch) * shot.speed;
         if (batch.shots[0] === shot) {
           const release = shot.launch - FLIGHT;
           if (time - dt < release && time >= release) {
-            ctx.audio.play('whoosh', { volume: 0.66, rate: 0.83 });
+            ctx.audio.play('troll-throw', { volume: 0.78 });
           }
           if (time - dt < shot.launch && time >= shot.launch) {
             ctx.audio.play('land', { volume: 0.48, rate: shot.kind === 'cheese' ? 0.60 : 0.78 });
@@ -121,7 +124,14 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
           visuals.delete(shot);
         } else {
           applyHits(ctx, shot, z);
+          if (z >= NEAR_END && z <= FAR_END && (shot.kind === 'cheese' || shot.kind === 'snow')) {
+            rolling = true;
+          }
         }
+      }
+      if (rolling && time >= nextRollSound) {
+        ctx.audio.play('rolling-heavy', { volume: 0.48 });
+        nextRollSound = time + 1.6;
       }
     },
     update(_dt, time) {

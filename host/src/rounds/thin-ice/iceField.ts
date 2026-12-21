@@ -31,6 +31,8 @@ const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
 const STAGE2 = 0.5;
 const PANIC_PER_BOT = 28; // bots start slipping more when fewer than this many free floes per player remain
+const SLIP_FROM = 8; // bots start making mistakes this many seconds into the round...
+const SLIP_RAMP = 14; // ...reaching full rate after this many more
 const SLIP_PANIC = 5; // ...up to (1 + this) x the base slip chance // second warning stage (louder creak)
 
 export type TileState = 'solid' | 'sinking' | 'gone';
@@ -367,6 +369,7 @@ export class IceField {
   private clock = 0;
   private frame = 0;
   private group = { x: 0, z: 0 };
+  private elapsed = 0;
   private alive = 1;
   private aliveMax = 1;
   /** 0 = plenty of ice per player, 1 = hardly any (bots get sloppy). */
@@ -711,8 +714,9 @@ export class IceField {
   }
 
   /** Advance fuse/sink/melt animations. Returns the events that fired this step. */
-  step(dt: number, _time: number): TileEvent[] {
+  step(dt: number, time: number): TileEvent[] {
     this.clock += dt;
+    this.elapsed = time;
     const events: TileEvent[] = [];
     const melt = 0;
     let free = 0;
@@ -971,7 +975,7 @@ export class IceField {
       // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
       // beat too long and goes in with the floe. Spreads the eliminations out.
       // Pressure (little ice per player left) makes everybody sloppier.
-      const slipP = (0.005 + mix01(p.id as string, -7) * 0.014) * (1 + SLIP_PANIC * this.panic) * Math.min(1.8, Math.max(0.6, 8 / this.aliveMax)) * Math.min(1, Math.max(0, (this.clock - 9) / 10)); // no slips in the first seconds
+      const slipP = (0.005 + mix01(p.id as string, -7) * 0.014) * (1 + SLIP_PANIC * this.panic) * Math.min(1.8, Math.max(0.6, 8 / this.aliveMax)) * Math.min(1, Math.max(0, (this.elapsed - SLIP_FROM) / SLIP_RAMP)); // no slips in the first seconds
       const slip = from.touched && mix01(p.id as string, from.i) < slipP;
       if (slip) return mk(from);
       if (from.touched && !slip && from.damage < dwell && left > 0.5) {

@@ -30,11 +30,18 @@ function build(ctx: RoundContext): RoundInstance {
   mesh(new THREE.BoxGeometry(14, 0.12, 14), snow, v(0, 0.06, 0));
   physics.addStatic(R.ColliderDesc.cuboid(7, 1.1, 7), { position: v(0, -1.1, 0) });
   const slabs: { object: THREE.Object3D; x: number; z: number; at: number }[] = [];
+  const slabGeo = new THREE.BoxGeometry(1.99, 2.2, 1.99);
+  const colors: number[] = [];
+  const sideColor = new THREE.Color('#738d9d'); const topColor = new THREE.Color('#e4f2fa');
+  for (let i = 0; i < slabGeo.attributes.position.count; i++) {
+    const c = i >= 8 && i < 12 ? topColor : sideColor; colors.push(c.r, c.g, c.b);
+  }
+  slabGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const slabMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }); owned.push(slabMaterial);
   for (let x = -8; x <= 8; x += 2) for (let z = -8; z <= 8; z += 2) {
     if (Math.abs(x) < 8 && Math.abs(z) < 8) continue;
     const g = new THREE.Group(); g.position.set(x, -1.1, z);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.99, 2.2, 1.99), cliff); g.add(base);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.99, 0.12, 1.99), snow); cap.position.y = 1.16; g.add(cap);
+    const base = new THREE.Mesh(slabGeo, slabMaterial); base.receiveShadow = true; g.add(base);
     root.add(g); physics.addKinematic(g, [R.ColliderDesc.cuboid(1, 1.1, 1)]);
     slabs.push({ object: g, x, z, at: 57 + ctx.rng() * 24 });
   }

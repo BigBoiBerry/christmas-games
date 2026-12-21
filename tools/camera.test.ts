@@ -124,3 +124,13 @@ test('chase frames the catch line and leader throughout grace and a running star
   }
   assert.deepEqual(camera.stragglers(5, [{ id: 'out', position: new Vector3() }]), []);
 });
+
+test('chase spotlight stays ahead of the winner and clear of the wall on a rotated course', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound({ mode: 'chase', rail: [new Vector3(), new Vector3(100, 0, 0)], chase: { speed: () => 5 } });
+  const winner = { id: 'winner', position: new Vector3(90, 0, 0) };
+  camera.spotlight(winner);
+  camera.update(1 / 60, []);
+  assert(camera.camera.position.x > winner.position.x);
+  assert(camera.isVisible(winner.position.clone().setY(1.5), 0.8));
+});

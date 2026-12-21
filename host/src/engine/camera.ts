@@ -199,16 +199,15 @@ export class CameraDirector {
 
   /**
    * Close-up on one player (final-round winner): the camera sits `offset` away in rail-local
-   * space (-Z = course forward) and holds until resume(). The default is just behind and above
-   * the winner: whatever they reached (the star) is the backdrop, and the standing celebrate
-   * emote turns them to face the camera.
+   * space (-Z = course forward) and holds until resume(). In a chase, stay in front
+   * so the catch wall behind the winner cannot occlude their celebration.
    */
   spotlight(target: Framable, opts?: { offset?: THREE.Vector3; height?: number; fov?: number }) {
     this.mode = 'spotlight';
     this.fly = null;
     this.spot = {
       target,
-      offset: (opts?.offset ?? new THREE.Vector3(1.0, 1.5, 4.4)).clone(),
+      offset: (opts?.offset ?? new THREE.Vector3(1.0, 1.5, this.chase ? -4.4 : 4.4)).clone(),
       height: opts?.height ?? 1.25,
       fov: opts?.fov ?? 42,
     };

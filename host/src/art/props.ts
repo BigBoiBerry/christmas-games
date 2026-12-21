@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { PropName } from './types';
 import { getMaterial, getGiftWrap } from './materials';
 import { applyArtShader } from './shaders';
+import * as N from './norsk-props';
 
 const K = {
   tree: new URL('../../../assets/art/kenney-holiday/tree.glb', import.meta.url).href,
@@ -65,35 +66,25 @@ const CATALOGUE: Record<PropName, Source> = {
   'fairy-lights': { build: buildFairyLights, height: 0 },
   'snow-pile': { glb: K.snowPile, height: 0.6 },
   bench: { glb: K.bench, height: 0.9 },
-  // ARCHITECT PLACEHOLDERS (Norwegian re-theme) — art agent replaces each with a real prop.
-  'red-cabin': { build: () => placeholder('#b3261e', 4, 5, 3.5), height: 5 },
-  stabbur: { build: () => placeholder('#8b4a2b', 3, 4, 3), height: 4 },
-  julenek: { build: () => placeholder('#d9b44a', 0.4, 2.2, 0.4), height: 2.2 },
-  julebukk: { build: () => placeholder('#e2c26b', 1.1, 1.2, 0.4), height: 1.2 },
-  nisse: { build: () => placeholder('#8c8c8c', 0.5, 1.0, 0.5), height: 1.0 },
-  troll: { build: () => placeholder('#6b7f4a', 1.8, 3, 1.4), height: 3 },
-  'birch-tree': { build: () => placeholder('#eeeae0', 0.4, 4.5, 0.4), height: 4.5 },
-  lantern: { build: () => placeholder('#ffcc66', 0.3, 0.5, 0.3), height: 0.5 },
-  'flag-garland': { build: () => placeholder('#ba0c2f', 4, 0.2, 0.05), height: 0 },
-  kicksled: { build: () => placeholder('#7a4a2a', 0.5, 1.0, 1.0), height: 1.0 },
-  'cheese-wheel': { build: () => placeholder('#a8642a', 0.9, 0.4, 0.9), height: 0.4 },
-  'gingerbread-house': { build: () => placeholder('#b0703a', 1.2, 1.2, 1.2), height: 1.2 },
-  'ring-cake': { build: () => placeholder('#e8c58a', 0.5, 0.9, 0.5), height: 0.9 },
-  'stave-church': { build: () => placeholder('#3b2618', 8, 14, 8), height: 14 },
-  rowboat: { build: () => placeholder('#5a7fa0', 1.2, 0.9, 3), height: 0.9 },
-  'paper-star': { build: () => placeholder('#fff2c0', 0.6, 0.6, 0.1), height: 0.6 },
-  'wooden-sign': { build: () => placeholder('#8a5a32', 1.0, 1.6, 0.1), height: 1.6 },
+  // Norwegian Christmas re-theme (procedural, norsk-props.ts)
+  'red-cabin': { build: N.buildRedCabin, height: 5 },
+  stabbur: { build: N.buildStabbur, height: 4 },
+  julenek: { build: N.buildJulenek, height: 2.2 },
+  julebukk: { build: N.buildJulebukk, height: 1.2 },
+  nisse: { build: N.buildNisse, height: 1.0 },
+  troll: { build: N.buildTroll, height: 3 },
+  'birch-tree': { build: N.buildBirch, height: 4.5 },
+  lantern: { build: N.buildLantern, height: 0.5 },
+  'flag-garland': { build: N.buildFlagGarland, height: 0 },
+  kicksled: { build: N.buildKicksled, height: 1.0 },
+  'cheese-wheel': { build: N.buildCheeseWheel, height: 0.4 },
+  'gingerbread-house': { build: N.buildGingerbreadHouse, height: 1.2 },
+  'ring-cake': { build: N.buildRingCake, height: 0.9 },
+  'stave-church': { build: N.buildStaveChurch, height: 14 },
+  rowboat: { build: N.buildRowboat, height: 0.9 },
+  'paper-star': { build: N.buildPaperStar, height: 0.6 },
+  'wooden-sign': { build: N.buildWoodenSign, height: 1.6 },
 };
-
-/** Architect placeholder box (base-centred) for props the art agent hasn't built yet. */
-function placeholder(color: string, w: number, h: number, d: number): THREE.Object3D {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(h, 0.05), d), new THREE.MeshStandardMaterial({ color }));
-  mesh.position.y = Math.max(h, 0.05) / 2;
-  mesh.castShadow = mesh.receiveShadow = true;
-  const g = new THREE.Group();
-  g.add(mesh);
-  return g;
-}
 
 // ---- Kenney material ---------------------------------------------------------------------------
 

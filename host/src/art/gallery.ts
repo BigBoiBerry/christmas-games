@@ -27,7 +27,11 @@ const QUALITY = (q.get('quality') ?? 'medium') as Quality;
 const N = Number(q.get('n') ?? 8);
 const FIXED_T = q.has('t') ? Number(q.get('t')) : null;
 const FX = q.get('fx') === '1';
-const PRESETS: EnvironmentPreset[] = ['lobby', 'snowy-day', 'workshop', 'frozen-lake-dusk', 'village-night', 'starry-night'];
+const LINEUP = q.get('lineup') === '1' || CAM.startsWith('lineup');
+const PRESETS: EnvironmentPreset[] = ['lobby', 'snowy-day', 'workshop', 'frozen-lake-dusk', 'village-night', 'starry-night', 'fjord-dock', 'mountain-farm'];
+// Norwegian props, shown in a lineup (?cam=lineup | lineup-close | lineup-big)
+const LINEUP_SMALL: PropName[] = ['lantern', 'paper-star', 'cheese-wheel', 'ring-cake', 'gingerbread-house', 'nisse', 'julebukk', 'kicksled', 'wooden-sign', 'rowboat', 'julenek'];
+const LINEUP_BIG: PropName[] = ['birch-tree', 'troll', 'stabbur', 'red-cabin', 'flag-garland'];
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, preserveDrawingBuffer: true });
 renderer.setPixelRatio(QUALITY === 'low' ? 0.75 : 1);
@@ -65,7 +69,9 @@ function cyl(mat: MaterialName, r: number, h: number, x: number, y: number, z: n
 }
 
 // Course runs toward -Z; the camera sits at -Z looking back (+Z) at the faces.
-box('snow', 26, 2, 30, 0, -1, 4, 4); // main snowy platform, top at y=0
+box('snow', LINEUP ? 40 : 26, 2, LINEUP ? 44 : 30, 0, -1, 4, 4); // main snowy platform, top at y=0
+if (!LINEUP) buildCourse();
+function buildCourse() {
 box('packed-snow', 5, 0.06, 30, 0, 0.03, 4, 3); // the trodden path
 box('ice', 5, 0.08, 5, 8, 0.04, -3, 3); // slippery ice patch
 // water pool (sunken) with an icing rim
@@ -130,9 +136,30 @@ GIFTS.forEach(([c, r], i) => {
   m.castShadow = m.receiveShadow = true;
   root.add(m);
 });
+}
 
 // props: an arc behind the characters, plus a few framing the course
+async function placeLineup() {
+  await kit.preload([...LINEUP_SMALL, ...LINEUP_BIG, 'stave-church']);
+  const put = async (name: PropName, x: number, y: number, z: number, ry = Math.PI) => {
+    const o = await kit.prop(name);
+    o.position.set(x, y, z);
+    o.rotation.y = ry;
+    root.add(o);
+    return o;
+  };
+  await Promise.all(LINEUP_SMALL.map((n, i) => put(n, (i - (LINEUP_SMALL.length - 1) / 2) * 1.45, n === 'paper-star' ? 0.9 : 0, -4 + (i % 2) * 0.6, n === 'julebukk' || n === 'kicksled' || n === 'rowboat' ? Math.PI * 0.75 : Math.PI)));
+  await put('birch-tree', -10, 0, 5);
+  await put('troll', -5.5, 0, 4);
+  await put('stabbur', 0, 0, 6);
+  await put('red-cabin', 7.5, 0, 6);
+  await put('flag-garland', -1, 2.6, 2.4, 0);
+  await put('stave-church', -4, 0, 26, Math.PI * 0.85);
+  await put('birch-tree', 12, 0, 8);
+}
+
 async function placeProps() {
+  if (LINEUP) return placeLineup();
   await kit.preload(PROP_NAMES);
   const n = PROP_NAMES.length;
   await Promise.all(
@@ -159,6 +186,7 @@ const NAMES = ['Mia', 'Olav', 'Leo', 'Dad', 'Ingrid', 'Sam', 'Nora', 'Jonas', 'E
 const FACES = ['mia', 'grandpa', 'leo', 'dad'].map((n) => `/assets/characters/test-faces/${n}.png`);
 const chars: CharacterVisual[] = [];
 async function placeCharacters() {
+  if (LINEUP) return;
   for (let i = 0; i < N; i++) {
     const avatar: AvatarRef = i % 4 === 3 && i > 4 ? { status: 'none' } : { status: 'ready', faceUrl: FACES[i % FACES.length] };
     const profile: PlayerProfile = { id: `g${i}`, name: NAMES[i % NAMES.length], color: PLAYER_COLORS[i % PLAYER_COLORS.length], colorIndex: i % PLAYER_COLORS.length, avatar, connected: true };
@@ -181,6 +209,9 @@ function setCam() {
     hero: [new THREE.Vector3(1.2, 2.4, -4.2), new THREE.Vector3(0, 1.0, 1.5), 40],
     props: [new THREE.Vector3(0, 6, -6), new THREE.Vector3(0, 1.5, 10), 60],
     sky: [new THREE.Vector3(0, 3, -12), new THREE.Vector3(0, 9, 30), 60],
+    lineup: [new THREE.Vector3(0, 5, -16), new THREE.Vector3(0, 2.2, 4), 55],
+    'lineup-close': [new THREE.Vector3(0, 1.6, -9.5), new THREE.Vector3(0, 0.6, -3.5), 62],
+    'lineup-big': [new THREE.Vector3(-1, 3.5, -7), new THREE.Vector3(-1, 2.6, 5), 70],
   };
   const [p, l, fov] = shots[CAM] ?? shots.front;
   camera.position.copy(p);
@@ -203,7 +234,7 @@ const link = (k: string, v: string) => {
 };
 hud.innerHTML =
   `<div>${PRESETS.map((p) => `<a href="${link('preset', p)}">${p === PRESET ? `<b>${p}</b>` : p}</a>`).join('')}</div>` +
-  `<div>${['front', 'wide', 'hero', 'props', 'sky'].map((c) => `<a href="${link('cam', c)}">${c}</a>`).join('')} · ${['low', 'medium', 'high'].map((c) => `<a href="${link('quality', c)}">${c}</a>`).join('')} · <a href="${link('fx', FX ? '0' : '1')}">fx</a></div>` +
+  `<div>${['front', 'wide', 'hero', 'props', 'sky', 'lineup', 'lineup-close', 'lineup-big'].map((c) => `<a href="${link('cam', c)}">${c}</a>`).join('')} · ${['low', 'medium', 'high'].map((c) => `<a href="${link('quality', c)}">${c}</a>`).join('')} · <a href="${link('fx', FX ? '0' : '1')}">fx</a></div>` +
   `<div id="stats"></div><div style="opacity:.6">materials: ${Object.keys(RECIPES).length} · props: ${PROP_NAMES.length}</div>`;
 const statsEl = document.getElementById('stats')!;
 

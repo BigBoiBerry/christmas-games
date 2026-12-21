@@ -9,7 +9,7 @@ export function hazards(ctx: RoundContext, put: Put) {
     if ((immune.get(p) ?? 0) > time || p.motor === 'tumbling' || p.motor === 'getting-up') return;
     immune.set(p, time + 2.1);
     // Core plays the bonk and rumbles the phone on tumble.
-    ctx.physics.hit(p, new Vector3(dx, 4.6, dz), 0.5);
+    ctx.physics.hit(p, new Vector3(dx, 4.2, dz), 0.43);
     ctx.art.effects.puff(ctx.scene, p.position, { size: 1.4 });
   }
   const balls: { x: number; start: number; length: number; r: number; speed: number; offset: number }[] = [];
@@ -19,7 +19,7 @@ export function hazards(ctx: RoundContext, put: Put) {
   }
   // Faster snowballs overtake runners from behind on the long straight.
   for (const x of [-4, 0, 4]) {
-    balls.push({ x, start: 218, length: 60, r: 1.14, speed: 12, offset: 76 + x * 5 });
+    balls.push({ x, start: 218, length: 60, r: 1.14, speed: 12, offset: 25 + x * 5 });
   }
   // The final wave alternates its openings. The same lanes stay open for a whole row.
   for (let row = 0; row < 3; row++) {
@@ -55,6 +55,12 @@ export function hazards(ctx: RoundContext, put: Put) {
       const s = b.start + d;
       const r = b.r * Math.min(1, d / 2, (b.length - d) / 2);
       if (draw) {
+        // Telegraph a fresh wave for a second before it rolls out of the snow.
+        if (b.length - d < b.speed) {
+          for (let j = 0; j < 5; j++) {
+            put('box', 'frost', b.x, b.start + j * 1.7, 0.04, 1.35, 0.03, 0.23, '#ff7639');
+          }
+        }
         if (r < 0.05) continue;
         const angle = -d / b.r;
         put('ball', 'snow', b.x, s, r, r, r, r, '#ffffff', angle);
@@ -80,7 +86,7 @@ export function hazards(ctx: RoundContext, put: Put) {
           const dx = p.position.x - b.x;
           const h = p.position.y + p.position.z * grade;
           const dy = Math.max(h + 0.35 - r, r - h - (p.motor === 'diving' ? 0.35 : 1.05), 0);
-          if (dx * dx + dz * dz + dy * dy < (r + 0.35) ** 2) hit(p, time, dx * 4, 5);
+          if (dx * dx + dz * dz + dy * dy < (r + 0.35) ** 2) hit(p, time, dx * 3, 3);
         }
       }
     }
@@ -106,7 +112,7 @@ export function hazards(ctx: RoundContext, put: Put) {
           const h = p.position.y + grade * p.position.z;
           const head = Math.abs(along) < 1.32 && Math.abs(radial) < 0.97 && h < 1.33;
           const handle = radial > 0 && radial < 6.8 && Math.abs(along) < 0.44 && h < 0.65;
-          if (head || handle) hit(p, time, -m.side * 5, Math.cos(phase) > 0 ? -2 : 9);
+          if (head || handle) hit(p, time, -m.side * 5, Math.cos(phase) > 0 ? -2 : 6);
           if (time > nextSound && Math.abs(a) < 0.08) {
             ctx.audio.play('whoosh', { volume: 0.55 });
             nextSound = time + 0.6;
@@ -142,7 +148,7 @@ export function hazards(ctx: RoundContext, put: Put) {
             nextSound = time + 0.6;
           }
           if (Math.abs(p.position.z + s) < 1 && p.position.x * side > 5.1 - reach && p.position.y + p.position.z * grade < 1.05) {
-            hit(p, time, -side * 9, 4);
+            hit(p, time, -side * 7, 3);
           }
         }
       }

@@ -12,6 +12,7 @@ export const finish = 400;
 export const half = 6.5;
 export const gaps = [292, 313, 334];
 export const span = 11;
+export const bridgeLane = (i: number) => i % 2 ? -2.8 : 2.8;
 export const gates = [74, 143, 212, 281, 355];
 export const ice = [151, 166, 181, 196];
 export const cannons = ice.map(s => s + 6);
@@ -167,7 +168,7 @@ export function buildCourse(ctx: RoundContext, put: Put) {
   piste(from, gaps[0]);
   fence(7, gaps[0]);
   gaps.forEach((s, i) => {
-    const x = i % 2 ? -2.8 : 2.8;
+    const x = bridgeLane(i);
     // Faceted blue ice beneath each snow shelf makes the depth of the drop visible.
     for (const edge of [s - 1.2, s + span + 1.2]) {
       put('box', 'frost', 0, edge, -5.1, 12.95, 8, 2.4, '#5e91c7');

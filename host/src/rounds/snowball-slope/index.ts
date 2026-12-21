@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
-import { at, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
+import { at, bridgeLane, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
 import { avalanche } from './avalanche';
 import { hazards } from './hazards';
 import { lodge } from './lodge';
@@ -103,7 +103,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     },
     camera: {
       mode: 'chase', rail,
-      chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 13 },
+      chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 14 },
       offset: new THREE.Vector3(0, 6.8, 11), fov: 33, lead: 4, minZoom: 1.45, maxZoom: 2.7,
     },
     introFlyover: [at(-6, finish + 20, 14), at(0, finish + 4, 10), at(6, 290, 12), at(-5, 225, 10),
@@ -125,7 +125,10 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
         const save = saves.findLast(u => u <= s);
         if (save === undefined || save <= last) continue;
         progress.set(p, save);
-        p.setCheckpoint(at(THREE.MathUtils.clamp(p.position.x, -4.8, 4.8), save, 0.14), 0);
+        // A missed shortcut must not respawn a stationary runner facing a gap.
+        const bridge = gaps.indexOf(save + 0.5);
+        const lane = bridge < 0 ? THREE.MathUtils.clamp(p.position.x, -4.8, 4.8) : bridgeLane(bridge);
+        p.setCheckpoint(at(lane, save, 0.14), 0);
         if (gates.includes(save) && time > nextSound) {
           nextSound = time + 1.4;
           ctx.audio.play('checkpoint', { volume: 0.6 });

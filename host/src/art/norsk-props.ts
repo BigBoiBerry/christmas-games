@@ -18,19 +18,19 @@ const M = (name: MaterialName, color?: THREE.ColorRepresentation, tileSize?: num
   getMaterial(name, color !== undefined || tileSize !== undefined ? { color, tileSize } : undefined);
 const F = (kind: Finish, color: THREE.ColorRepresentation, tile?: number) => getFinish(kind, color, tile);
 
-function mesh(g: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+export function mesh(g: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(g, mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   return m;
 }
-const rbox = (w: number, h: number, d: number, r = 0.04) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const bx = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cyl = (rt: number, rb: number, h: number, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
-const sph = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, ws, hs);
+export const rbox = (w: number, h: number, d: number, r = 0.04) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const bx = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const cyl = (rt: number, rb: number, h: number, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
+export const sph = (r: number, ws = 14, hs = 10) => new THREE.SphereGeometry(r, ws, hs);
 
 /** Tube along a curve whose radius tapers from r0 to r1 (horns, caps, dragon necks, tails). */
-function taperTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 16, radial = 8): THREE.BufferGeometry {
+export function taperTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 16, radial = 8): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(pts);
   const g = new THREE.TubeGeometry(curve, seg, r0, radial, false);
   const pos = g.attributes.position as THREE.BufferAttribute;
@@ -52,7 +52,7 @@ function taperTube(pts: THREE.Vector3[], r0: number, r1: number, seg = 16, radia
 }
 
 /** Two roof slabs (ridge along X) for walls W×D with eaves at height H and ridge at H+R. */
-function gableRoof(g: THREE.Group, W: number, D: number, H: number, R: number, over: number, thick: number, roofMat: THREE.Material, snowMat?: THREE.Material, snowThick = 0.22, x0 = 0, z0 = 0) {
+export function gableRoof(g: THREE.Group, W: number, D: number, H: number, R: number, over: number, thick: number, roofMat: THREE.Material, snowMat?: THREE.Material, snowThick = 0.22, x0 = 0, z0 = 0) {
   const a = Math.atan2(R, D / 2);
   const len = Math.hypot(D / 2, R) + over;
   for (const s of [1, -1]) {
@@ -69,7 +69,7 @@ function gableRoof(g: THREE.Group, W: number, D: number, H: number, R: number, o
 }
 
 /** Triangular gable wall in the YZ plane (for a ridge along X), at x, base at y=H. */
-function gableEnd(w: number, rise: number, depth: number): THREE.BufferGeometry {
+export function gableEnd(w: number, rise: number, depth: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   s.moveTo(-w / 2, 0);
   s.lineTo(w / 2, 0);
@@ -82,7 +82,7 @@ function gableEnd(w: number, rise: number, depth: number): THREE.BufferGeometry 
 }
 
 /** Window with white frame, mullion cross and a glowing pane, on the +Z face at (x, y, z). */
-function windowOn(g: THREE.Group, x: number, y: number, z: number, w: number, h: number, frame: THREE.Material, glow: THREE.Material, ry = 0) {
+export function windowOn(g: THREE.Group, x: number, y: number, z: number, w: number, h: number, frame: THREE.Material, glow: THREE.Material, ry = 0) {
   const grp = new THREE.Group();
   grp.add(mesh(bx(w + 0.16, h + 0.16, 0.08), frame, 0, 0, 0.02));
   grp.add(mesh(bx(w, h, 0.06), glow, 0, 0, 0.05));
@@ -103,7 +103,7 @@ function windowOn(g: THREE.Group, x: number, y: number, z: number, w: number, h:
 }
 
 /** Vertical board battens on a wall face (sells the Norwegian panel cladding). */
-function battens(g: THREE.Group, mat: THREE.Material, w: number, h: number, y0: number, x: number, z: number, ry: number, step = 0.34) {
+export function battens(g: THREE.Group, mat: THREE.Material, w: number, h: number, y0: number, x: number, z: number, ry: number, step = 0.34) {
   const n = Math.floor(w / step);
   for (let i = 1; i < n; i++) {
     const u = -w / 2 + i * (w / n);
@@ -118,7 +118,7 @@ function battens(g: THREE.Group, mat: THREE.Material, w: number, h: number, y0: 
 }
 
 /** Small Norwegian flag (rectangle in the XY plane, hanging below the origin), both faces. */
-function flagParts(red: THREE.BufferGeometry[], white: THREE.BufferGeometry[], blue: THREE.BufferGeometry[], w: number, h: number, m: THREE.Matrix4) {
+export function flagParts(red: THREE.BufferGeometry[], white: THREE.BufferGeometry[], blue: THREE.BufferGeometry[], w: number, h: number, m: THREE.Matrix4) {
   // proportions 22 x 16: red 6 | white 1 | blue 2 | white 1 | red 12  (horizontal)
   const u = w / 22;
   const v = h / 16;

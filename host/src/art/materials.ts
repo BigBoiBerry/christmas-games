@@ -174,3 +174,12 @@ export function getFinish(kind: Finish, color: THREE.ColorRepresentation, tileSi
   owned.add(m);
   return m;
 }
+
+/** Uncached finish (caller owns it): e.g. a recolourable flag cloth. Shares the cached program. */
+export function createFinish(kind: Finish, color: THREE.ColorRepresentation, tileSize?: number): THREE.MeshStandardMaterial {
+  const f = FINISH[kind];
+  const m = new THREE.MeshStandardMaterial({ color, roughness: f.roughness, envMapIntensity: f.env ?? 0.8 });
+  m.name = `art:${kind}`;
+  applyArtShader(m, { tex: f.tex ? artTexture(f.tex) : null, tile: tileSize ?? f.tile, bump: f.bump, sparkle: f.sparkle ?? 0, rim: f.rim, shine: 0 });
+  return m;
+}

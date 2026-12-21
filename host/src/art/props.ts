@@ -9,6 +9,7 @@ import type { PropName } from './types';
 import { getMaterial, getGiftWrap } from './materials';
 import { applyArtShader } from './shaders';
 import * as N from './norsk-props';
+import * as S from './sorland-props';
 
 const K = {
   tree: new URL('../../../assets/art/kenney-holiday/tree.glb', import.meta.url).href,
@@ -35,7 +36,8 @@ const K = {
 };
 const COLORMAP = new URL('../../../assets/art/kenney-holiday/Textures/colormap.png', import.meta.url).href;
 
-type Source = { glb: string; height: number; rotY?: number } | { build: () => THREE.Object3D; height: number } | { compose: () => Promise<THREE.Object3D>; height: number };
+/** `raw`: built in real metres around a meaningful origin — no rescale, no recentring. */
+type Source = { glb: string; height: number; rotY?: number } | { build: () => THREE.Object3D; height: number; raw?: boolean } | { compose: () => Promise<THREE.Object3D>; height: number };
 
 /** Target heights in metres (characters are ~1.4 m). */
 const CATALOGUE: Record<PropName, Source> = {
@@ -84,15 +86,15 @@ const CATALOGUE: Record<PropName, Source> = {
   rowboat: { build: N.buildRowboat, height: 0.9 },
   'paper-star': { build: N.buildPaperStar, height: 0.6 },
   'wooden-sign': { build: N.buildWoodenSign, height: 1.6 },
-  // Placeholders until the art workstream builds the Sørlandet props (2026-12-21):
-  lighthouse: { build: N.buildStaveChurch, height: 20 },
-  'white-house': { build: N.buildRedCabin, height: 8 },
-  boathouse: { build: N.buildRedCabin, height: 5 },
-  'stone-church': { build: N.buildStaveChurch, height: 12 },
-  'pharmacy-house': { build: N.buildRedCabin, height: 8 },
-  skerry: { build: N.buildCheeseWheel, height: 1 },
-  sailboat: { build: N.buildRowboat, height: 1.5 },
-  'signal-flag': { build: N.buildWoodenSign, height: 3 },
+  // Sørlandet coast (procedural, sorland-props.ts)
+  lighthouse: { build: S.buildLighthouse, height: 21, raw: true }, // tower axis at the origin
+  'white-house': { build: S.buildWhiteHouse, height: 9.2 },
+  boathouse: { build: S.buildBoathouse, height: 5.3 },
+  'stone-church': { build: S.buildStoneChurch, height: 12 },
+  'pharmacy-house': { build: S.buildPharmacyHouse, height: 8 },
+  skerry: { build: S.buildSkerry, height: 3, raw: true }, // origin = waterline centre, top at y≈1
+  sailboat: { build: S.buildSailboat, height: 0 }, // real metres (keel at 0, mast ~4.6 m)
+  'signal-flag': { build: S.buildSignalFlag, height: 3.2 },
 };
 
 // ---- Kenney material ---------------------------------------------------------------------------
@@ -137,7 +139,7 @@ async function loadKenney(url: string): Promise<THREE.Object3D> {
 // ---- normalisation -------------------------------------------------------------------------------
 
 /** Bake transforms, merge meshes per material, scale to `height`, origin at base centre. */
-function finalize(src: THREE.Object3D, height: number): THREE.Group {
+function finalize(src: THREE.Object3D, height: number, raw = false): THREE.Group {
   src.updateMatrixWorld(true);
   const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
   src.traverse((o) => {
@@ -164,14 +166,15 @@ function finalize(src: THREE.Object3D, height: number): THREE.Group {
     merged.push([g, mat]);
   }
   const size = box.getSize(new THREE.Vector3());
-  const s = height > 0 && size.y > 0 ? height / size.y : 1;
-  const c = box.getCenter(new THREE.Vector3());
-  const m4 = new THREE.Matrix4().makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
+  const s = !raw && height > 0 && size.y > 0 ? height / size.y : 1;
+  const c = raw ? new THREE.Vector3() : box.getCenter(new THREE.Vector3());
+  const m4 = new THREE.Matrix4().makeScale(s, s, s).multiply(new THREE.Matrix4().makeTranslation(-c.x, raw ? 0 : -box.min.y, -c.z));
   for (const [g, mat] of merged) {
     g.applyMatrix4(m4);
     g.computeBoundingBox();
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, mat);
+    if (mat === S.signalClothTemplate()) mesh.name = 'cloth';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     out.add(mesh);
@@ -423,7 +426,9 @@ export function loadTemplate(name: PropName): Promise<THREE.Group> {
           return finalize(o, src.height);
         }
         if ('compose' in src) return finalize(await src.compose(), src.height);
-        return finalize(src.build(), src.height);
+        const t = finalize(src.build(), src.height, 'raw' in src && src.raw);
+        if (name === 'lighthouse') t.userData.beamOrigin = S.LIGHTHOUSE_BEAM_ORIGIN.toArray();
+        return t;
       } catch (e) {
         console.warn(`[art] prop ${name} failed, using fallback`, e);
         return finalize(fallback(name), 'height' in src ? src.height || 1 : 1);
@@ -439,6 +444,9 @@ export async function prop(name: PropName): Promise<THREE.Object3D> {
   const t = await loadTemplate(name);
   const c = t.clone();
   c.name = `prop:${name}`;
+  // signal-flag: every clone gets its own cloth material, so rounds can recolour it freely
+  const cloth = c.getObjectByName('cloth') as THREE.Mesh | undefined;
+  if (cloth) cloth.material = S.signalClothMaterial();
   return c;
 }
 
@@ -446,9 +454,11 @@ export async function propInstanced(name: PropName, transforms: THREE.Matrix4[])
   const t = await loadTemplate(name);
   const g = new THREE.Group();
   g.name = `props:${name}`;
+  g.userData = { ...t.userData };
   for (const child of t.children) {
     const m = child as THREE.Mesh;
-    const im = new THREE.InstancedMesh(m.geometry, m.material, Math.max(1, transforms.length));
+    const im = new THREE.InstancedMesh(m.geometry, m.name === 'cloth' ? S.signalClothMaterial() : m.material, Math.max(1, transforms.length));
+    im.name = m.name;
     transforms.forEach((tr, i) => im.setMatrixAt(i, tr));
     im.count = transforms.length;
     im.castShadow = true;

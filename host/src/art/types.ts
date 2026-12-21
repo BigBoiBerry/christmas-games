@@ -82,6 +82,18 @@ export type PropName =
   | 'skerry' // smooth rounded granite islet with snow patches, ~6 m wide, top at y≈1
   | 'sailboat' // small wooden sailboat (snekke with mast), ~4 m long
   | 'signal-flag'; // flag on a pole with a swappable coloured cloth, ~3 m
+// Notes on the Sørlandet props (add-only documentation):
+//  * 'lighthouse': built in real metres with the TOWER AXIS AT THE ORIGIN (the keeper's house extends
+//    along +X). The glowing lantern-room centre is at y≈17.7 and is also given as
+//    `obj.userData.beamOrigin` ([x, y, z] in prop space; propInstanced groups carry it too).
+//  * 'skerry': origin = waterline centre; near-flat walkable top at y≈1 (radius ~2.2 m, edge ~3 m);
+//    the rock continues ~2 m below the origin so it never floats.
+//  * 'sailboat': keel at y=0, waterline ≈ 0.35 m, bow toward +Z.
+//  * 'signal-flag': the cloth is a separate child mesh named 'cloth' with its OWN material per
+//    prop() clone — recolour it with `(obj.getObjectByName('cloth') as Mesh).material.color.set(c)`.
+//    With propInstanced() the cloth is the InstancedMesh named 'cloth' (own material per call; use
+//    setColorAt for per-flag colours — the base colour is red, so set the material colour to white
+//    first if you tint per instance).
 
 
 export type EnvironmentPreset =

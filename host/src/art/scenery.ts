@@ -3,6 +3,7 @@
 // around the camera, never inside the play area. ~6 draw calls total, no shadows.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { getMaterial } from './materials';
 
 const rng = (seed: number) => {
   let s = seed >>> 0;
@@ -144,11 +145,12 @@ export function birchGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
-/** Stave-church silhouette for the backdrop, ~16 m, front +Z. Dark tarred wood, snowy roofs. */
+/** Medieval stone-church silhouette (Fjære style) for the backdrop, ~19 m, front +Z: grey
+ *  fieldstone nave + lower chancel (+X), west tower (−X) with a tall dark octagonal spire. */
 function churchGeometry(): { body: THREE.BufferGeometry; windows: THREE.BufferGeometry } {
   const parts: THREE.BufferGeometry[] = [];
-  const wood = '#4a3022';
-  const roof = '#2c1d14';
+  const stone = '#9d978f';
+  const roof = '#3b3330';
   const snow = '#f3f7ff';
   const prism = (w: number, d: number, r: number, c: string, m: THREE.Matrix4) => {
     const g = new THREE.CylinderGeometry(1, 1, 1, 3, 1);
@@ -158,38 +160,144 @@ function churchGeometry(): { body: THREE.BufferGeometry; windows: THREE.BufferGe
     g.translate(0, r / 3, 0);
     parts.push(part(g, c, m));
   };
-  parts.push(part(new THREE.BoxGeometry(11, 2, 8), wood, T(0, 1, 0)));
-  prism(11.6, 9.4, 1.2, snow, T(0, 2, 0));
-  parts.push(part(new THREE.BoxGeometry(9, 4.5, 5.6), wood, T(0, 2.25, 0)));
-  prism(9.8, 6.6, 4, roof, T(0, 4.5, 0));
-  prism(9.6, 5.4, 3.4, snow, T(0, 5.3, 0));
-  const tr = new THREE.Matrix4().makeTranslation(0, 4.5, 0).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
-  parts.push(part(new THREE.BoxGeometry(6.6, 1.2, 4), wood, new THREE.Matrix4().makeTranslation(0, 3.9, 0).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2))));
-  prism(6.8, 5, 3.2, roof, tr);
-  let y = 8.6;
-  for (const [sz, h] of [
-    [3.0, 1.6],
-    [2.2, 1.3],
-  ] as const) {
-    parts.push(part(new THREE.BoxGeometry(sz, h, sz), wood, T(0, y + h / 2, 0)));
-    const c = new THREE.ConeGeometry(sz * 0.95, 1.1, 4, 1);
-    c.rotateY(Math.PI / 4);
-    parts.push(part(c, snow, T(0, y + h + 0.45, 0)));
-    y += h + 0.6;
-  }
-  const sp = new THREE.ConeGeometry(1.1, 4.2, 4, 1);
-  sp.rotateY(Math.PI / 4);
-  parts.push(part(sp, roof, T(0, y + 2.1, 0)));
-  // dragon heads at the nave gable ends
-  for (const s of [1, -1]) {
-    const d = new THREE.CylinderGeometry(0.08, 0.2, 2.2, 4);
-    d.applyMatrix4(new THREE.Matrix4().makeRotationZ(-s * 0.6));
-    parts.push(part(d, roof, T(s * 5.2, 9.2, 0)));
-  }
+  // nave + roof (dark with a thick snow layer)
+  parts.push(part(new THREE.BoxGeometry(11, 5, 7), stone, T(0, 2.5, 0)));
+  prism(11.6, 8.2, 3.8, roof, T(0, 5, 0));
+  prism(11.2, 7.0, 3.3, snow, T(0, 5.45, 0));
+  // chancel (+X)
+  parts.push(part(new THREE.BoxGeometry(5, 4.2, 5.2), stone, T(7.6, 2.1, 0)));
+  prism(5.4, 6.2, 2.7, roof, T(7.6, 4.2, 0));
+  prism(5.2, 5.2, 2.35, snow, T(7.6, 4.6, 0));
+  // west tower (−X) + octagonal spire with a snowy skirt
+  parts.push(part(new THREE.BoxGeometry(4.4, 9.5, 4.4), stone, T(-7.3, 4.75, 0)));
+  parts.push(part(new THREE.BoxGeometry(4.8, 0.35, 4.8), '#c9c3b8', T(-7.3, 9.6, 0)));
+  const sp = new THREE.ConeGeometry(2.7, 9, 8, 1);
+  sp.rotateY(Math.PI / 8);
+  parts.push(part(sp, roof, T(-7.3, 9.75 + 4.5, 0)));
+  const skirt = new THREE.CylinderGeometry(2.45, 2.85, 1.0, 8, 1);
+  skirt.rotateY(Math.PI / 8);
+  parts.push(part(skirt, snow, T(-7.3, 10.25, 0)));
+  parts.push(part(new THREE.BoxGeometry(0.12, 1.4, 0.12), '#e0b850', T(-7.3, 19.4, 0)));
+  parts.push(part(new THREE.BoxGeometry(0.7, 0.12, 0.12), '#e0b850', T(-7.3, 19.6, 0)));
   const w: THREE.BufferGeometry[] = [];
-  for (const x of [-3, 0, 3]) w.push(paint(strip(new THREE.PlaneGeometry(0.7, 1.1).translate(x, 2.9, 2.82)), '#ffffff'));
-  for (const x of [-0.5, 0.5]) w.push(paint(strip(new THREE.PlaneGeometry(0.35, 0.7).translate(x, 9.4, 1.11)), '#ffffff'));
+  for (const x of [-3.2, 0, 3.2]) w.push(paint(strip(new THREE.PlaneGeometry(0.85, 1.9).translate(x, 2.9, 3.52)), '#ffffff'));
+  w.push(paint(strip(new THREE.PlaneGeometry(0.7, 1.5).translate(7.6, 2.4, 2.62)), '#ffffff'));
+  for (const x of [-7.8, -6.8]) w.push(paint(strip(new THREE.PlaneGeometry(0.45, 1.2).translate(x, 7.4, 2.22)), '#ffffff'));
   return { body: mergeGeometries(parts)!, windows: mergeGeometries(w)! };
+}
+
+/** Distant granite skerry, ~6 m wide (scaled per instance), base at the waterline, skirt to −1.5 m.
+ *  Granite is tintable (alpha 1); snow patches on the crown and the wet band stay as painted. */
+function skerryGeometry(): THREE.BufferGeometry {
+  const SEG = 14;
+  const prof: [number, number][] = [
+    [0, 1.2],
+    [0.45, 1.12],
+    [0.72, 0.9],
+    [0.9, 0.5],
+    [1.0, 0.06],
+    [1.1, -1.5],
+  ];
+  const pos: number[] = [];
+  const idx: number[] = [];
+  prof.forEach(([f, y], ri) => {
+    for (let k = 0; k <= SEG; k++) {
+      const a = (k / SEG) * Math.PI * 2;
+      const R = 3 * f * (1 + 0.12 * Math.sin(2 * a + 0.7) + 0.07 * Math.sin(3 * a + 2.1));
+      pos.push(Math.cos(a) * R, y + (ri > 0 && ri < 4 ? 0.06 * Math.sin(a * 5 + ri) : 0), Math.sin(a) * R);
+    }
+  });
+  for (let r = 0; r < prof.length - 1; r++)
+    for (let k = 0; k < SEG; k++) {
+      const a = r * (SEG + 1) + k;
+      const b = a + SEG + 1;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  let g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g = g.toNonIndexed();
+  g.computeVertexNormals();
+  const P = g.attributes.position;
+  const col = new Float32Array(P.count * 4);
+  const granite = new THREE.Color('#b3a49c');
+  const wet = new THREE.Color('#57524f');
+  const snowC = new THREE.Color('#f3f7ff');
+  for (let t = 0; t < P.count; t += 3) {
+    const cy = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3;
+    const ang = Math.atan2(P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2), P.getX(t) + P.getX(t + 1) + P.getX(t + 2));
+    const snowy = cy > 0.95 && Math.sin(ang * 3 + 0.8) > -0.35;
+    const c = snowy ? snowC : cy < 0.2 ? wet : granite;
+    for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b, snowy || cy < 0.2 ? 0 : 1], (t + k) * 4);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  g.deleteAttribute('uv');
+  return g;
+}
+
+/** Distant lighthouse for the horizon: white tower, red cap, glowing lantern and a sweeping beam
+ *  (two additive cones that fade out). ~22 m. Animate with `update(dt)`. */
+export function farLighthouse() {
+  const group = new THREE.Group();
+  group.name = 'art:far-lighthouse';
+  const parts: THREE.BufferGeometry[] = [];
+  const tower = new THREE.CylinderGeometry(1.6, 2.0, 15, 4);
+  tower.rotateY(Math.PI / 4);
+  parts.push(part(tower, '#eeece6', T(0, 7.5 + 2, 0)));
+  parts.push(part(new THREE.BoxGeometry(9, 4.5, 5.5), '#f2efe6', T(5.6, 2.25 + 2, 0)));
+  const roof = new THREE.CylinderGeometry(1, 1, 1, 3, 1);
+  roof.applyMatrix4(new THREE.Matrix4().makeRotationZ(Math.PI / 2));
+  roof.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+  roof.applyMatrix4(new THREE.Matrix4().makeScale(9.6, 2.4 / 1.5, 6.2 / Math.sqrt(3)));
+  parts.push(part(roof, '#2f2c2e', T(5.6, 4.5 + 2 + 0.8, 0)));
+  parts.push(part(new THREE.BoxGeometry(3.6, 0.4, 3.6), '#eeece6', T(0, 17.2, 0)));
+  parts.push(part(new THREE.CylinderGeometry(1.25, 1.25, 0.15, 12), '#b3221c', T(0, 19.4, 0)));
+  parts.push(part(new THREE.SphereGeometry(1.25, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1), '#b3221c', T(0, 19.5, 0)));
+  // granite islet under it
+  const rock = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
+  rock.scale(16, 2.4, 11);
+  parts.push(part(rock, '#9a8f8a', T(3, -0.4, 0)));
+  const body = new THREE.Mesh(mergeGeometries(parts)!, scatterMaterial());
+  group.add(body);
+  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0c0').multiplyScalar(6), fog: false });
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.7, 8), lampMat);
+  lamp.position.y = 18.4;
+  group.add(lamp);
+  // beam: a long open cone along +X with per-vertex alpha fading to the tip
+  const L = 70;
+  const cone = new THREE.CylinderGeometry(0.6, 7, L, 16, 6, true);
+  cone.translate(0, L / 2, 0);
+  cone.rotateZ(-Math.PI / 2);
+  const P = cone.attributes.position;
+  const ca = new Float32Array(P.count * 4);
+  for (let i = 0; i < P.count; i++) {
+    const t = THREE.MathUtils.clamp(P.getX(i) / L, 0, 1);
+    ca.set([1, 0.93, 0.75, Math.pow(1 - t, 1.6) * 0.32], i * 4);
+  }
+  cone.setAttribute('color', new THREE.BufferAttribute(ca, 4));
+  const beamMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  const beam = new THREE.Group();
+  beam.position.y = 18.4;
+  const b1 = new THREE.Mesh(cone, beamMat);
+  const b2 = new THREE.Mesh(cone, beamMat);
+  b2.rotation.y = Math.PI;
+  beam.add(b1, b2);
+  group.add(beam);
+  for (const o of [body, lamp, b1, b2]) o.frustumCulled = false;
+  return {
+    group,
+    update(dt: number) {
+      beam.rotation.y += dt * 0.7;
+    },
+    dispose() {
+      body.geometry.dispose();
+      (body.material as THREE.Material).dispose();
+      lamp.geometry.dispose();
+      lampMat.dispose();
+      cone.dispose();
+      beamMat.dispose();
+    },
+  };
 }
 
 /** Lambert with vertex colours; instanceColor only tints vertices whose colour alpha is 1. */
@@ -226,6 +334,9 @@ export interface MountainParams {
   steep?: number;
   /** ring radius factor (default 1) */
   radiusScale?: number;
+  /** Sørlandet look: low, rounded granite hills/islands with dark forest and patchy snow instead
+   *  of sharp peaks (`near` is then the forest colour, `far` the far-ridge colour). */
+  round?: boolean;
 }
 
 export function mountainRing(p: MountainParams): THREE.Mesh {
@@ -253,8 +364,12 @@ export function mountainRing(p: MountainParams): THREE.Mesh {
       const cz = Math.sin(ang) * rad;
       const h = Ly.h * (0.35 + r() * 0.6);
       const w = h * (0.95 + r() * 0.6) * (p.steep ?? 1);
-      const sides = 6 + Math.floor(r() * 3);
+      const sides = p.round ? 10 + Math.floor(r() * 3) : 6 + Math.floor(r() * 3);
       const base = -40;
+      if (p.round) {
+        roundHill(cx, cz, h, w * 1.35, sides, Ly, base);
+        continue;
+      }
       // ring of base points + a jittered shoulder ring + apex
       const ring: THREE.Vector3[] = [];
       const shoulder: THREE.Vector3[] = [];
@@ -297,6 +412,65 @@ export function mountainRing(p: MountainParams): THREE.Mesh {
       }
     }
   }
+  /** Rounded dome: forest-dark flanks, bare granite shoulders, patchy snow on the crown. */
+  function roundHill(cx: number, cz: number, h: number, w: number, sides: number, Ly: { col: THREE.Color; haze: number }, base: number) {
+    const prof = [
+      [1.0, base],
+      [0.86, h * 0.3],
+      [0.66, h * 0.66],
+      [0.4, h * 0.9],
+      [0.0, h],
+    ];
+    const rot = r() * 6;
+    const rings: THREE.Vector3[][] = prof.map(([f, y], i) => {
+      const out: THREE.Vector3[] = [];
+      for (let k = 0; k < sides; k++) {
+        const t = rot + (k / sides) * Math.PI * 2;
+        const rr = w * f * (i === 0 ? 1 : 0.88 + r() * 0.24);
+        out.push(new THREE.Vector3(cx + Math.cos(t) * rr, y + (i > 0 && i < prof.length - 1 ? (r() - 0.5) * h * 0.08 : 0), cz + Math.sin(t) * rr));
+      }
+      return out;
+    });
+    const granite = new THREE.Color(Ly.col).lerp(new THREE.Color('#b9aba6'), 0.35);
+    const forest = new THREE.Color(Ly.col).multiplyScalar(0.62);
+    const seedSnow = r() * 10;
+    const hill = (p0: THREE.Vector3, p1: THREE.Vector3, p2: THREE.Vector3) => {
+      a.copy(p0);
+      b.copy(p1);
+      c.copy(p2);
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
+      if (n.dot(e1.set((a.x + b.x + c.x) / 3 - cx, 0, (a.z + b.z + c.z) / 3 - cz)) < 0) {
+        const t = b.clone();
+        b.copy(c);
+        c.copy(t);
+        n.negate();
+      }
+      const lit = 0.66 + 0.34 * Math.max(0, n.dot(L));
+      const cyF = (a.y + b.y + c.y) / 3;
+      const ang = Math.atan2((a.z + b.z + c.z) / 3 - cz, (a.x + b.x + c.x) / 3 - cx);
+      for (const v of [a, b, c]) {
+        pos.push(v.x, v.y, v.z);
+        const hy = THREE.MathUtils.clamp(v.y / h, 0, 1);
+        // forest low, granite shoulders, snow patches on top (per-face noise so it's patchy)
+        const patch = 0.5 + 0.5 * Math.sin(ang * 3 + seedSnow + cyF * 0.15);
+        const cc = forest.clone().lerp(granite, THREE.MathUtils.smoothstep(hy + patch * 0.15, 0.45, 0.8) * 0.8);
+        cc.lerp(snow, THREE.MathUtils.smoothstep(hy * 0.75 + patch * 0.3, 0.68, 0.95) * 0.85);
+        cc.multiplyScalar(lit);
+        const fade = THREE.MathUtils.clamp(1 - (v.y - base) / (h - base), 0, 1);
+        cc.lerp(haze, Math.min(0.9, Ly.haze + fade * 0.25));
+        col.push(cc.r, cc.g, cc.b);
+      }
+    };
+    for (let i = 0; i < rings.length - 1; i++) {
+      const A = rings[i];
+      const B = rings[i + 1];
+      for (let k = 0; k < sides; k++) {
+        const k2 = (k + 1) % sides;
+        hill(A[k], A[k2], B[k2]);
+        if (i < rings.length - 2) hill(A[k], B[k2], B[k]);
+      }
+    }
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -326,6 +500,14 @@ export interface ScatterParams {
   /** fjord: open water out to `radius` m from the play-area centre, then a snowy shore `height` m
    *  above the env ground with `boathouses` red boathouses along it */
   shore?: { radius: number; height: number; boathouses: number; color?: THREE.ColorRepresentation };
+  /** Open-water archipelago: density (0..1 per cell) of distant granite skerries/islets. Use with a
+   *  water ground. Trees (and houses) then only grow on the bigger islets. */
+  skerries?: number;
+  /** Sørlandet coast: land out to `radius` m from the play-area centre, then a low rounded granite
+   *  shoreline and open sea beyond. Nothing is scattered on the sea. */
+  coast?: { radius: number };
+  /** houses square to the grid (streets of a town) instead of loosely facing the play area */
+  rows?: boolean;
 }
 
 interface Fixed {
@@ -342,6 +524,8 @@ export class Scatter {
   private churches: THREE.InstancedMesh | null = null;
   private churchWindows: THREE.InstancedMesh | null = null;
   private shore: THREE.Mesh | null = null;
+  private rocks: THREE.InstancedMesh | null = null;
+  private coastMeshes: THREE.Mesh[] = [];
   private fixedHouses: Fixed[] = [];
   private landmarks: THREE.Vector2[] = [];
   private lastCx = Infinity;
@@ -378,6 +562,7 @@ export class Scatter {
       this.houses = inst(body, mat, n, 'art:houses', true);
       this.windows = inst(windows, wm, n, 'art:windows', false);
     }
+    if (p.skerries) this.rocks = inst(skerryGeometry(), mat, Math.ceil(maxCells * p.skerries) + 8, 'art:skerries', true);
     if (p.churchEvery) {
       const { body, windows } = churchGeometry();
       this.churches = inst(body, mat, 8, 'art:churches', false);
@@ -439,6 +624,8 @@ export class Scatter {
       this.churches.instanceMatrix.needsUpdate = true;
       this.churchWindows.instanceMatrix.needsUpdate = true;
     }
+    // Sørlandet coastline: low rounded granite shore, open sea beyond
+    if (this.p.coast) this.placeCoast(this.p.coast.radius);
     // fjord shore ring + boathouses on it
     this.fixedHouses = [];
     if (shore) {
@@ -484,6 +671,60 @@ export class Scatter {
     }
   }
 
+  private placeCoast(R: number) {
+    if (!this.coastMeshes.length) {
+      // shore: lathe profile (radius, height above the ground) with an outward-only wobble, so the
+      // sea ring (inner radius R + 1, 0.15 above the ground) always starts under dry land
+      const prof = [
+        [R - 12, 0.0],
+        [R - 4, 0.25],
+        [R, 0.6],
+        [R + 3, 0.4],
+        [R + 6, -0.6],
+        [R + 9, -2],
+      ].map(([x, y]) => new THREE.Vector2(x, y));
+      const geo = new THREE.LatheGeometry(prof, 120);
+      const P = geo.attributes.position;
+      const ca = new Float32Array(P.count * 4);
+      const snowC = new THREE.Color('#eef3fb');
+      const granite = new THREE.Color('#a99d97');
+      const wet = new THREE.Color('#4f4b4a');
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i);
+        const z = P.getZ(i);
+        const a = Math.atan2(z, x);
+        const off = R * (0.05 + 0.04 * Math.sin(3 * a + 1.3) + 0.025 * Math.sin(7 * a + 0.4) + 0.015 * Math.sin(13 * a));
+        const r = Math.hypot(x, z);
+        P.setXYZ(i, (x / r) * (r + off), P.getY(i), (z / r) * (r + off));
+        const y = P.getY(i);
+        const bare = Math.sin(a * 11 + 0.5) > 0.1 ? 0.35 : 0.5;
+        const c = y > bare ? snowC : y > 0.15 ? granite : wet;
+        ca.set([c.r, c.g, c.b, 0], i * 4);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(ca, 4));
+      geo.deleteAttribute('uv');
+      geo.computeVertexNormals();
+      const sm = scatterMaterial();
+      this.mats.push(sm);
+      const shore = new THREE.Mesh(geo, sm);
+      shore.name = 'art:coast';
+      const seaGeo = new THREE.RingGeometry(R + 1, 900, 96, 1);
+      seaGeo.rotateX(-Math.PI / 2);
+      const sea = new THREE.Mesh(seaGeo, getMaterial('water', { tileSize: 14 }));
+      sea.name = 'art:sea';
+      sea.position.y = 0.15;
+      for (const m of [shore, sea]) {
+        m.frustumCulled = false;
+        this.group.add(m);
+        this.geos.push(m.geometry);
+        this.coastMeshes.push(m);
+      }
+    }
+    const [shore, sea] = this.coastMeshes;
+    shore.position.set(this.center.x, this.groundY, this.center.y);
+    sea.position.set(this.center.x, this.groundY + 0.15, this.center.y);
+  }
+
   update(camera: THREE.Camera) {
     const c = this.p.cell;
     const cx = Math.round(camera.position.x / c);
@@ -504,6 +745,8 @@ export class Scatter {
     let np = 0;
     let nb = 0;
     let nh = 0;
+    let nr = 0;
+    const coastR = this.p.coast ? this.p.coast.radius - 6 : Infinity;
     const pt = new THREE.Vector2();
     const ctr = this.exclude.getCenter(new THREE.Vector2());
     for (let j = -R; j <= R; j++)
@@ -517,6 +760,39 @@ export class Scatter {
         pt.set(x, z);
         if (this.exclude.distanceToPoint(pt) < 9) continue;
         if (shore && pt.distanceTo(this.center) < shore.radius + 8) continue;
+        if (pt.distanceTo(this.center) > coastR) continue;
+        if (this.rocks) {
+          // open-water archipelago: granite islets, pines (and the odd cabin) on the bigger ones
+          if (h0 >= (this.p.skerries ?? 0) * this.density || nr >= this.rocks.instanceMatrix.count) continue;
+          const sc = 1 + hashCell(gx, gz, 21) * 4.5;
+          const flat = 0.5 + hashCell(gx, gz, 22) * 0.5;
+          q.setFromAxisAngle(up, hashCell(gx, gz, 23) * 6.28);
+          s.set(sc, sc * flat, sc * (0.7 + hashCell(gx, gz, 24) * 0.6));
+          m.compose(v.set(x, y0, z), q, s);
+          this.rocks.setMatrixAt(nr, m);
+          const k = 0.85 + hashCell(gx, gz, 25) * 0.3;
+          this.rocks.setColorAt(nr++, tint.setRGB(k, k * 0.97, k * 0.96));
+          const top = y0 + 1.2 * sc * flat - 0.25;
+          if (sc > 3 && np < this.pines.instanceMatrix.count - 3) {
+            const nTrees = 1 + Math.floor(hashCell(gx, gz, 26) * 3);
+            for (let t = 0; t < nTrees; t++) {
+              const a = hashCell(gx, gz, 30 + t) * 6.28;
+              const rr = hashCell(gx, gz, 33 + t) * sc * 1.2;
+              const ts = 0.35 + hashCell(gx, gz, 36 + t) * 0.3;
+              m.compose(v.set(x + Math.cos(a) * rr, top - 0.1 * rr, z + Math.sin(a) * rr), q.setFromAxisAngle(up, a), s.set(ts, ts * 1.1, ts));
+              this.pines.setMatrixAt(np, m);
+              this.pines.setColorAt(np++, tint.setRGB(0.9, 0.95, 0.9));
+            }
+          }
+          if (this.houses && sc > 4.2 && hashCell(gx, gz, 27) < this.p.houses * 4 && nh < this.houses.instanceMatrix.count - this.fixedHouses.length) {
+            q.setFromAxisAngle(up, Math.atan2(ctr.x - x, ctr.y - z));
+            m.compose(v.set(x, top - 0.2, z), q, s.set(0.6, 0.6, 0.6));
+            this.houses.setMatrixAt(nh, m);
+            this.windows!.setMatrixAt(nh, m);
+            this.houses.setColorAt(nh++, tint.set(this.p.wallTints[Math.floor(hashCell(gx, gz, 7) * this.p.wallTints.length)]));
+          }
+          continue;
+        }
         let nearLandmark = false;
         for (const l of this.landmarks) if (l.distanceToSquared(pt) < 13 * 13) nearLandmark = true;
         if (nearLandmark) continue;
@@ -525,7 +801,8 @@ export class Scatter {
           if (nh >= this.houses!.instanceMatrix.count - this.fixedHouses.length) continue;
           if (this.exclude.distanceToPoint(pt) < 12) continue;
           // face roughly toward the play area
-          const yaw = Math.atan2(ctr.x - x, ctr.y - z) + (hashCell(gx, gz, 4) - 0.5) * 0.8;
+          const face = Math.atan2(ctr.x - x, ctr.y - z);
+          const yaw = this.p.rows ? Math.round(face / (Math.PI / 2)) * (Math.PI / 2) : face + (hashCell(gx, gz, 4) - 0.5) * 0.8;
           q.setFromAxisAngle(up, yaw);
           const sc = 0.8 + hashCell(gx, gz, 5) * 0.35;
           s.set(sc * (0.85 + hashCell(gx, gz, 14) * 0.5), sc * (0.9 + hashCell(gx, gz, 6) * 0.25), sc);
@@ -563,6 +840,7 @@ export class Scatter {
       [this.birches, nb],
       [this.houses, nh],
       [this.windows, nh],
+      [this.rocks, nr],
     ] as const) {
       if (!im) continue;
       im.count = n;

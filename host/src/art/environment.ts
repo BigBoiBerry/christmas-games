@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { EnvironmentHandle, EnvironmentPreset, Quality } from './types';
 import { Sky, type SkyParams } from './sky';
 import { Snowfall, type SnowParams } from './snowfall';
-import { mountainRing, Scatter, type MountainParams, type ScatterParams } from './scenery';
+import { farLighthouse, mountainRing, Scatter, type MountainParams, type ScatterParams } from './scenery';
 import { globalUniforms } from './shaders';
 import { createMaterial, getMaterial, setGlowScale } from './materials';
 import type { MaterialName } from './types';
@@ -42,7 +42,13 @@ export interface PresetConfig {
   ground: { material: MaterialName; tile: number; drop: number } | null;
   hall?: boolean;
   bakeGround?: THREE.ColorRepresentation;
+  /** distant lighthouse with a sweeping beam, `distance` m from the play-area centre, `azimuth`
+   *  degrees from the sky glow (so it stays in the background of the shot) */
+  farLighthouse?: { distance: number; azimuth: number };
 }
+
+// Sørlandet towns: mostly white board houses with a few falu-red and ochre ones.
+const SOR_TINTS = ['#f2efe6', '#f2efe6', '#f4f1ea', '#f2efe6', '#a3261c', '#e8e2d4', '#a3261c', '#e8c27a'];
 
 const deg = THREE.MathUtils.degToRad;
 
@@ -74,8 +80,8 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 1.3,
     grade: { exposure: 1.05, saturation: 1.1, contrast: 1.04, tint: '#fff6ee', lift: '#0d0a1c', vignette: 0.35, bloom: 0.9, bloomThreshold: 1.0 },
     snow: { count: 2600, color: '#ffffff', size: 0.09, fall: 0.9, sway: 0.5, opacity: 0.85 },
-    mountains: { near: '#5c5a93', far: '#8a7fb2', snow: '#d9d4f0', haze: '#a690b8', height: 70, seed: 3 },
-    scatter: { pines: 0.5, houses: 0.13, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3.5, wallTints: ['#a3261c', '#a3261c', '#b02e22', '#d9a441', '#f2efe6', '#8c2a20', '#e8c27a'], radius: 220, cell: 11, birches: 0.3, churchEvery: 260 },
+    mountains: { near: '#4c4a83', far: '#8a7fb2', snow: '#d9d4f0', haze: '#a690b8', height: 48, seed: 3, round: true, steep: 1.6 },
+    scatter: { pines: 0.5, houses: 0.13, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3.5, wallTints: SOR_TINTS, radius: 220, cell: 11, birches: 0.3, churchEvery: 260 },
     ground: { material: 'snow', tile: 6, drop: 0.05 },
   },
   'snowy-day': {
@@ -103,8 +109,8 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 0.8,
     grade: { exposure: 0.95, saturation: 1.12, contrast: 1.06, tint: '#fffaf4', lift: '#04081a', vignette: 0.25, bloom: 0.55, bloomThreshold: 1.25 },
     snow: { count: 1500, color: '#ffffff', size: 0.08, fall: 1.1, sway: 0.6, opacity: 0.8 },
-    mountains: { near: '#5f8fcf', far: '#8fb5e6', snow: '#f6fbff', haze: '#cfe6fa', height: 95, seed: 7 },
-    scatter: { pines: 0.42, houses: 0.035, snowyPines: 1, windowColor: '#ffc070', windowGlow: 1.6, wallTints: ['#a3261c', '#a3261c', '#b02e22', '#d9a441', '#f2efe6', '#8c2a20', '#e8c27a'], radius: 230, cell: 10, birches: 0.28, churchEvery: 420 },
+    mountains: { near: '#4f7fb8', far: '#8fb5e6', snow: '#f6fbff', haze: '#cfe6fa', height: 62, seed: 7, round: true, steep: 1.7 },
+    scatter: { pines: 0.42, houses: 0.05, snowyPines: 1, windowColor: '#ffc070', windowGlow: 1.6, wallTints: SOR_TINTS, radius: 230, cell: 10, birches: 0.32, churchEvery: 420 },
     ground: { material: 'snow', tile: 6, drop: 12 },
   },
   workshop: {
@@ -161,8 +167,9 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 1.1,
     grade: { exposure: 1.0, saturation: 1.12, contrast: 1.05, tint: '#fff8f6', lift: '#0e0820', vignette: 0.35, bloom: 0.9, bloomThreshold: 1.1 },
     snow: { count: 1200, color: '#fff4fa', size: 0.08, fall: 0.8, sway: 0.5, opacity: 0.7 },
-    mountains: { near: '#5a4b8e', far: '#8d73ae', snow: '#f2d6e8', haze: '#c294b6', height: 85, seed: 11 },
-    scatter: { pines: 0.4, houses: 0.03, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3, wallTints: ['#a3261c', '#a3261c', '#b02e22', '#d9a441', '#f2efe6', '#8c2a20', '#e8c27a'], radius: 230, cell: 11, birches: 0.35, churchEvery: 300 },
+    mountains: { near: '#4a3b7e', far: '#8d73ae', snow: '#f2d6e8', haze: '#c294b6', height: 44, seed: 11, round: true, steep: 1.9 },
+    // frozen bay off Lillesand: granite islets with pines and the odd white cottage
+    scatter: { pines: 0.4, houses: 0.05, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3, wallTints: SOR_TINTS, radius: 230, cell: 13, birches: 0, churchEvery: 0, skerries: 0.2 },
     ground: { material: 'water', tile: 8, drop: 4 },
   },
   'village-night': {
@@ -193,8 +200,8 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 1.6,
     grade: { exposure: 1.18, saturation: 1.1, contrast: 1.05, tint: '#f6f4ff', lift: '#06081c', vignette: 0.4, bloom: 1.1, bloomThreshold: 0.95 },
     snow: { count: 3000, color: '#ffffff', size: 0.09, fall: 1.0, sway: 0.6, opacity: 0.85 },
-    mountains: { near: '#1f2a5a', far: '#2e3d75', snow: '#8fa2d8', haze: '#33447e', height: 60, seed: 19 },
-    scatter: { pines: 0.45, houses: 0.17, snowyPines: 1, windowColor: '#ffaa40', windowGlow: 4.5, wallTints: ['#a3261c', '#a3261c', '#b02e22', '#d9a441', '#f2efe6', '#8c2a20', '#e8c27a'], radius: 200, cell: 11, birches: 0.25, churchEvery: 240 },
+    mountains: { near: '#1f2a5a', far: '#2e3d75', snow: '#8fa2d8', haze: '#33447e', height: 42, seed: 19, round: true, steep: 1.7 },
+    scatter: { pines: 0.45, houses: 0.17, snowyPines: 1, windowColor: '#ffaa40', windowGlow: 4.5, wallTints: SOR_TINTS, radius: 200, cell: 11, birches: 0.25, churchEvery: 240 },
     ground: { material: 'snow', tile: 6, drop: 0.05 },
   },
   'starry-night': {
@@ -223,12 +230,12 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 1.6,
     grade: { exposure: 1.15, saturation: 1.12, contrast: 1.06, tint: '#f2f8ff', lift: '#040a1a', vignette: 0.42, bloom: 1.15, bloomThreshold: 0.95 },
     snow: { count: 1600, color: '#ffffff', size: 0.08, fall: 0.7, sway: 0.5, opacity: 0.8 },
-    mountains: { near: '#13214f', far: '#1f3268', snow: '#7a96d0', haze: '#203a72', height: 105, seed: 23 },
-    scatter: { pines: 0.5, houses: 0.03, snowyPines: 1, windowColor: '#ffaa40', windowGlow: 4, wallTints: ['#a3261c', '#a3261c', '#b02e22', '#d9a441', '#f2efe6', '#8c2a20', '#e8c27a'], radius: 230, cell: 11, birches: 0.2, churchEvery: 320 },
+    mountains: { near: '#13214f', far: '#1f3268', snow: '#7a96d0', haze: '#203a72', height: 60, seed: 23, round: true, steep: 1.6 },
+    scatter: { pines: 0.5, houses: 0.03, snowyPines: 1, windowColor: '#ffaa40', windowGlow: 4, wallTints: SOR_TINTS, radius: 230, cell: 11, birches: 0.2, churchEvery: 320 },
     ground: { material: 'snow', tile: 6, drop: 20 },
   },
-  // Troll Bowling: a wooden dock on a fjord at blue hour. Steep snowy walls close in, dark-blue
-  // water all around, red boathouses on the shore, first stars + a faint aurora.
+  // Troll Bowling: a wooden dock in Grimstad harbour at blue hour. Low rounded granite hills,
+  // dark-blue water all around, red sea sheds on the shore and white houses behind, first stars.
   'fjord-dock': {
     sky: {
       zenith: '#0f2a6b',
@@ -256,13 +263,13 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 1.3,
     grade: { exposure: 1.05, saturation: 1.12, contrast: 1.06, tint: '#f6f8ff', lift: '#050b20', vignette: 0.35, bloom: 0.9, bloomThreshold: 1.0 },
     snow: { count: 900, color: '#ffffff', size: 0.08, fall: 0.8, sway: 0.5, opacity: 0.7 },
-    mountains: { near: '#2a3f74', far: '#4a64a0', snow: '#e8f0ff', haze: '#7f9cd0', height: 190, seed: 31, steep: 0.5, radiusScale: 0.62 },
-    scatter: { pines: 0.5, houses: 0.02, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3.5, wallTints: ['#a3261c', '#b02e22', '#f2efe6', '#d9a441'], radius: 240, cell: 11, birches: 0.25, churchEvery: 0, shore: { radius: 85, height: 2.5, boathouses: 9 } },
+    mountains: { near: '#2a3f74', far: '#4a64a0', snow: '#e8f0ff', haze: '#7f9cd0', height: 52, seed: 31, round: true, steep: 1.6, radiusScale: 0.8 },
+    scatter: { pines: 0.4, houses: 0.14, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3.5, wallTints: SOR_TINTS, radius: 240, cell: 11, birches: 0.25, churchEvery: 320, shore: { radius: 85, height: 2.5, boathouses: 9 } },
     ground: { material: 'water', tile: 10, drop: 3 },
     bakeGround: '#5a74a8',
   },
-  // Julebukk Stampede: snowy mountain summer-farm on a hilltop, low golden winter sun, birches,
-  // red farm buildings, distant peaks glowing pink-gold.
+  // Julebukk Stampede: coastal hill farm near Homborsund in low golden winter sun: birches, white
+  // farmhouses + red barns, rounded granite hills, the sea all around and a lighthouse far out.
   'mountain-farm': {
     sky: {
       zenith: '#2f62b8',
@@ -288,13 +295,80 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     glowScale: 0.9,
     grade: { exposure: 0.9, saturation: 1.18, contrast: 1.08, tint: '#fff2e0', lift: '#0a0818', vignette: 0.32, bloom: 0.7, bloomThreshold: 1.15 },
     snow: { count: 400, color: '#fff4e4', size: 0.07, fall: 0.6, sway: 0.5, opacity: 0.6 },
-    mountains: { near: '#6d76b0', far: '#9a8cc0', snow: '#ffe6cc', haze: '#e2b8a0', height: 130, seed: 43, steep: 0.75 },
-    scatter: { pines: 0.32, houses: 0.05, snowyPines: 1, windowColor: '#ffc070', windowGlow: 1.6, wallTints: ['#a3261c', '#a3261c', '#8c2a20', '#d9a441', '#6b4a32'], radius: 230, cell: 10, birches: 0.6, churchEvery: 0 },
+    mountains: { near: '#5d66a0', far: '#9a8cc0', snow: '#ffe6cc', haze: '#e2b8a0', height: 40, seed: 43, round: true, steep: 2.0 },
+    scatter: { pines: 0.32, houses: 0.06, snowyPines: 1, windowColor: '#ffc070', windowGlow: 1.6, wallTints: ['#f2efe6', '#f2efe6', '#a3261c', '#a3261c', '#8c2a20', '#e8c27a'], radius: 230, cell: 10, birches: 0.6, churchEvery: 0, coast: { radius: 95 } },
     ground: { material: 'snow', tile: 6, drop: 10 },
+    farLighthouse: { distance: 175, azimuth: -28 },
   },
-  // Placeholders until the art workstream builds them (2026-12-21):
-  get 'skerry-coast'() { return PRESETS['fjord-dock']; },
-  get 'white-town'() { return PRESETS['village-night']; },
+  // Winter archipelago off Homborsund at dusk: open cold sea, granite skerries and pine islets,
+  // low rounded islands on the horizon, a far lighthouse sweeping its beam. Water ground ~1 m
+  // below the play area (rounds with their own sea should set scene.userData.artGroundY).
+  'skerry-coast': {
+    sky: {
+      zenith: '#1a2b66',
+      mid: '#4d64a8',
+      horizon: '#f2a88c',
+      ground: '#2a3a66',
+      glow: '#ffb489',
+      glowStrength: 1.25,
+      disc: '#ffd6b0',
+      discStrength: 6,
+      discSize: deg(2.2),
+      stars: 0.3,
+      clouds: 0.35,
+      cloudColor: '#8a7aa8',
+    },
+    skyAzimuth: 18,
+    skyElevation: 4,
+    fog: { color: '#8e9cc4', near: 60, far: 300 },
+    hemi: { sky: '#a6b6ec', ground: '#3a4670', intensity: 1.1 },
+    key: { color: '#ffc9a0', intensity: 2.5, azimuth: 38, elevation: 30 },
+    envIntensity: 0.75,
+    rim: { color: '#ffb8a0', strength: 0.65 },
+    sparkle: 0.9,
+    glowScale: 1.3,
+    grade: { exposure: 1.03, saturation: 1.1, contrast: 1.05, tint: '#fff6f2', lift: '#060a1e', vignette: 0.35, bloom: 0.95, bloomThreshold: 1.0 },
+    snow: { count: 900, color: '#ffffff', size: 0.08, fall: 0.8, sway: 0.6, opacity: 0.7 },
+    mountains: { near: '#3e4a70', far: '#6a7aa6', snow: '#e6ecfa', haze: '#8e9cc4', height: 30, seed: 51, round: true, steep: 2.6, radiusScale: 0.9 },
+    scatter: { pines: 0.3, houses: 0.03, snowyPines: 1, windowColor: '#ffb04a', windowGlow: 3.5, wallTints: SOR_TINTS, radius: 240, cell: 14, birches: 0, churchEvery: 0, skerries: 0.22 },
+    ground: { material: 'water', tile: 10, drop: 1 },
+    bakeGround: '#5a6a98',
+    farLighthouse: { distance: 190, azimuth: -22 },
+  },
+  // Sørlandet harbour town at night (Grimstad / Lillesand): streets of white wooden houses with
+  // warm windows, stone-church spires, low rounded hills, moon, stars and a faint aurora.
+  'white-town': {
+    sky: {
+      zenith: '#08102e',
+      mid: '#18285e',
+      horizon: '#4a5a96',
+      ground: '#1c2448',
+      glow: '#a9bcff',
+      glowStrength: 0.55,
+      disc: '#f4f6ff',
+      discStrength: 4,
+      discSize: deg(3),
+      moon: true,
+      stars: 0.85,
+      aurora: 0.35,
+      clouds: 0.12,
+      cloudColor: '#2a386e',
+    },
+    skyAzimuth: -25,
+    skyElevation: 22,
+    fog: { color: '#2a3a70', near: 40, far: 200 },
+    hemi: { sky: '#7088d8', ground: '#2e2c4c', intensity: 1.05 },
+    key: { color: '#c6d6ff', intensity: 2.0, azimuth: 35, elevation: 45 },
+    envIntensity: 0.55,
+    rim: { color: '#ffc890', strength: 0.75 },
+    sparkle: 0.9,
+    glowScale: 1.6,
+    grade: { exposure: 1.18, saturation: 1.1, contrast: 1.05, tint: '#f8f4ff', lift: '#06081c', vignette: 0.4, bloom: 1.1, bloomThreshold: 0.95 },
+    snow: { count: 2600, color: '#ffffff', size: 0.09, fall: 1.0, sway: 0.6, opacity: 0.85 },
+    mountains: { near: '#1e2a58', far: '#2c3c74', snow: '#93a6dc', haze: '#33447e', height: 38, seed: 61, round: true, steep: 1.8 },
+    scatter: { pines: 0.28, houses: 0.34, snowyPines: 1, windowColor: '#ffaa40', windowGlow: 4.8, wallTints: ['#f2efe6', '#f4f1ea', '#f2efe6', '#f2efe6', '#e8e2d4', '#f2efe6', '#a3261c', '#e8c27a'], radius: 190, cell: 10, birches: 0.2, churchEvery: 260, rows: true },
+    ground: { material: 'snow', tile: 6, drop: 0.05 },
+  },
 };
 
 // ---- shared state set by the kit ------------------------------------------------------------
@@ -411,6 +485,8 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
   }
   const hall = cfg.hall ? buildHall() : null;
   if (hall) group.add(hall.group);
+  const lighthouse = cfg.farLighthouse ? farLighthouse() : null;
+  if (lighthouse) group.add(lighthouse.group);
   const snow = cfg.snow ? new Snowfall(cfg.snow) : null;
   if (snow) {
     snow.setDensity(SNOW_DENSITY[ctx.quality]);
@@ -515,6 +591,14 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
       if (mountains) mountains.position.set(camera.position.x, groundY, camera.position.z);
       scatter?.update(camera);
       hall?.update(camera);
+      if (lighthouse && cfg.farLighthouse) {
+        const la = skyYaw + deg(cfg.farLighthouse.azimuth);
+        playArea.getCenter(tmp);
+        if (playArea.isEmpty()) tmp.copy(camera.position);
+        lighthouse.group.position.set(tmp.x + Math.sin(la) * cfg.farLighthouse.distance, groundY, tmp.z + Math.cos(la) * cfg.farLighthouse.distance);
+        lighthouse.group.rotation.y = la + Math.PI / 2;
+        lighthouse.update(dt);
+      }
       if (snow) snow.update(dt, camera, ctx.renderer ? ctx.renderer.domElement.height : 1080);
     },
     setShadowFocus(center: THREE.Vector3, radius?: number) {
@@ -538,6 +622,7 @@ export function applyEnvironment(scene: THREE.Scene, preset: EnvironmentPreset, 
       snow?.dispose();
       scatter?.dispose();
       hall?.dispose();
+      lighthouse?.dispose();
       mountains?.geometry.dispose();
       (mountains?.material as THREE.Material | undefined)?.dispose();
       ground?.geometry.dispose();

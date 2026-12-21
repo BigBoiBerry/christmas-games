@@ -546,7 +546,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       mode: 'chase', rail, offset: v(tn('ox', 0), tn('oy', 8), tn('oz', 17)), fov: tn('fov', 42), lead: 4, minZoom: 0.7, maxZoom: 2.4,
       chase: {
         // The cloud eases off on the last stretch: the ornament islands need a few calm seconds to cross.
-        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.4, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: tn('cd', 8), maxLead: tn('ml', 10) },
+        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.4, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: tn('cd', 7), maxLead: tn('ml', 9) },
     },
     introFlyover: flyover(),
     botPath: bots,

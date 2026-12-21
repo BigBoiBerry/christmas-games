@@ -54,10 +54,10 @@ export class BowlingWaves {
 
     const turn = ctx.rng() < 0.5 ? -1 : 1;
     // 0 = opening, 1 = full pressure. Reached after ~90 s so the round decides itself well inside 90 s.
-    const d = THREE.MathUtils.smoothstep(time, 10, 90);
+    const d = THREE.MathUtils.smoothstep(time, 12, 95);
     const volley: Shot[] = [];
     const add = (kind: BowlKind, lane: number, delay = 0, sway = 0) => {
-      const speed = BOWLS[kind].speed * (1 + d * 0.28);
+      const speed = BOWLS[kind].speed * (1 + d * 0.22);
       volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, force: 1, launch: time + WIND_UP + FLIGHT + delay, hit: new Set() });
     };
     const players = ctx.players.filter((player) => player.status === 'playing');
@@ -83,7 +83,7 @@ export class BowlingWaves {
       this.lastGap = g;
       return g;
     };
-    const gapWidth = THREE.MathUtils.lerp(4.8, 3.3, d);
+    const gapWidth = THREE.MathUtils.lerp(5.2, 3.6, d);
 
     switch (this.index) {
       case 0:
@@ -107,7 +107,7 @@ export class BowlingWaves {
           case 0: { // wall of snow with a bouncer thrown into the gap
             const g = nextGap(gapWidth);
             wall(g, gapWidth, ['snow', 'cheese']);
-            add('bounce', g, 0.5);
+            add('bounce', d > 0.45 ? g : aimAt(), 0.5);
             break;
           }
           case 1: // sweepers crossing each other + a cheese on a player
@@ -147,10 +147,36 @@ export class BowlingWaves {
         }
     }
 
+    if (this.index > 1) this.keepGap(volley, THREE.MathUtils.lerp(3.2, 2.3, d));
     this.index++;
-    this.next = time + THREE.MathUtils.lerp(5.0, 2.4, d);
+    this.next = time + THREE.MathUtils.lerp(5.2, 2.6, d);
     this.shots.push(...volley);
     return volley;
+  }
+
+  /** Drop the most recently added bowls until the pack still has an open gap of `need` metres at its depth.
+   *  Small flurries do not count: they can be hopped. */
+  private keepGap(volley: Shot[], need: number) {
+    const free = () => {
+      let best = 0;
+      for (const z of [0.6, 2.0, 3.4]) {
+        const blocked = volley.filter((v) => v.kind !== 'flurry').map((v) => {
+          const x = laneX(v, z);
+          const half = BOWLS[v.kind].halfWidth + 0.4;
+          return [x - half, x + half] as const;
+        }).sort((a, b) => a[0] - b[0]);
+        let edge = -EDGE - 0.3;
+        let widest = 0;
+        for (const [lo, hi] of blocked) {
+          widest = Math.max(widest, lo - edge);
+          edge = Math.max(edge, hi);
+        }
+        widest = Math.max(widest, EDGE + 0.3 - edge);
+        best = best === 0 ? widest : Math.min(best, widest);
+      }
+      return best;
+    };
+    while (volley.length > 2 && free() < need) volley.pop();
   }
 }
 
@@ -177,9 +203,11 @@ export function applyHits(ctx: RoundContext, shot: Shot, z: number) {
     // A glancing blow sends the player toward an edge. A central hit goes down the dock.
     const side = THREE.MathUtils.clamp(dx / (spec.halfWidth * 0.68), -1, 1);
     const tangent = (laneX(shot, z + 0.1) - x) * 10;
-    const impulse = new THREE.Vector3(side * 1.18 + tangent * 0.55, 0, 0.83).normalize().multiplyScalar(spec.push * shot.force);
-    impulse.y = 3 + shot.force;
-    ctx.physics.hit(player, impulse, 0.54);
+    // ...but even a head-on hit shoves toward the nearest edge, so a clipped player is usually a lost one.
+    const outward = THREE.MathUtils.clamp(p.x * 0.5, -0.5, 0.5);
+    const impulse = new THREE.Vector3(side * 1.7 + outward + tangent * 0.55, 0, 0.62).normalize().multiplyScalar(spec.push * 1.18 * shot.force);
+    impulse.y = 3.6;
+    ctx.physics.hit(player, impulse, 0.65);
     ctx.art.effects.puff(ctx.scene, p.clone().setY(p.y + 0.56), {
       color: shot.kind === 'snow' || shot.kind === 'flurry' ? '#edf8ff' : '#ffc475',
       size: 0.65,
@@ -209,7 +237,7 @@ export function makeDodgeBots(ctx: RoundContext, waves: BowlingWaves) {
     if (!bot) return null;
     const p = player.position;
     const target = bot.target.copy(bot.home);
-    const z = THREE.MathUtils.clamp(p.z, NEAR_END + 0.85, FAR_END - 0.9);
+    const z = THREE.MathUtils.clamp(p.z, NEAR_END + 0.85, waves.farEnd - 0.9);
     const threats: { x: number; width: number; eta: number; jump: boolean }[] = [];
     for (const shot of waves.shots) {
       const eta = shot.launch + (z - ENTRY_Z) / shot.speed - ctx.elapsed;

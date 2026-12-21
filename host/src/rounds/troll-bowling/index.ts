@@ -61,7 +61,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   warmup.visible = false;
   ctx.root.add(warmup);
   const owned: { dispose(): void }[] = [material, foregroundMaterial, warningMaterial];
-  addDock(ctx, kit, material, owned);
+  const pier = addDock(ctx, kit, material, owned);
   ctx.root.add(troll.root);
   const water = await addFjord(ctx, kit, material);
   owned.push(water);
@@ -97,6 +97,8 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     },
     fixedUpdate(dt, time) {
       if (!started) return;
+      pier.fixed(time);
+      waves.farEnd = pier.farEnd;
       const shots = waves.advance(ctx, time);
       if (shots) {
         const release = new THREE.Vector3();
@@ -146,6 +148,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     },
     update(dt, time) {
       water.uniforms.clock.value = time;
+      pier.animate(dt, time);
       const lead = volley?.shots[0];
       const sinceRelease = lead ? time - (lead.launch - FLIGHT) : Infinity;
       const windUp = WIND_UP + sinceRelease;

@@ -36,6 +36,7 @@ function build(ctx: RoundContext): RoundInstance {
   const scenery = buildScenery(ctx, CAM_POS);
 
   let started = false;
+  let visualTime = 0;
   let now = 0;
   let winner: PlayerHandle | null = null;
   let endAt = Infinity;
@@ -236,9 +237,11 @@ function build(ctx: RoundContext): RoundInstance {
         say('20 seconds! Hop for it!', 2);
       }
     },
-    update(dt, time) {
-      field.sync(dt, time);
-      scenery.update(dt, time);
+    update(dt) {
+      // Own clock: the round's elapsed time stands still during the intro flyover.
+      visualTime += dt;
+      field.sync(dt, visualTime);
+      scenery.update(dt, visualTime);
     },
     dispose() {
       scenery.dispose();

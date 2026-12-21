@@ -210,7 +210,7 @@ export class StoneField {
 
   /** Hint glimmer target per stone (0..1), set by the round. */
   setHint(stone: Stone, on: boolean) {
-    stone.hint = on ? Math.max(stone.hint, 0.001) : 0;
+    stone.hint = on ? 1 : 0;
   }
 
   /** Per render frame: ease visuals and write instance data. */

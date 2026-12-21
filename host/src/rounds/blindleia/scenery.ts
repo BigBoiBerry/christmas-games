@@ -17,7 +17,8 @@ export const CROWN_AT = V(0, 2.25, FINISH_EDGE_Z - 2.6);
 
 type Rock = { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; snow?: number };
 
-const GRANITE = [new THREE.Color('#8d7f86'), new THREE.Color('#a39197'), new THREE.Color('#77707e'), new THREE.Color('#9a8a83')];
+// Sørlandet granite: warm pink-grey, darker where it is wet.
+const GRANITE = [new THREE.Color('#8a6f6c'), new THREE.Color('#9c7f78'), new THREE.Color('#76656b'), new THREE.Color('#957a6e')];
 const SNOW = new THREE.Color('#eef4fb');
 const WET = new THREE.Color('#3b3a44');
 
@@ -60,7 +61,7 @@ function rockMesh(rocks: Rock[], material: THREE.Material, seed: number): THREE.
       const h = p.getY(i);
       const streak = 0.92 + 0.12 * Math.sin(p.getX(i) * 3.1 + p.getZ(i) * 2.3);
       if (h < WATER_Y + 0.25) c.copy(WET);
-      else if (n.y > snowLine && h > WATER_Y + 0.5 && noise3(p.getX(i) * 0.6, h, p.getZ(i) * 0.6) > -0.35) c.copy(SNOW);
+      else if (n.y > snowLine && h > WATER_Y + 0.5 && noise3(p.getX(i) * 0.45, h * 2, p.getZ(i) * 0.45) > -0.1) c.copy(SNOW);
       else c.copy(tint).multiplyScalar(streak);
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
@@ -251,7 +252,7 @@ export function buildScenery(ctx: RoundContext, camPos: THREE.Vector3): Scenery 
   // ---- mist banks (one instanced draw, faced at the fixed camera) ---------------------------
   const mistTex = mistTexture();
   const mistGeo = new THREE.PlaneGeometry(1, 1);
-  const mistMat = new THREE.MeshBasicMaterial({ map: mistTex, color: '#c9d6ea', transparent: true, opacity: 0.42, depthWrite: false, fog: true });
+  const mistMat = new THREE.MeshBasicMaterial({ map: mistTex, color: '#c9d6ea', transparent: true, opacity: 0.3, depthWrite: false, fog: true });
   owned.push(mistTex, mistGeo, mistMat);
   type Bank = { base: THREE.Vector3; w: number; h: number; drift: number; phase: number };
   const banks: Bank[] = [];
@@ -339,10 +340,10 @@ export function buildScenery(ctx: RoundContext, camPos: THREE.Vector3): Scenery 
   // Lanterns on the rocks (one instanced batch for both shores).
   const lanterns: [number, number, number, number, number][] = [];
   for (const side of [-1, 1]) {
-    lanterns.push([side * (GRID_HALF_W + 0.9), shoreTop, startZ0 + 0.7, 1.8, 0]);
-    lanterns.push([side * (SHORE_HALF_W - 0.8), shoreTop, startZ1 - 0.8, 1.8, 0]);
-    lanterns.push([side * (GRID_HALF_W + 0.9), shoreTop, finZ0 - 0.9, 1.8, 0]);
-    lanterns.push([side * 2.6, shoreTop, finZ0 - 1.4, 1.6, 0]);
+    lanterns.push([side * (GRID_HALF_W + 0.9), shoreTop, startZ0 + 0.7, 2.5, 0]);
+    lanterns.push([side * (SHORE_HALF_W - 0.8), shoreTop, startZ1 - 0.8, 2.5, 0]);
+    lanterns.push([side * (GRID_HALF_W + 0.9), shoreTop, finZ0 - 0.9, 2.5, 0]);
+    lanterns.push([side * 2.6, shoreTop, finZ0 - 1.4, 2.2, 0]);
   }
   batch('lantern', lanterns);
   // A few snowy pines on the shore corners and the big skerries.

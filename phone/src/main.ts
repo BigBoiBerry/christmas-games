@@ -1,7 +1,7 @@
 import './style.css';
 import { WS_PATH, type AvatarPreset, type EmoteId, type PhoneToServer, type PlayerProfile, type ServerToPhone } from '../../shared/protocol';
 import { bindPad, pad } from './pad';
-import { selfie } from './selfie';
+import { decodePhoto, SelfieEditor } from './selfie';
 import * as view from './views';
 import icon from './pip.svg';
 
@@ -24,8 +24,8 @@ let offline = false;
 let gone = false;
 let show: view.Show = { t: 'show', phase: 'lobby' };
 let status: view.Status | undefined;
-let photo: Blob | undefined;
-let preview = '';
+let editing: SelfieEditor | undefined;
+let pending: Awaited<ReturnType<typeof decodePhoto>> | undefined;
 let uploading = false;
 let seq = 0;
 let cleanup: (() => void) | undefined;
@@ -108,9 +108,10 @@ async function wake() {
 }
 
 function discardPhoto() {
-  if (preview) URL.revokeObjectURL(preview);
-  preview = '';
-  photo = undefined;
+  editing?.destroy();
+  editing = undefined;
+  if (pending && 'close' in pending) pending.close();
+  pending = undefined;
 }
 
 function render() {
@@ -138,7 +139,14 @@ function render() {
   cleanup = undefined;
   if (offline || gone) root.innerHTML = view.hostGone(offline);
   else if (!you) root.innerHTML = view.join(room, name, joining, warning);
-  else if (phase === 'lobby') root.innerHTML = accepted ? view.lobby(you, vip) : view.character(you, presets, preview, uploading);
+  else if (phase === 'lobby' && (editing || pending)) {
+    // Keep the live editor (canvas, gesture state) across unrelated re-renders.
+    if (pending) {
+      root.innerHTML = view.editor();
+      editing = new SelfieEditor(pending, root);
+      pending = undefined;
+    }
+  } else if (phase === 'lobby') root.innerHTML = accepted ? view.lobby(you, vip) : view.character(you, presets, uploading);
   else if (phase === 'round-intro') root.innerHTML = view.intro(show.round);
   else if (phase === 'countdown') {
     root.innerHTML = '<div class="countdown"><h2>Get ready!</h2><b></b></div>';
@@ -279,20 +287,23 @@ camera.onchange = async () => {
   camera.value = '';
   if (!file) return;
   try {
-    const blob = await selfie(file);
-    if (show.phase !== 'lobby') return;
+    const source = await decodePhoto(file);
+    if (show.phase !== 'lobby') {
+      if ('close' in source) source.close();
+      return;
+    }
     discardPhoto();
-    photo = blob;
-    preview = URL.createObjectURL(blob);
+    pending = source;
     accepted = false;
     render();
   } catch { notify('Couldn’t open this photo. Try a different one.'); }
 };
 
 async function upload() {
-  if (!you || !photo || uploading) return;
+  if (!you || !editing || uploading) return;
+  let body: Blob;
+  try { body = await editing.result(); } catch { return notify('Couldn’t crop this photo. Try again.'); }
   uploading = true;
-  const body = photo;
   discardPhoto();
   render();
   try {
@@ -322,6 +333,7 @@ root.onclick = event => {
     case 'room': reset(''); selectRoom(''); render(); break;
     case 'camera': camera.click(); break;
     case 'upload': void upload(); break;
+    case 'rotate': editing?.rotate(); break;
     case 'accept':
       accepted = true;
       persist();

@@ -33,10 +33,19 @@ export function join(room: string, name: string, busy: boolean, warning: string)
     </form>`, 'join');
 }
 
-export function character(you: PlayerProfile, presets: AvatarPreset[], preview: string, busy: boolean) {
-  if (preview) return card(`${kicker('Selfie check')}<div class="preview"><img src="${preview}" alt="Your selfie"></div>`,
-    `<h2>Looking good?</h2><p>Keep your face inside the circle.</p>
-     <button class="primary" data-action="upload">Use this selfie ${icon('arrow')}</button>${retake}`, 'check');
+export function editor() {
+  return card(`${kicker('Position your selfie')}
+    <div class="preview editor-view"><canvas></canvas>
+      <div class="guide"></div>
+      <svg class="shoulders" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M8 100C10 84 27 76 41 74M92 100c-2-16-19-24-33-26"/></svg>
+    </div>`,
+    `<p>Drag to move, pinch to zoom. Fit your head inside the circle.</p>
+     <div class="zoom"><span aria-hidden="true">−</span><input type="range" min="0" max="1000" value="0" aria-label="Zoom"><span aria-hidden="true">+</span>
+       <button class="round" data-action="rotate" aria-label="Rotate photo">${icon('rotate')}</button></div>
+     <button class="primary" data-action="upload">Use photo ${icon('arrow')}</button>${retake}`, 'check editor');
+}
+
+export function character(you: PlayerProfile, presets: AvatarPreset[], busy: boolean) {
   if (busy || you.avatar.status === 'pending') return card(
     `<div class="working">${mascot}</div>`, `<h2>Elf at work!</h2><p>${escape(you.avatar.message || 'Making your character…')}</p><div class="progress"></div>
     <button class="link" data-action="accept">Wait in the lobby</button>`, 'progress-screen');

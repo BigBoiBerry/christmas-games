@@ -80,7 +80,7 @@ Exports: `MUSIC_TRACKS`, `MUSIC_TRACK_IDS`, `MUSIC_TRACK_INFO` (`title`, `melody
 
 ## Announcer (`shared/content/announcer.ts`)
 
-25 categories × 8–12 original family-friendly captions (232 lines total). Placeholders `{name}`
+27 categories × 8–12 original family-friendly captions (250 lines total). Placeholders `{name}`
 and `{place}`; missing vars fall back to `Friend` / `the podium`.
 
 ```ts
@@ -94,7 +94,7 @@ pickLine('first-finisher', { name: 'Ada', place: '1st place' });
 
 `pickLine(category, vars?, rng?)` never repeats the previous line for the same category
 (module-level history; `resetAnnouncerHistory()` for tests). Categories:
-`lobby-waiting`, `player-joined`, `round-intro-{snowball-slope,workshop-rush,thin-ice,present-panic,star-on-top}`,
+`lobby-waiting`, `player-joined`, `round-intro-{snowball-slope,workshop-rush,thin-ice,present-panic,troll-bowling,goat-stampede,star-on-top}`,
 `countdown`, `first-finisher`, `middle-finisher`, `last-finisher`, `fell-off`, `respawn`, `tumble`,
 `eliminated`, `time-running-out`, `round-over`, `standings-leader`, `standings-comeback`,
 `final-round-hype`, `podium-winner`, `award-{most-tumbles,speed-demon,snow-angel,team-player}`.

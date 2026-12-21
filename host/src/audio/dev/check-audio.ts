@@ -139,6 +139,8 @@ const REQUIRED_CATEGORIES: AnnouncerCategory[] = [
   'round-intro-workshop-rush',
   'round-intro-thin-ice',
   'round-intro-present-panic',
+  'round-intro-troll-bowling',
+  'round-intro-goat-stampede',
   'round-intro-star-on-top',
   'countdown',
   'first-finisher',

@@ -15,12 +15,11 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
-const START_GRACE = 0.9; // seconds in which fresh touches get a longer fuse (everybody starts on a floe)
-const START_GRACE_MULT = 1.7;
-const SQUEEZE_START = 20;
-const SQUEEZE_R0 = 25; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
-const SQUEEZE_RATE = 0.38; // ...shrinking by this many m/s...
-const SQUEEZE_MIN = 5.5; // ...down to this + 0.25 m per survivor
+const GRACE_SECS = 14; // early on the fuse is longer (up to +55%), easing to the full ~1.2 s by here
+const SQUEEZE_START = 12;
+const SQUEEZE_R0 = 24; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
+const SQUEEZE_RATE = 0.34; // ...shrinking by this many m/s...
+const SQUEEZE_MIN = 6; // ...down to this + 0.25 m per survivor
 
 function build(ctx: RoundContext): RoundInstance {
   const R = ctx.RAPIER;
@@ -185,10 +184,10 @@ function build(ctx: RoundContext): RoundInstance {
       center: V(0, 0, 0.8),
       // Low, front-ish arena shot from the side the players face: faces read at the start, and
       // zoom-to-fit pushes in as the field (and the player count) shrinks.
-      offset: V(0, 6.0, 12.0),
+      offset: V(0, 7.6, 11.6),
       fov: 44,
       minZoom: 0.55,
-      maxZoom: 2.6,
+      maxZoom: 2.3,
     },
     killY: WATER_Y + 0.3,
     botTarget: (p: PlayerHandle) => field.botTarget(p),
@@ -209,7 +208,7 @@ function build(ctx: RoundContext): RoundInstance {
       now = time;
       if (started) {
         field.clearOccupancy();
-        const grace = time < START_GRACE ? START_GRACE_MULT : 1;
+        const grace = 1 + 0.55 * THREE.MathUtils.clamp(1 - time / GRACE_SECS, 0, 1);
         for (const p of ctx.players) {
           if (p.status !== 'playing') continue;
           const t = field.contact(p, grace);
@@ -252,7 +251,7 @@ function build(ctx: RoundContext): RoundInstance {
         }
         if (n) {
           const d = Math.max(SQUEEZE_MIN + 0.25 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
-          const flat = 1 - 0.3 * THREE.MathUtils.clamp((16 - d) / 8, 0, 1); // circle while big, wider than deep once small
+          const flat = 0.66 + 0.34 * THREE.MathUtils.clamp((d - 8) / 10, 0, 1); // wider than deep: it is a TV
           field.squeeze(cx / n, cz / n, d, d * flat);
         }
       }

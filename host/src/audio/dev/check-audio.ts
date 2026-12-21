@@ -116,7 +116,7 @@ for (const id of MUSIC_TRACK_IDS) {
   check(!!def, `music track "${id}": missing def`);
   const info = MUSIC_TRACK_INFO.find((i) => i.id === id);
   check(!!info && info.loopSeconds > 0, `music track "${id}": invalid info/loopSeconds`);
-  if (info) notes.push(`Track ${id}: "${def.title}" — ${info.bpm} bpm, ${info.beatsPerBar}/4, ${info.bars} bars, loop ${info.loopSeconds.toFixed(1)} s`);
+  if (info) notes.push(`Track ${id}: "${def.title}" — ${info.bpm} bpm, ${info.meter}, ${info.bars} bars, loop ${info.loopSeconds.toFixed(1)} s`);
 }
 
 // ============================================================ 3. static: announcer

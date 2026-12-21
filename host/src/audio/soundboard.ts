@@ -1,6 +1,8 @@
 // Dev-only soundboard for the AudioKit. Served by Vite at /host/src/audio/soundboard.html.
 // Exercises every SfxName, every MusicTrack, the master volume control and the announcer banks.
 import { createAudioKit, MUSIC_TRACK_IDS, MUSIC_TRACK_INFO, MUSIC_TRACKS, SFX_MAP, SFX_NAMES, sfxFileUrls, validateTrackDefs } from './index';
+import { renderTrackPreview } from './music';
+import type { SfxDef } from './index';
 import type { AudioKitHandle } from './index';
 import type { MusicTrack, SfxName } from './types';
 import {
@@ -138,16 +140,16 @@ for (const info of MUSIC_TRACK_INFO) {
   mood.className = 'mood';
   mood.textContent = info.mood;
   top.append(title, mood);
-  const carol = document.createElement('span');
-  carol.className = 'carol';
-  carol.textContent = info.carol;
+  const melody = document.createElement('span');
+  melody.className = 'carol';
+  melody.textContent = info.melody;
   const desc = document.createElement('span');
   desc.className = 'desc';
   desc.textContent = info.description;
   const meta = document.createElement('span');
   meta.className = 'meta';
-  meta.textContent = `${info.bpm} bpm · ${info.beatsPerBar}/4 · loop ${info.loopSeconds.toFixed(1)} s · id: ${info.id}`;
-  btn.append(top, carol, desc, meta);
+  meta.textContent = `${info.bpm} bpm · ${info.meter} · loop ${info.loopSeconds.toFixed(1)} s · id: ${info.id}`;
+  btn.append(top, melody, desc, meta);
   btn.addEventListener('click', () => {
     void ensureUnlocked().then(async (ok) => {
       if (!ok) return;
@@ -359,6 +361,8 @@ const w = window as unknown as {
     clickTrack: (id: MusicTrack) => void;
     stopMusic: () => void;
     setMaster: (v: number) => void;
+    renderTrackPreview: typeof renderTrackPreview;
+    sfxMap: Record<SfxName, SfxDef>;
   };
 };
 
@@ -376,6 +380,8 @@ w.__soundboard = {
     masterEl.value = String(Math.round(v * 100));
     masterEl.dispatchEvent(new Event('input', { bubbles: true }));
   },
+  renderTrackPreview,
+  sfxMap: SFX_MAP,
 };
 
 // Keep the status pill live (context resume can resolve asynchronously).

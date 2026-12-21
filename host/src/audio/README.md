@@ -47,23 +47,28 @@ copied 1:1; the 8 gap sounds (`jump`, `dive`, `splash`, `whoosh`, `crack`, `pop`
 
 ## Music (`music.ts`)
 
-Seven looping tracks, sequenced live with Web Audio (no audio files): public-domain carol melodies
-in original arrangements. Lookahead bar scheduler against `AudioContext.currentTime`, 1 s
-crossfade, lazy per-track instrument voices cleaned up on stop.
+Seven looping tracks, sequenced live with Web Audio (no audio files): **all melodies are
+ORIGINAL compositions** written for this project in a Norwegian folk Christmas style —
+Hardanger-fiddle-flavoured lead voices, low drone strings, sleigh bells, waltz and 6/8
+folk-dance meters, and warm accordion pads. Lookahead bar scheduler against
+`AudioContext.currentTime`, 1 s crossfade, lazy per-track instrument voices cleaned up on stop.
 
-| Id | Title | Carol | Mood | BPM / meter / bars |
+| Id | Title | Style | Mood | BPM / meter / bars |
 | --- | --- | --- | --- | --- |
-| `lobby` | Fireside Gathering | O Tannenbaum | Cosy waltz | 100 / 3-4 / 16 |
-| `race` | Jingle Dash | Jingle Bells | Upbeat | 150 / 4-4 / 16 |
-| `survival` | Thin Ice | God Rest Ye Merry Gentlemen | Tense | 126 / 4-4 / 19 |
-| `team` | Deck the Halls Hop | Deck the Halls | Bouncy | 132 / 4-4 / 12 |
-| `final` | O Tannenbaum Grand Finale | O Tannenbaum | Epic | 116 / 3-4 / 16 |
-| `results` | Deck the Halls Music Box | Deck the Halls | Light | 104 / 4-4 / 12 |
-| `podium` | We Wish You a Merry Christmas Fanfare | We Wish You a Merry Christmas | Triumphant | 138 / 3-4 / 16 |
+| `lobby` | Fireside Fjord Waltz | Original cosy folk waltz | Cosy | 92 / 3-4 / 16 |
+| `race` | Sledding Springar | Original fast 6/8 folk dance | Upbeat | 192 (eighth) / 6-8 / 12 |
+| `survival` | Under the Ice | Original tense staccato theme | Tense | 124 / 4-4 / 16 |
+| `team` | Package Polka | Original bouncy polka | Bouncy | 136 / 4-4 / 12 |
+| `final` | The Star Chase | Original epic 6/8 hunt theme | Epic | 170 (eighth) / 6-8 / 12 |
+| `results` | Winter Night Waltz | Original gentle music-box waltz | Light | 104 / 3-4 / 12 |
+| `podium` | Fjord Fanfare | Original triumphant folk fanfare | Triumphant | 144 / 3-4 / 16 |
+
+For 6/8 tracks the beat grid is the eighth note (`beatsPerBar: 6`).
 
 `validateTrackDefs()` checks chord counts, pattern lengths, valid characters and melody range.
-Exports: `MUSIC_TRACKS`, `MUSIC_TRACK_IDS`, `MUSIC_TRACK_INFO` (`title`, `carol`, `mood`,
-`description`, `bpm`, `beatsPerBar`, `bars`, `loopSeconds`).
+Exports: `MUSIC_TRACKS`, `MUSIC_TRACK_IDS`, `MUSIC_TRACK_INFO` (`title`, `melody`, `mood`,
+`description`, `bpm`, `beatsPerBar`, `meter`, `bars`, `loopSeconds`), `renderTrackPreview`
+(offline OfflineAudioContext render used by the dev preview tool).
 
 ## Announcer (`shared/content/announcer.ts`)
 
@@ -98,5 +103,7 @@ pickLine('first-finisher', { name: 'Ada', place: '1st place' });
   measures master-output RMS to prove audible signal, verifies the slider + announcer preview,
   checks licenses/captions/music defs, and writes `dev/soundboard-screenshot.png`.
 - Regenerate synthesized SFX: `npx tsx host/src/audio/dev/synth-sfx.ts`.
+- Offline WAV previews of every track (headless Chromium + OfflineAudioContext; checks
+  silence/clipping): `npx tsx host/src/audio/dev/render-previews.ts` — output in `tools/out/audio-previews/`.
 - `ffmpeg` is unavailable in this environment, so Kenney assets stay `.ogg` (already web-friendly)
   and synthesized sounds are `.wav`. Browsers decode both via Web Audio.

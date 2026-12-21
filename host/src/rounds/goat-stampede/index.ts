@@ -144,7 +144,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   const seaGeo = new THREE.PlaneGeometry(36, 72).rotateX(-Math.PI / 2).translate(0, SEA_Y, -42);
   const terrain = [
     mesh(mergeGeometries(rocks)!, granite, v(0, 0, 0)),
-    mesh(mergeGeometries(fields)!, snow, v(0, 0, 0)),
+    // Plain Lambert: the terraces cover much of the screen and need none of the snow sparkle.
+    mesh(mergeGeometries(fields)!, (() => { const m = new THREE.MeshLambertMaterial({ color: '#f2f3f7' }); owned.push(m); return m; })(), v(0, 0, 0)),
     mesh(seaGeo, art.material('water'), v(0, 0, 0)),
   ];
   for (const g of [...rocks, ...fields]) g.dispose();

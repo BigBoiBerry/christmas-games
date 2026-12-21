@@ -34,10 +34,16 @@ export function bowlHeight(shot: Shot, z: number): number {
   return radius + 0.07 + 2.05 * Math.abs(Math.sin((z - ENTRY_Z) * 0.79));
 }
 
+/** Walkable width the volleys must cover (the pier is +-6 m, the capsule needs ~0.33 m of rail). */
+const EDGE = 5.7;
+
 export class BowlingWaves {
   readonly shots: Shot[] = [];
   private next = 2.4;
   private index = 0;
+  private lastGap = 0;
+  /** Set by the pier-shrink: the walkable half-width stays 6 m, but the far end retracts. */
+  farEnd = FAR_END;
 
   advance(ctx: RoundContext, time: number): Shot[] | undefined {
     for (let i = this.shots.length - 1; i >= 0; i--) {
@@ -47,14 +53,37 @@ export class BowlingWaves {
     if (time < this.next) return;
 
     const turn = ctx.rng() < 0.5 ? -1 : 1;
-    const ramp = THREE.MathUtils.smoothstep(time, 15, 87);
+    // 0 = opening, 1 = full pressure. Reached after ~90 s so the round decides itself well inside 90 s.
+    const d = THREE.MathUtils.smoothstep(time, 12, 95);
     const volley: Shot[] = [];
-    // After the opening edge shots, give players room to recover while the paths get busier.
-    const force = time < 16 ? 1 : THREE.MathUtils.lerp(0.74, 1, THREE.MathUtils.smoothstep(time, 24, 68));
     const add = (kind: BowlKind, lane: number, delay = 0, sway = 0) => {
-      const speed = BOWLS[kind].speed * (0.95 + ramp * 0.18);
-      volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, force, launch: time + WIND_UP + FLIGHT + delay, hit: new Set() });
+      const speed = BOWLS[kind].speed * (1 + d * 0.22);
+      volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, force: 1, launch: time + WIND_UP + FLIGHT + delay, hit: new Set() });
     };
+    const players = ctx.players.filter((player) => player.status === 'playing');
+    const victim = () => players[Math.floor(ctx.rng() * players.length)];
+    const aimAt = () => THREE.MathUtils.clamp((victim()?.position.x ?? 0) * turn, -4.9, 4.9);
+    /** A row of bowls across the pier with one open gap (centre in turn-space, width in metres). */
+    const wall = (gap: number, width: number, kinds: BowlKind[], delay = 0) => {
+      const sides: [number, number][] = [[gap - width / 2, -1], [gap + width / 2, 1]];
+      sides.forEach(([edge, dir], i) => {
+        const kind = kinds[i % kinds.length];
+        const half = BOWLS[kind].halfWidth + 0.25;
+        for (let x = edge + dir * half, n = 0; n < 6; x += dir * half * 2, n++) {
+          add(kind, THREE.MathUtils.clamp(x, -EDGE + 0.4, EDGE - 0.4), delay + (i ? 0.1 : 0));
+          if (dir * (x + dir * half) >= EDGE) break;
+        }
+      });
+    };
+    /** A gap centre that is well away from the previous one, so the whole pack has to travel. */
+    const nextGap = (width: number) => {
+      const room = EDGE - width / 2 - 0.6;
+      let g = (ctx.rng() * 2 - 1) * room;
+      if (Math.abs(g - this.lastGap) < 3) g = this.lastGap > 0 ? -room * (0.5 + ctx.rng() * 0.5) : room * (0.5 + ctx.rng() * 0.5);
+      this.lastGap = g;
+      return g;
+    };
+    const gapWidth = THREE.MathUtils.lerp(5.2, 3.6, d);
 
     switch (this.index) {
       case 0:
@@ -67,49 +96,87 @@ export class BowlingWaves {
         add('flurry', -4.65, 0.3);
         break;
       case 2:
-        add('flurry', -4.65);
-        add('flurry', 2.33);
-        add('flurry', -2.33, 0.28);
+        wall(nextGap(gapWidth), gapWidth, ['snow', 'snow']);
         break;
       case 3:
-        add('bounce', 0);
-        add('snow', 3.6, 0.22);
+        wall(nextGap(gapWidth), gapWidth, ['cheese', 'snow']);
+        add('bounce', aimAt(), 0.45);
         break;
-      default: {
-        const players = ctx.players.filter((player) => player.status === 'playing');
-        const target = players[Math.floor(ctx.rng() * players.length)];
-        const aim = THREE.MathUtils.clamp((target?.position.x ?? 0) * turn, -4.95, 4.95);
-        switch (this.index % 4) {
-          case 0:
-            add('snow', -1.6, 0, 2.1);
-            add('snow', 3.85, 0, -1.25);
-            if (time > 47) add('flurry', -4.85, 0.46);
-            break;
-          case 1:
-            add('cheese', aim);
-            add('flurry', aim > 0 ? -2.45 : 2.45, 0.44);
-            if (time > 52) add('flurry', aim > 0 ? -4.7 : 4.7, 0.62);
-            break;
-          case 2: {
-            const gap = Math.floor(ctx.rng() * LANES.length);
-            LANES.forEach((lane, i) => {
-              if (i !== gap) add('flurry', lane, i % 2 * 0.24);
-            });
+      default:
+        switch (d < 0.3 ? this.index % 3 : this.index % 6) {
+          case 0: { // wall of snow with a bouncer thrown into the gap
+            const g = nextGap(gapWidth);
+            wall(g, gapWidth, ['snow', 'cheese']);
+            add('bounce', d > 0.45 ? g : aimAt(), 0.5);
             break;
           }
-          case 3:
-            add('bounce', aim);
-            add('cheese', aim > 0 ? -3.65 : 3.65, 0.22);
-            if (time > 58) add('snow', 0, 0.53);
+          case 1: // sweepers crossing each other + a cheese on a player
+            add('snow', -2.2, 0, 2.6);
+            add('snow', 2.2, 0, -2.6);
+            add('cheese', aimAt(), 0.35);
+            if (d > 0.5) add('flurry', aimAt(), 0.7);
+            break;
+          case 2: { // hop wall: flurries everywhere but one gap, then a wheel behind it
+            const g = nextGap(gapWidth);
+            LANES.forEach((lane, i) => {
+              if (Math.abs(lane - g) > gapWidth / 2 - 0.3) add('flurry', lane, i % 2 * 0.24);
+            });
+            add('flurry', Math.max(-EDGE, Math.min(EDGE, g + (g > 0 ? -3.2 : 3.2))), 0.5);
+            add('cheese', aimAt(), 0.55);
+            break;
+          }
+          case 3: { // two lanes + a bouncer
+            const g = nextGap(gapWidth + 0.4);
+            wall(g, gapWidth + 0.4, ['cheese', 'snow']);
+            add('bounce', aimAt(), 0.3);
+            add('bounce', g, 0.75);
+            break;
+          }
+          case 4: { // wall, then a second wall with a far-off gap
+            const g = nextGap(gapWidth);
+            wall(g, gapWidth, ['snow', 'snow']);
+            wall(g + (g > 0 ? -2.3 : 2.3), gapWidth, ['cheese', 'snow'], 0.95);
+            break;
+          }
+          case 5: // crossfire: cheese + bouncer on players, sweeper through the middle
+            add('cheese', aimAt());
+            add('bounce', aimAt(), 0.25);
+            add('snow', 0, 0.55, 2.2);
+            add('flurry', aimAt() > 0 ? -4.6 : 4.6, 0.9);
             break;
         }
-      }
     }
 
+    if (this.index > 1) this.keepGap(volley, THREE.MathUtils.lerp(3.2, 2.3, d));
     this.index++;
-    this.next = time + THREE.MathUtils.lerp(5.5, 2.65, ramp);
+    this.next = time + THREE.MathUtils.lerp(5.2, 2.6, d);
     this.shots.push(...volley);
     return volley;
+  }
+
+  /** Drop the most recently added bowls until the pack still has an open gap of `need` metres at its depth.
+   *  Small flurries do not count: they can be hopped. */
+  private keepGap(volley: Shot[], need: number) {
+    const free = () => {
+      let best = 0;
+      for (const z of [0.6, 2.0, 3.4]) {
+        const blocked = volley.filter((v) => v.kind !== 'flurry').map((v) => {
+          const x = laneX(v, z);
+          const half = BOWLS[v.kind].halfWidth + 0.4;
+          return [x - half, x + half] as const;
+        }).sort((a, b) => a[0] - b[0]);
+        let edge = -EDGE - 0.3;
+        let widest = 0;
+        for (const [lo, hi] of blocked) {
+          widest = Math.max(widest, lo - edge);
+          edge = Math.max(edge, hi);
+        }
+        widest = Math.max(widest, EDGE + 0.3 - edge);
+        best = best === 0 ? widest : Math.min(best, widest);
+      }
+      return best;
+    };
+    while (volley.length > 2 && free() < need) volley.pop();
   }
 }
 
@@ -136,9 +203,11 @@ export function applyHits(ctx: RoundContext, shot: Shot, z: number) {
     // A glancing blow sends the player toward an edge. A central hit goes down the dock.
     const side = THREE.MathUtils.clamp(dx / (spec.halfWidth * 0.68), -1, 1);
     const tangent = (laneX(shot, z + 0.1) - x) * 10;
-    const impulse = new THREE.Vector3(side * 1.18 + tangent * 0.55, 0, 0.83).normalize().multiplyScalar(spec.push * shot.force);
-    impulse.y = 3 + shot.force;
-    ctx.physics.hit(player, impulse, 0.54);
+    // ...but even a head-on hit shoves toward the nearest edge, so a clipped player is usually a lost one.
+    const outward = THREE.MathUtils.clamp(p.x * 0.5, -0.5, 0.5);
+    const impulse = new THREE.Vector3(side * 1.7 + outward + tangent * 0.55, 0, 0.62).normalize().multiplyScalar(spec.push * 1.18 * shot.force);
+    impulse.y = 3.6;
+    ctx.physics.hit(player, impulse, 0.65);
     ctx.art.effects.puff(ctx.scene, p.clone().setY(p.y + 0.56), {
       color: shot.kind === 'snow' || shot.kind === 'flurry' ? '#edf8ff' : '#ffc475',
       size: 0.65,
@@ -168,7 +237,7 @@ export function makeDodgeBots(ctx: RoundContext, waves: BowlingWaves) {
     if (!bot) return null;
     const p = player.position;
     const target = bot.target.copy(bot.home);
-    const z = THREE.MathUtils.clamp(p.z, NEAR_END + 0.85, FAR_END - 0.9);
+    const z = THREE.MathUtils.clamp(p.z, NEAR_END + 0.85, waves.farEnd - 0.9);
     const threats: { x: number; width: number; eta: number; jump: boolean }[] = [];
     for (const shot of waves.shots) {
       const eta = shot.launch + (z - ENTRY_Z) / shot.speed - ctx.elapsed;

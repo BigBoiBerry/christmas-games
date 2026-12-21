@@ -1,7 +1,7 @@
 // PRESENT PANIC — team round in a night-time village square.
 // A sleigh crosses the sky dropping wrapped presents. GRAB one (carrying slows you), run it to
 // your team's giant sack. DIVE into a carrier to knock it loose, GRAB a carrier to steal it.
-// Golden presents are worth 3; the last 20 s are DOUBLE TIME (x2 points, heavier drops).
+// Golden presents are worth 3; the last 25 s are DOUBLE TIME (x2 points, heavier drops).
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Grabbable, PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint, Team } from '../types';
@@ -10,8 +10,8 @@ import { HX, HZ, buildScenery } from './scenery';
 import { V, hash01 } from './util';
 
 // ---- tuning --------------------------------------------------------------------------------
-const TIME_LIMIT = 120;
-const DOUBLE_TIME_AT = 100; // last 20 s
+const TIME_LIMIT = 100;
+const DOUBLE_TIME_AT = 75; // last 25 s: keeps the comeback window a similar share of the round
 const POOL = 22; // presents ever allocated
 const MAX_ACTIVE = 20; // presents alive at once (free + carried)
 const GOLD_CHANCE = 0.12;
@@ -499,7 +499,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
           if (Math.abs(pass.x) > 34) {
             pass = null;
             sleigh.group.visible = false;
-            waitT = double ? 1.0 : 2.4 + rnd() * 1.2;
+            waitT = double ? 0.9 : 1.9 + rnd() * 1.0;
           }
         } else {
           waitT -= dt;

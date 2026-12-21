@@ -14,6 +14,7 @@ http://localhost:5173/tv.html?round=<id>&bots=8&offline=1
 | Param | Effect |
 |---|---|
 | `?round=<id>` | Jump straight into the round. It loops: results, standings, then the round again |
+| `?round=sandbox&chase=1` | 150 m chase with two gaps and green checkpoints. Use `chase=final` to test the crown |
 | `&intro=1` | Also play the intro card and camera flyover |
 | `&bots=N` | Add N bots (0–12). They follow `botPath`, or `botTarget()` if there is no path |
 | `&offline=1` | No server. Keyboard player 1 is added automatically |
@@ -69,7 +70,7 @@ Measured with `tools/feel.ts`. Constants are in `player/tuning.ts`.
   geometries. Materials and textures you create yourself, dispose in `dispose()`.
 - `ctx.rng()` is seeded. Use it for layout and randomness so screenshots and replays match.
 - `ctx.elapsed` counts seconds since `start()` (the countdown's GO). It is 0 during the intro.
-- The world is Y up and 1 unit is 1 m. **Races run toward -Z**, and the camera sits behind at +Z.
+- The world is Y up and 1 unit is 1 m. **Races run toward -Z**. With a front camera, pull DOWN to run toward the TV.
 
 ### Spawning
 
@@ -78,6 +79,14 @@ apart. `yaw: 0` faces -Z. The spawn point is also each player's first checkpoint
 
 ### Camera
 
+- **chase** (races and finals) uses a face-height `rail`, a front `offset` and e.g.
+  `chase: { speed: t => Math.min(6, 4.5 + t * 0.06) }`. After `graceSec` (3 s), focus advances
+  at this speed in m/s or faster to keep the leader within `maxLead` (9 m). The catch line
+  trails by `catchDistance` (8 m). From `start()` or `update()`, use
+  `ctx.chase!.railPoint(ctx.chase!.catchLine, wall.position)` to place a visible hazard.
+  Distance is clamped when sampling the rail. The clock continues past the end.
+  Set checkpoints every 8–12 m. A fall costs the round if the checkpoint is less than 2 m
+  ahead of the line. Core eliminates caught runners and never moves them to the pack.
 - **rail**: give `rail`, ordered points along the course centre. The camera follows the pack
   along the rail, favours the leaders, and zooms in and out so everyone fits. Players who stay
   more than 3 m behind the camera window and off-screen for 2 s are respawned. They go to their
@@ -153,6 +162,10 @@ player over. To control the reaction yourself, call `hit()` with an explicit tum
 
 ### Results and ending
 
+- Chase races and finals end after all runners finish or are caught, or at the time limit.
+  Finish order comes first, then current distance for active runners, then last caught first.
+  In a chase final the first finisher wins the crown, or the last caught if nobody finishes.
+  The qualification rules below apply only to other camera modes.
 - Finals (`kind: 'final'`): the HUD shows one slot (`★ Winner`). When the first finisher ends the round,
   core holds a close-up on them (celebrate emote, confetti) for the longer outro, then shows the results.
 - Races and the final: call `ctx.finish(p)` at the goal. Core records the order and freezes and
@@ -173,7 +186,7 @@ player over. To control the reaction yourself, call `hit()` with an explicit tum
 ### Lifecycle order (each 60 Hz step)
 
 `bots think` → `round.fixedUpdate(dt, elapsed)` → kinematic targets → players (input, movement)
-→ Rapier step → sensors → players (ground, contacts, `onPlayerContact`, killY) → end checks.
+→ Rapier step → sensors → players (ground, contacts, `onPlayerContact`) → chase catches → killY → end checks.
 `update(dt, elapsed)` runs every render frame and is for visuals only.
 
 ## Performance budget

@@ -139,3 +139,33 @@ test('chase spotlight stays ahead of the winner and clear of the wall on a rotat
   assert(camera.camera.position.x > winner.position.x);
   assert(camera.isVisible(winner.position.clone().setY(1.5), 0.8));
 });
+
+test('arena reframes a distant runner without shrinking the main group and respects zoom limits', () => {
+  const camera = new CameraDirector(16 / 9);
+  const offset = new Vector3(0, 5.6, 12.8);
+  const pack = [-5, -2, 2, 5, 0].map((x, i) => ({ id: String(i), position: new Vector3(x, 0, i === 4 ? -12 : 5) }));
+  for (const [minZoom, maxZoom] of [[0.55, 2.3], [1.8, 2.1]]) {
+    camera.setRound({ mode: 'arena', offset, fov: 44, minZoom, maxZoom });
+    camera.update(1 / 60, pack);
+    const focus = new Vector3();
+    camera.shadowFocus(focus);
+    const zoom = camera.camera.position.distanceTo(focus) / offset.length();
+    assert(zoom >= minZoom - 1e-6 && zoom <= maxZoom + 1e-6);
+    for (const p of pack) {
+      assert(camera.isVisible(p.position, 0.96));
+      assert(camera.isVisible(p.position.clone().setY(2), 0.96));
+      const head = p.position.clone().setY(1.45);
+      const pixels = head.clone().setX(head.x + 0.7).project(camera.camera).sub(head.project(camera.camera)).x * 960;
+      if (p.position.z > 0) assert(pixels >= 45);
+    }
+  }
+});
+
+test('fixed survival shot keeps the front rim and back row readable', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound({ mode: 'fixed', position: new Vector3(0, 18, 22), lookAt: new Vector3(), fov: 38 });
+  camera.update(1 / 60, []);
+  assert(camera.isVisible(new Vector3(9, 0, 9), 1));
+  const back = new Vector3(0.7, 1.45, -4.2).project(camera.camera);
+  assert(back.x * 960 >= 45);
+});

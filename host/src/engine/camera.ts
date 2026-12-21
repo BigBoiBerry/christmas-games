@@ -11,6 +11,9 @@ export interface Framable {
 
 type Mode = CameraSetup['mode'] | 'flyover' | 'shot' | 'spotlight';
 
+// Vertical half-span at the focus for a 0.7 m head to cover 45 pixels at 1080p.
+const READABLE_SPAN = 0.7 * 540 / 45;
+
 const DEFAULT_OFFSET = new THREE.Vector3(0, 10, 13);
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -181,6 +184,15 @@ export class CameraDirector {
     this.offset.copy(setup.offset ?? (this.chase ? CHASE_OFFSET : DEFAULT_OFFSET));
     this.railOffset.copy(this.offset);
     this.baseFov = setup.fov ?? 50;
+    // A narrower lens reduces perspective shrinkage across deep arenas. Keep
+    // the round's camera distance limits, and leave close fixed views alone.
+    // Fixed views allow another 10% depth for players behind the centre.
+    const distance = this.mode === 'arena' ? this.offset.length() * (setup.maxZoom ?? 2.2)
+      : this.mode === 'fixed' && setup.position && setup.lookAt ? setup.position.distanceTo(setup.lookAt) * 1.1 : 0;
+    if (distance > 0) {
+      const readableFov = THREE.MathUtils.radToDeg(2 * Math.atan(READABLE_SPAN / distance));
+      this.baseFov = Math.min(this.baseFov, Math.max(29, readableFov));
+    }
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.zoom = 1;
@@ -372,8 +384,11 @@ export class CameraDirector {
     const sideX = Math.cos(this.yaw), sideZ = -Math.sin(this.yaw);
     let distance = min * length;
     let top = -Infinity, bottom = Infinity;
+    let left = Infinity, rightEdge = -Infinity;
+    const arena = this.mode === 'arena';
     const rearChase = this.mode === 'chase' && this.offset.z > 0;
-    const topSlope = tan * 0.74, bottomSlope = tan * 0.86;
+    const topSlope = tan * (arena ? 0.8 : 0.74), bottomSlope = tan * 0.86;
+    const sideSlope = tan * this.camera.aspect * (arena ? 0.9 : 0.86);
     for (const p of players) {
       const local = _ndc.subVectors(p.position, focus);
       for (let i = 0; i < (preview ? 3 : 2); i++) {
@@ -384,21 +399,30 @@ export class CameraDirector {
         }
         const y = local.dot(up);
         const x = Math.abs(local.dot(right)) + 0.4;
-        if (rearChase) {
+        if (rearChase || arena) {
           // Shift the aim vertically before backing away. On climbs the path itself
           // can occupy most of the frame, with very little spare room below the feet.
           const z = local.dot(back);
           top = Math.max(top, y + z * topSlope);
           bottom = Math.min(bottom, y - z * bottomSlope);
-          distance = Math.max(distance, z + x / (0.86 * this.camera.aspect * tan));
+          if (arena) {
+            // Leave at least six metres of the field visible at the near player
+            // so a shrinking group can still see adjacent ice or incoming hazards.
+            distance = Math.max(distance, z + 3 / tan);
+            const side = local.dot(right);
+            left = Math.min(left, side - 0.4 - z * sideSlope);
+            rightEdge = Math.max(rightEdge, side + 0.4 + z * sideSlope);
+          } else distance = Math.max(distance, z + x / sideSlope);
           continue;
         }
         const depth = Math.max(x / (0.82 * this.camera.aspect), Math.abs(y) / (y > 0 ? 0.68 : 0.78)) / tan;
         distance = Math.max(distance, depth + local.dot(back));
       }
     }
-    if (rearChase) {
+    if (arena) distance = Math.max(distance, (rightEdge - left) / (2 * sideSlope));
+    if (rearChase || arena) {
       distance = Math.max(distance, (top - bottom) / (topSlope + bottomSlope));
+      if (arena) focus.addScaledVector(right, THREE.MathUtils.clamp(0, rightEdge - distance * sideSlope, left + distance * sideSlope));
       focus.addScaledVector(up, THREE.MathUtils.clamp(0, top - distance * topSlope, bottom + distance * bottomSlope));
     }
     return Math.min(max, distance / length);
@@ -508,10 +532,13 @@ export class CameraDirector {
       target.divideScalar(players.length);
       target.lerp(center, 0.3);
     } else target.copy(center);
-    const firstFrame = this.snapNext;
-    if (firstFrame) this.focus.copy(target);
-    else this.focus.lerp(target, smooth(2.5));
-    this.smoothZoom(this.fitZoom(target, this.offset, players, this.setup?.minZoom ?? 0.7, this.setup?.maxZoom ?? 2.2), dt);
+    const min = this.setup?.minZoom ?? 0.7;
+    const max = this.setup?.maxZoom ?? 2.2;
+    const readable = READABLE_SPAN / (this.offset.length() * Math.tan(this.baseFov * Math.PI / 360));
+    const zoom = this.fitZoom(target, this.offset, players, min, THREE.MathUtils.clamp(readable, min, max));
+    if (this.snapNext) this.focus.copy(target);
+    else this.focus.lerp(target, smooth(6));
+    this.smoothZoom(zoom, dt);
     this.tgtPos.copy(this.focus).addScaledVector(this.offset, this.zoom);
     this.tgtLook.copy(this.focus);
   }

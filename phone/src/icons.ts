@@ -4,6 +4,7 @@ const paths = {
   grab: '<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-4 0-6-3-10-9-1-2 1-4 3-2l2 2Z"/>',
   move: '<path d="M2 12h20M12 2v20M9 5l3-3 3 3m4 4 3 3-3 3m-4 4-3 3-3-3M5 15l-3-3 3-3"/>',
   camera: '<path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
+  rotate: '<path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/>',
   arrow: '<path d="M4 12h16m-7-7 7 7-7 7"/>',
   crown: '<path d="m2 6 5 4 5-7 5 7 5-4-3 12H5Zm4 15h12" fill="currentColor"/>',
   star: '<path fill="currentColor" d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/>',

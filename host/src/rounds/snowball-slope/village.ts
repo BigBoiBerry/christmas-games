@@ -1,10 +1,10 @@
-import { InstancedMesh, Matrix4 } from 'three';
+import { InstancedMesh, Matrix4, Vector3 } from 'three';
 import type { PropName } from '../../art/types';
 import type { RoundContext } from '../types';
 import { at, finish, gates, type Put } from './mountain';
 
 export const villageProps = [
-  'red-cabin', 'stabbur', 'julenek', 'birch-tree', 'lantern', 'flag-garland', 'kicksled', 'wooden-sign',
+  'red-cabin', 'white-house', 'stone-church', 'stabbur', 'julenek', 'birch-tree', 'lantern', 'flag-garland', 'kicksled', 'wooden-sign',
 ] as const satisfies readonly PropName[];
 
 export const farms = [29, 69, 119, 163, 203, 249, 283, 359, 385];
@@ -12,19 +12,24 @@ export const farms = [29, 69, 119, 163, 203, 249, 283, 359, 385];
 export async function village(ctx: RoundContext, put: Put) {
   // Batch nearby props together so the camera can cull the rest of the mountain.
   const placements = new Map<string, { name: PropName; transforms: Matrix4[] }>();
-  function place(name: typeof villageProps[number], x: number, s: number, y: number, yaw = 0) {
-    const key = name + Math.floor(s / 32);
+  function place(name: typeof villageProps[number], x: number, s: number, y: number, yaw = 0, scale = 1, band = 32) {
+    const key = name + Math.floor(s / band);
     const batch = placements.get(key) ?? { name, transforms: [] };
-    batch.transforms.push(new Matrix4().makeRotationY(yaw).setPosition(at(x, s, y)));
+    batch.transforms.push(new Matrix4().makeRotationY(yaw).scale(new Vector3(scale, scale, scale))
+      .setPosition(at(x, s, y)));
     placements.set(key, batch);
   }
   place('red-cabin', 0, -26, -0.1, Math.PI);
   place('red-cabin', 0, finish + 10, -0.08);
+  // Heath farms on the way down: white Sørlandet houses mixed with red cabins and a stabbur.
+  // White houses batch in wide bands; they carry more materials than the cabins.
   for (const [i, s] of farms.entries()) {
     const side = i % 2 ? 1 : -1;
     // A level shelf at each farm keeps the stilts and sled runners out of the snowbanks.
     put('box', 'snow', side * 11, s, -0.3, 8, 3.5, 8);
-    place(i % 3 === 1 ? 'stabbur' : 'red-cabin', side * 11.6, s, 1.35, -side * 0.65);
+    if (i % 3 === 1) place('stabbur', side * 11.6, s, 1.35, -side * 0.65);
+    else if (i % 3 === 2) place('white-house', side * 12, s, 1.35, -side * 0.65 + Math.PI / 2, 0.58, 200);
+    else place('red-cabin', side * 11.6, s, 1.35, -side * 0.65);
     place(i % 2 ? 'kicksled' : 'julenek', side * 8.1, s - 2, 1.46, -side * 0.55);
     place('birch-tree', side * 13, s - 3.4, 1.45);
   }
@@ -49,6 +54,19 @@ export async function village(ctx: RoundContext, put: Put) {
         put('box', 'frost', x + side * 0.88, s - depth, 2.84, 1.76, width, 0.02, tint);
       }
     }
+  }
+  // Grimstad below the finish: white houses in rows on the snowy valley floor and the grey
+  // stone church on its knoll, all seen ahead of the runners on the last stretch.
+  put('box', 'snow', 0, finish + 70, -0.75, 120, 1.2, 100);
+  for (const [x, s, yaw] of [
+    [-11, 432, 0.1], [11.5, 434, -0.12], [-21, 446, 0.18], [21, 444, -0.2], [-8, 458, 0.02],
+    [8.5, 460, -0.05], [-29, 462, 0.25], [28, 466, -0.3], [16, 478, 0], [-17, 480, 0.08],
+  ] as const) place('white-house', x, s, -0.15, yaw, 0.72, 200);
+  for (const [x, s] of [[-3.5, 470], [4.5, 486], [-24, 492]] as const) place('red-cabin', x, s, -0.15, 0.3, 1, 200);
+  put('orb', 'packed-snow', 0, 500, -2.2, 16, 4.6, 14);
+  place('stone-church', 0, 500, 1.9, Math.PI / 2, 1, 200);
+  for (const [x, s] of [[-14, 440], [14, 452], [-6, 474], [24, 482], [-30, 476]] as const) {
+    place('birch-tree', x, s, -0.15, 0, 1, 200);
   }
   const batches = await Promise.all([...placements.values()].map(({ name, transforms }) =>
     ctx.art.propInstanced(name, transforms)));

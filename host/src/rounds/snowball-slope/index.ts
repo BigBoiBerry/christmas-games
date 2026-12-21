@@ -15,6 +15,13 @@ export function slopeCamera(): CameraSetup {
   };
 }
 
+const GRANITE = '#a39590';
+/** Deterministic 0..1 per tree slot, so new scenery does not shift the round's rng stream. */
+const heath = (s: number, side: number) => {
+  const v = Math.sin(s * 12.9898 + side * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
 async function build(ctx: RoundContext): Promise<RoundInstance> {
   const view = scenery(ctx);
   const { put } = view;
@@ -34,6 +41,12 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       const size = 0.8 + ctx.rng() * 1.3;
       if (farms.some((u, i) => side === (i % 2 ? 1 : -1) && Math.abs(s - u) < 5)) continue;
       if (ravine) continue;
+      // Bare granite knobs of the heath poke through the snow between the pines.
+      if (heath(s, side) < 0.22) {
+        put('orb', 'packed-snow', x, s, -0.15, size * 1.9, size * 0.95, size * 1.5, GRANITE, 0, s);
+        put('orb', 'packed-snow', x - side * size * 0.3, s, size * 0.35, size * 1.4, size * 0.5, size * 1.1);
+        continue;
+      }
       const base = 0;
       put('rod', 'wood', x, s, base, size * 0.18, size * 2, size * 0.18);
       for (let layer = 0; layer < 2; layer++) {
@@ -47,11 +60,13 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       const x = side * (6.6 + (i % 2) * 0.85);
       put('box', 'wrap', x, -3 + Math.floor(i / 2), 0.38, 0.77, 0.77, 0.77);
     }
+    // Rounded granite hills of Fjæreheia, snow lying in patches on their crowns.
     for (let i = 0; i < 21; i++) {
       const s = -50 + 24 * i;
       const h = 19 + ctx.rng() * 28;
-      put('cone', 'frost', side * 36, s, -8, 22, h, 22, '#94add2');
-      put('cone', 'snow', side * 36, s, -8 + h * 0.31, 9.1, h * 0.41, 9.1);
+      put('orb', 'packed-snow', side * 36, s, -8, 20, h * 0.55, 18, i % 3 ? GRANITE : '#7d726e', 0, i);
+      put('orb', 'packed-snow', side * (35 - (i % 2) * 3), s + 2, -8 + h * 0.18, 14, h * 0.4, 13);
+      put('cone', 'pine', side * (29 + (i % 3) * 2), s - 7, -2, 2.4, 6 + (i % 4), 2.4, '#9bcddf');
     }
   }
   put('box', 'snow', 0, -20, -1.04, 35, 2, 26);

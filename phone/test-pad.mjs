@@ -1,11 +1,11 @@
-// Run with PORT=3063 VITE_PORT=5263 npm run dev already listening.
+// Run with PORT=3064 VITE_PORT=5264 npm run dev already listening.
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import WebSocket from 'ws';
 
-const host = new WebSocket('ws://localhost:3063/ws?role=host');
+const host = new WebSocket('ws://localhost:3064/ws?role=host');
 const arrivals = new EventEmitter();
 const messages = [];
 host.on('message', raw => {
@@ -22,6 +22,7 @@ async function receive(from, predicate) {
   }
 }
 
+const holly = 'Holly' + (Date.now() % 1000);
 const neutral = { moveX: 0, moveY: 0, jump: false, dive: false, grab: false };
 const isNeutral = input => Object.keys(neutral).every(key => input[key] === neutral[key]);
 const round = { id: 'thin-ice', title: 'Thin Ice', kind: 'survival', tagline: '', howTo: '', index: 3, total: 6 };
@@ -52,13 +53,13 @@ try {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36' });
     window.landscapeCalls = [];
-    document.documentElement.requestFullscreen = async () => {
+    Element.prototype.requestFullscreen = async function () {
       window.landscapeCalls.push(['fullscreen', navigator.userActivation.isActive]);
     };
-    screen.orientation.lock = async angle => window.landscapeCalls.push(['lock', angle]);
+    ScreenOrientation.prototype.lock = async function (angle) { window.landscapeCalls.push(['lock', angle]); };
   });
-  await page.goto('http://localhost:5263/?room=' + room);
-  await page.locator('[name=name]').fill('Holly');
+  await page.goto('http://localhost:5264/?room=' + room);
+  await page.locator('[name=name]').fill(holly);
   const joining = messages.length;
   await page.tap('form .primary');
   const joined = await receive(joining, message => message.t === 'player-joined');
@@ -85,7 +86,7 @@ try {
     });
     await page.locator('.pad-controls').waitFor();
     assert.equal(await page.locator('.rotate-overlay').isVisible(), false);
-    assert.equal(await page.locator('.identity b').textContent(), 'Holly');
+    assert.equal(await page.locator('.identity b').textContent(), holly);
     assert.equal(await page.locator('.pad-round strong').textContent(), round.title);
     assert.equal(await page.getByRole('img', { name: 'Connected' }).count(), 1);
     const status = await box('.pad-status');

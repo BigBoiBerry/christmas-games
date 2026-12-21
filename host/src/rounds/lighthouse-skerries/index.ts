@@ -128,6 +128,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     botTarget,
     introFlyover: [V(30, 27, 62), V(15, 20, 42), V(4, 15.5, 29), CAMERA_POS.clone()],
     start() {
+      // Our own Homborsund fyr stands at the back; hide the preset's distant one.
+      const far = ctx.scene.getObjectByName('art:far-lighthouse');
+      if (far) far.visible = false;
       started = true;
       sched.begin(now);
       say('Watch the lighthouse!', 2.2, true);
@@ -328,6 +331,7 @@ const lighthouseSkerries: RoundDefinition = {
   id: 'lighthouse-skerries',
   title: 'Lighthouse Signal',
   kind: 'survival',
+  place: 'Homborsund fyr',
   tagline: 'The keeper signals ONE skerry. Every other rock sinks into the sea.',
   howTo: 'Watch the flag and the beam: get onto the rock with that colour and symbol before the countdown ends! JUMP between rocks, shoving is allowed.',
   environment: 'skerry-coast',

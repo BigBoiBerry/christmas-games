@@ -421,7 +421,7 @@ export class ShowDirector {
     this.winner = null;
     if (def.props?.length) await loadWithTimeout(this.d.art.preload([...def.props]), entry.id).catch(() => {});
     await loadWithTimeout(rt.load(), entry.id);
-    this.info = { id: def.id, title: def.title, kind: def.kind, tagline: def.tagline, howTo: def.howTo, index: i + 1, total };
+    this.info = { id: def.id, title: def.title, kind: def.kind, tagline: def.place ? `${def.place} · ${def.tagline}` : def.tagline, howTo: def.howTo, index: i + 1, total };
     this.isFinal = isFinal;
     this.enterIntro();
   }

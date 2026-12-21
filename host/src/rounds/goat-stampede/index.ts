@@ -297,7 +297,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 
 const round: RoundDefinition = {
   id: 'goat-stampede', title: 'Julebukk Stampede', kind: 'survival',
-  tagline: 'Straw goats are charging across the mountain farm!',
+  place: 'Homborsund',
+  tagline: 'Straw goats are charging across the coastal farm at Homborsund!',
   howTo: 'Find the gaps in the herds, dodge the goats and stay on the snowy plateau!',
   environment: 'mountain-farm', props: ['stabbur', 'white-house', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse', 'julebukk', 'skerry', 'lighthouse', 'sailboat'],
   timeLimitSec: 90, survivorsToWin: () => 1, create: build,

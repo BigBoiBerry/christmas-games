@@ -137,7 +137,9 @@ export async function buildLighthouse(ctx: RoundContext, owned: { dispose(): voi
   if (tower) {
     tower.updateWorldMatrix(true, true);
     const marker = tower.getObjectByName('beam-origin');
+    const ud = tower.userData.beamOrigin as number[] | undefined;
     if (marker) marker.getWorldPosition(beamOrigin);
+    else if (Array.isArray(ud) && ud.length === 3) tower.localToWorld(beamOrigin.fromArray(ud));
     else {
       const box = new THREE.Box3().setFromObject(tower);
       beamOrigin.set((box.min.x + box.max.x) / 2, box.max.y - Math.max(1.2, (box.max.y - box.min.y) * 0.07), (box.min.z + box.max.z) / 2);

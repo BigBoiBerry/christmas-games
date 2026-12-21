@@ -255,6 +255,7 @@ const blindleia: RoundDefinition = {
   id: 'blindleia',
   title: 'Blindleia',
   kind: 'final',
+  place: 'Blindleia, Lillesand',
   tagline: 'One hidden path crosses the foggy channel. First across takes the crown!',
   howTo: 'HOP stone to stone (tap JUMP for one stone, hold to leap two). Real stones light up and stay lit; fakes sink and send you back to shore. Watch where others fall!',
   environment: 'skerry-coast',

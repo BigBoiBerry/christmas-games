@@ -326,6 +326,7 @@ const thinIce: RoundDefinition = {
   id: 'thin-ice',
   title: 'Thin Ice',
   kind: 'survival',
+  place: 'Off Lillesand',
   tagline: 'Every floe you touch drops in a second. Be the last one dry!',
   howTo: 'KEEP HOPPING! Any ice you touch cracks and falls a moment later. Jump to fresh floes and outlast everyone.',
   environment: 'frozen-lake-dusk',

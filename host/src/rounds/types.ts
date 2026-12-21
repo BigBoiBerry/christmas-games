@@ -26,6 +26,8 @@ export interface RoundDefinition {
   kind: RoundKind;
   /** One punchy sentence for the intro card and phones. */
   tagline: string;
+  /** Real local place the round is set in, shown before the tagline, e.g. "Grimstad harbour". Add-only. */
+  place?: string;
   /** Short control/goal hint, e.g. "Reach the top! DIVE under the presses." */
   howTo: string;
   environment: EnvironmentPreset;

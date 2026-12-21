@@ -169,6 +169,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 
 const round: RoundDefinition = {
   id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: villageProps,
+  place: 'Fjæreheia, Grimstad',
   tagline: 'Outrun the avalanche to the valley lodge!',
   howTo: 'Hold UP to run downhill. Dodge red lanes, JUMP the hammers and cross on the logs.',
   timeLimitSec: 90, create: build,

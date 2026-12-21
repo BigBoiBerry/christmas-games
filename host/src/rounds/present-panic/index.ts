@@ -702,6 +702,7 @@ const presentPanic: RoundDefinition = {
   id: 'present-panic',
   title: 'Present Panic',
   kind: 'team',
+  place: 'Grimstad town square',
   tagline: 'The sleigh is dropping presents — get them to your sack before the other team does!',
   howTo: 'GRAB a present and run it to your team’s sack. DIVE into carriers to knock presents loose. Gold = 3 points!',
   environment: 'white-town',

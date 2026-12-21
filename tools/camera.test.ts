@@ -104,7 +104,7 @@ test('chase scroll uses playing time, clamps rail samples, and never rewinds', (
   assert.equal(camera.chase, null);
 });
 
-test('chase frames the catch line and leader throughout grace and a running start', () => {
+test('rear chase frames live runners and the next obstacle through grace and a running start', () => {
   const camera = new CameraDirector(16 / 9);
   camera.setRound({ mode: 'chase', rail: [new Vector3(0, 0.9, 0), new Vector3(0, 0.9, -150)], chase: { speed: () => 5 } });
   const chase = camera.chase!;
@@ -119,8 +119,13 @@ test('chase frames the catch line and leader throughout grace and a running star
       assert(camera.isVisible(p.position, 0.98), 'feet visible at ' + t);
       assert(camera.isVisible(p.position.clone().setY(2), 0.98));
     }
-    assert(camera.isVisible(chase.railPoint(chase.catchLine), 0.96));
-    assert(camera.right.x < -0.99 && camera.forward.z > 0.99);
+    assert(camera.isVisible(chase.railPoint(leader + 3), 0.98));
+    assert(camera.right.x > 0.99 && camera.forward.z < -0.99);
+    if (t > 4) {
+      const head = pack[0].position.clone().setY(1.45);
+      const pixels = head.clone().setX(head.x + 0.7).project(camera.camera).sub(head.project(camera.camera)).x * 960;
+      assert(pixels >= 45, 'empty track behind the pack shrank the leader to ' + pixels + ' px');
+    }
   }
   assert.deepEqual(camera.stragglers(5, [{ id: 'out', position: new Vector3() }]), []);
 });

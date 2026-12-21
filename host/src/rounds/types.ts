@@ -56,7 +56,7 @@ export interface CameraSetup {
    *         checkpoint by core. Best for races.
    * 'arena': camera frames all active players around `center`, zooming to fit. Survival/team.
    * 'fixed': static shot.
-   * 'chase': like 'rail' (front camera), but the camera advances along `rail` ON ITS OWN at
+   * 'chase': behind the pack, but the camera advances along `rail` ON ITS OWN at
    *          `chase.speed` and never waits for stragglers. Players caught behind the catch line
    *          are eliminated by core. Shared screen = nobody plays off-screen. Add-only.
    */

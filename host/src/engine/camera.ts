@@ -84,7 +84,7 @@ export class Chase {
   }
 }
 
-const CHASE_OFFSET = new THREE.Vector3(0, 6.5, -11.5);
+const CHASE_OFFSET = new THREE.Vector3(0, 6.5, 11.5);
 
 export class CameraDirector {
   readonly camera: THREE.PerspectiveCamera;
@@ -95,7 +95,6 @@ export class CameraDirector {
   private setup: CameraSetup | null = null;
   private rail: Rail | null = null;
   chase: Chase | null = null;
-  private readonly catchMarker = { id: 'catch', position: new THREE.Vector3() };
   private chaseAim = 0;
   private readonly offset = DEFAULT_OFFSET.clone();
   private readonly focus = new THREE.Vector3();
@@ -362,6 +361,9 @@ export class CameraDirector {
     const tan = Math.tan(this.camera.fov * Math.PI / 360);
     const sideX = Math.cos(this.yaw), sideZ = -Math.sin(this.yaw);
     let distance = min * length;
+    let top = -Infinity, bottom = Infinity;
+    const rearChase = this.mode === 'chase' && this.offset.z > 0;
+    const topSlope = tan * 0.74, bottomSlope = tan * 0.86;
     for (const p of players) {
       const local = _ndc.subVectors(p.position, focus);
       for (let i = 0; i < (preview ? 3 : 2); i++) {
@@ -372,9 +374,22 @@ export class CameraDirector {
         }
         const y = local.dot(up);
         const x = Math.abs(local.dot(right)) + 0.4;
+        if (rearChase) {
+          // Shift the aim vertically before backing away. On climbs the path itself
+          // can occupy most of the frame, with very little spare room below the feet.
+          const z = local.dot(back);
+          top = Math.max(top, y + z * topSlope);
+          bottom = Math.min(bottom, y - z * bottomSlope);
+          distance = Math.max(distance, z + x / (0.86 * this.camera.aspect * tan));
+          continue;
+        }
         const depth = Math.max(x / (0.82 * this.camera.aspect), Math.abs(y) / (y > 0 ? 0.68 : 0.78)) / tan;
         distance = Math.max(distance, depth + local.dot(back));
       }
+    }
+    if (rearChase) {
+      distance = Math.max(distance, (top - bottom) / (topSlope + bottomSlope));
+      focus.addScaledVector(up, THREE.MathUtils.clamp(0, top - distance * topSlope, bottom + distance * bottomSlope));
     }
     return Math.min(max, distance / length);
   }
@@ -393,23 +408,19 @@ export class CameraDirector {
     const chase = this.chase!;
     const setup = this.setup!;
     const rail = chase.rail;
-    let leader = 0;
-    for (const p of players) leader = Math.max(leader, rail.project(p.position).s);
-    // The clock stays still during grace, but let the view look ahead to frame fast starters.
-    // Hold that lead when a runner finishes so the shot never pans backwards.
+    let tail = Infinity;
+    for (const p of players) tail = Math.min(tail, rail.project(p.position).s);
+    // Frame from the last live runner. Empty track back to the catch line can
+    // slip below the screen, while the clock still sets the minimum scroll.
     const lead = setup.lead ?? 3.5;
-    const ahead = Math.max(chase.progress, leader - (chase.setup.maxLead ?? 9));
+    const ahead = Math.max(chase.progress, players.length ? tail : 0);
     this.chaseAim = Math.min(rail.total, Math.max(this.chaseAim, ahead + lead));
     rail.at(this.chaseAim, this.focus);
-    this.yaw += wrap(rail.yawAt(this.chaseAim) - this.yaw) * (this.snapNext ? 1 : smooth(5));
+    // Anticipate bends so the camera stays outside the spiral as the shot eases in.
+    this.yaw += wrap(rail.yawAt(Math.min(rail.total, this.chaseAim + lead)) - this.yaw) * (this.snapNext ? 1 : smooth(5));
     const offset = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
-    // Include the trailing edge even when the entire pack has pulled away. Rails run
-    // at face height. Fit the wall separately so it doesn't need the runners' preview.
-    chase.railPoint(chase.catchLine, this.catchMarker.position).y -= 0.9;
     const min = setup.minZoom ?? 0.8, max = setup.maxZoom ?? 2.3;
-    const wall = this.fitZoom(this.focus, offset, [this.catchMarker], min, max);
-    const pack = this.fitZoom(this.focus, offset, players, min, max, 1.4);
-    this.smoothZoom(Math.max(wall, pack), dt);
+    this.smoothZoom(this.fitZoom(this.focus, offset, players, min, max, 1.4), dt);
     this.tgtPos.copy(this.focus).addScaledVector(offset, this.zoom);
     this.tgtLook.copy(this.focus);
   }

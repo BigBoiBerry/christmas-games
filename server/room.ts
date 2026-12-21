@@ -104,7 +104,12 @@ export class Room {
   }
 
   private hello(socket: WebSocket, room?: string) {
-    if (this.code && room !== this.code) return socket.close(4004, 'Room code required');
+    // A fresh TV that lost its room code (new tab, cleared session storage) may adopt the
+    // existing room once its host is offline — same code, players and profiles, exactly as if
+    // the old TV had reconnected. While the old host is still connected, or for a wrong
+    // code, the host must ask for the room code as before.
+    const adoptable = room === undefined && this.host?.readyState !== WebSocket.OPEN;
+    if (this.code && room !== this.code && !adoptable) return socket.close(4004, 'Room code required');
     this.code ??= newCode();
     const previous = this.host;
     this.host = socket;

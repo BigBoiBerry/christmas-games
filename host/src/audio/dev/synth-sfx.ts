@@ -1,7 +1,9 @@
 // Synthesizes the gap-filling sound effects (jsfxr-style) as 16-bit mono WAV files.
 // Run: npx tsx host/src/audio/dev/synth-sfx.ts
-// Output: assets/audio/sfx/{jump,dive,splash,whoosh,crack,pop,countdown-tick,countdown-go}.wav
-// All sounds are original / project-owned (CC0).
+// Output: assets/audio/sfx/*.wav — the original 8 gap sounds (jump, dive, splash, whoosh,
+// crack, pop, countdown-tick, countdown-go) plus the 9 Norwegian-round sounds
+// (troll-grunt, troll-throw, rolling-heavy, goat-bleat, goat-bells, stampede,
+// avalanche, ice-creak, splash-big). All sounds are original / project-owned (CC0).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -246,6 +248,165 @@ function countdownGo(): Buf {
   return finish(b, 0.9);
 }
 
+// ---------------------------------------------------------------- Norwegian-round sounds
+
+/** Deep friendly troll grumble/roar: beating detuned saws + chest sub + breath, friendly end flick. */
+function trollGrunt(): Buf {
+  const b = make(1.12);
+  const env = (u: number) => Math.min(1, u * 18) * (u < 0.72 ? 1 : Math.max(0, 1 - (u - 0.72) * 3.2));
+  osc(b, 0, 0.86, 82, 66, 'saw', env, 0.5);
+  osc(b, 0, 0.86, 85.5, 68, 'saw', env, 0.42); // slow beat -> natural growl wobble
+  osc(b, 0, 0.86, 41, 34, 'square', env, 0.2); // chest sub
+  osc(b, 0, 0.86, 164, 132, 'triangle', env, 0.22); // vocal-formant octave
+  noise(b, 0, 0.86, env, { lpFrom: 700, lpTo: 340, gain: 0.38, seed: 401 });
+  // friendly upward flick at the end
+  osc(b, 0.84, 0.22, 95, 155, 'triangle', (u) => Math.min(1, u * 24) * Math.exp(-5 * u), 0.3);
+  osc(b, 0.84, 0.22, 190, 300, 'sine', (u) => Math.min(1, u * 24) * Math.exp(-5 * u), 0.2);
+  return finish(b, 0.9);
+}
+
+/** Heavy whoosh of the troll launching a giant snowball/cheese wheel. */
+function trollThrow(): Buf {
+  const b = make(0.8);
+  noise(b, 0, 0.7, (u) => Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 1.6), {
+    lpFrom: 240,
+    lpTo: 1500,
+    lpPeak: 0.5,
+    hpFrom: 60,
+    hpTo: 200,
+    gain: 1.7,
+    seed: 402,
+  });
+  osc(b, 0.05, 0.5, 130, 55, 'triangle', (u) => Math.pow(Math.sin(Math.PI * u), 1.5), 0.4);
+  osc(b, 0.08, 0.4, 65, 28, 'sine', (u) => Math.pow(Math.sin(Math.PI * u), 1.5), 0.5);
+  return finish(b, 0.88);
+}
+
+/** Big snowball/cheese wheel rolling over wooden planks — constant 0.16 s thud period so it can loop. */
+function rollingHeavy(): Buf {
+  const b = make(1.62);
+  const r = rnd(77);
+  for (let i = 0; i < 10; i++) {
+    const t = i * 0.16;
+    const amp = 0.85 + r() * 0.25;
+    noise(b, t, 0.13, (u) => Math.exp(-11 * u), { lpFrom: 700, lpTo: 300, gain: amp, seed: 500 + i });
+    osc(b, t, 0.1, 150, 95, 'triangle', (u) => Math.exp(-9 * u), 0.5 * amp); // plank flex
+    osc(b, t, 0.035, 420, 330, 'sine', (u) => Math.exp(-22 * u), 0.28 * amp); // wood knock
+    osc(b, t + 0.02, 0.05, 210, 160, 'sine', (u) => Math.exp(-16 * u), 0.2 * amp);
+  }
+  noise(b, 0, 1.55, () => 0.5, { lpFrom: 220, lpTo: 160, gain: 0.5, seed: 403 }); // rumble bed
+  return finish(b, 0.85);
+}
+
+/** Single straw-goat bleat: square-ish tone with an 8.5 Hz throat flutter. */
+function goatBleat(): Buf {
+  const b = make(0.75);
+  const env = (u: number) => Math.min(1, u * 30) * Math.exp(-2.2 * u);
+  const flut = (u: number) => 0.62 + 0.38 * Math.abs(Math.sin(2 * Math.PI * 8.5 * 0.72 * u));
+  osc(b, 0, 0.7, 250, 292, 'square', (u) => env(u) * flut(u), 0.3);
+  osc(b, 0, 0.7, 253, 296, 'saw', (u) => env(u) * flut(u), 0.22); // slight beat adds rasp
+  osc(b, 0, 0.7, 125, 146, 'triangle', (u) => env(u) * flut(u), 0.25);
+  noise(b, 0.02, 0.6, (u) => env(u), { lpFrom: 3000, lpTo: 1500, gain: 0.22, seed: 404 });
+  return finish(b, 0.85);
+}
+
+/** Herd of jingling goat bells: scattered low clunky bell hits with wood bodies. */
+function goatBells(): Buf {
+  const b = make(1.9);
+  const r = rnd(88);
+  for (let i = 0; i < 16; i++) {
+    const t = Math.min(1.42, r() * 1.5);
+    const f = 750 + r() * 1150;
+    const amp = 0.4 + r() * 0.5;
+    osc(b, t, 0.16, f, f * 0.94, 'sine', (u) => Math.exp(-14 * u), amp);
+    osc(b, t, 0.09, f * 2.7, f * 2.5, 'sine', (u) => Math.exp(-18 * u), amp * 0.4); // inharmonic partial
+    osc(b, t, 0.05, f * 0.5, f * 0.48, 'triangle', (u) => Math.exp(-24 * u), amp * 0.3); // clunk body
+  }
+  noise(b, 0, 1.6, (u) => Math.exp(-2.4 * u), { lpFrom: 1400, lpTo: 900, hpFrom: 500, gain: 0.16, seed: 405 });
+  return finish(b, 0.85);
+}
+
+/** Hooves-on-snow rumble: swelling 4-beat gallop clusters over a low rumble bed. */
+function stampede(): Buf {
+  const b = make(2.3);
+  const r = rnd(99);
+  const offs = [0, 0.11, 0.19, 0.28];
+  for (let c = 0; c < 5; c++) {
+    const base = 0.06 + c * 0.42;
+    const swell = 0.55 + 0.45 * Math.min(1, 0.3 + c * 0.2);
+    for (let j = 0; j < offs.length; j++) {
+      const t = base + offs[j] + r() * 0.015;
+      const amp = swell * (0.7 + r() * 0.5);
+      noise(b, t, 0.09, (u) => Math.exp(-13 * u), { lpFrom: 420, lpTo: 240, gain: 1.1 * amp, seed: 600 + c * 4 + j });
+      osc(b, t, 0.07, 105, 70, 'sine', (u) => Math.exp(-11 * u), 0.35 * amp);
+    }
+  }
+  noise(b, 0, 2.2, (u) => Math.min(1, u * 6) * Math.exp(-1.6 * u), { lpFrom: 160, lpTo: 110, gain: 0.8, seed: 406 });
+  return finish(b, 0.9);
+}
+
+/** Deep avalanche rumble/whoosh: swelling low noise + sub sweep + leading hiss and cracks. */
+function avalanche(): Buf {
+  const b = make(3.0);
+  noise(b, 0, 2.9, (u) => Math.pow(Math.min(1, u * 3.2), 2) * (u < 0.35 ? 0.5 + u : Math.exp(-1.3 * (u - 0.35))), {
+    lpFrom: 420,
+    lpTo: 65,
+    gain: 1.7,
+    seed: 407,
+  });
+  osc(b, 0.1, 2.6, 52, 26, 'sine', (u) => Math.pow(Math.min(1, u * 3), 2) * (u < 0.4 ? 0.8 : Math.exp(-1.1 * (u - 0.4))), 0.45);
+  osc(b, 0.1, 2.6, 78, 39, 'triangle', (u) => Math.pow(Math.min(1, u * 3), 2) * (u < 0.4 ? 0.6 : Math.exp(-1.2 * (u - 0.4))), 0.22);
+  noise(b, 0, 0.9, (u) => Math.exp(-3.5 * u), { lpFrom: 3200, lpTo: 500, hpFrom: 400, gain: 0.5, seed: 408 });
+  const r = rnd(11);
+  for (let i = 0; i < 6; i++) {
+    const t = r() * 0.5;
+    osc(b, t, 0.04, 900 + r() * 1400, 300, 'triangle', (u) => Math.exp(-20 * u), 0.2); // settling cracks
+  }
+  return finish(b, 0.9);
+}
+
+/** Ice about to give way: stick-slip creak segments + groaning sub. */
+function iceCreak(): Buf {
+  const b = make(1.3);
+  const r = rnd(123);
+  for (let i = 0; i < 9; i++) {
+    const t = 0.02 + i * 0.12 + r() * 0.04;
+    const f = 260 + r() * 480;
+    const dur = 0.06 + r() * 0.07;
+    osc(b, t, dur, f, f * (1.2 + r() * 0.5), 'saw', (u) => Math.pow(Math.sin(Math.PI * u), 1.3), 0.2 + r() * 0.12);
+  }
+  noise(b, 0, 1.2, (u) => Math.pow(Math.sin(Math.PI * u), 1.1) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 14 * u)), {
+    lpFrom: 4200,
+    lpTo: 900,
+    hpFrom: 700,
+    gain: 0.5,
+    seed: 409,
+  });
+  osc(b, 0.15, 0.9, 62, 48, 'sine', (u) => Math.pow(Math.sin(Math.PI * u), 1.4), 0.3); // low groan
+  osc(b, 0.3, 0.6, 93, 72, 'triangle', (u) => Math.pow(Math.sin(Math.PI * u), 1.4), 0.16);
+  return finish(b, 0.85);
+}
+
+/** Heavy fall into the fjord: big smack, deep sub thud, bubbles and trailing drips. */
+function splashBig(): Buf {
+  const b = make(1.4);
+  noise(b, 0, 0.14, (u) => Math.exp(-9 * u), { lpFrom: 9000, lpTo: 2000, gain: 1.6, seed: 410 }); // initial smack
+  noise(b, 0, 1.1, (u) => Math.min(1, u * 60) * Math.exp(-3.4 * u), { lpFrom: 5200, lpTo: 700, gain: 1.6, seed: 411 });
+  osc(b, 0, 0.35, 110, 38, 'sine', (u) => Math.min(1, u * 25) * Math.exp(-6 * u), 0.6); // sub thud
+  const r = rnd(77);
+  for (let i = 0; i < 12; i++) {
+    const t = 0.08 + i * 0.075 + r() * 0.04;
+    const f = 420 + r() * 820;
+    osc(b, t, 0.1, f * 1.4, f * 0.55, 'sine', (u) => Math.min(1, u * 40) * Math.exp(-3.5 * u), 0.24); // bubbles
+  }
+  for (let i = 0; i < 4; i++) {
+    const t = 0.7 + i * 0.15 + r() * 0.06;
+    const f = 900 + r() * 700;
+    osc(b, t, 0.06, f * 1.3, f * 0.8, 'sine', (u) => Math.exp(-14 * u), 0.18); // drips
+  }
+  return finish(b, 0.9);
+}
+
 // ---------------------------------------------------------------- main
 
 const SOUNDS: Record<string, () => Buf> = {
@@ -257,6 +418,15 @@ const SOUNDS: Record<string, () => Buf> = {
   pop,
   'countdown-tick': countdownTick,
   'countdown-go': countdownGo,
+  'troll-grunt': trollGrunt,
+  'troll-throw': trollThrow,
+  'rolling-heavy': rollingHeavy,
+  'goat-bleat': goatBleat,
+  'goat-bells': goatBells,
+  stampede: stampede,
+  avalanche: avalanche,
+  'ice-creak': iceCreak,
+  'splash-big': splashBig,
 };
 
 const outDir = fileURLToPath(new URL('../../../../assets/audio/sfx', import.meta.url));

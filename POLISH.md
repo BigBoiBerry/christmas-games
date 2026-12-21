@@ -36,3 +36,4 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
 - [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
 - [ ] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
+- [ ] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).

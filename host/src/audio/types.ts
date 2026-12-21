@@ -18,7 +18,17 @@ export type SfxName =
   | 'round-end'
   | 'fanfare' // podium / crown
   | 'jingle' // generic UI sting
-  | 'ui-click';
+  | 'ui-click'
+  // --- Norwegian-theme round sounds (synthesized originals, see dev/synth-sfx.ts) ---
+  | 'troll-grunt' // deep friendly troll grumble/roar (troll-bowling windup)
+  | 'troll-throw' // heavy whoosh of the troll launching a giant snowball/cheese wheel
+  | 'rolling-heavy' // big snowball/cheese wheel rolling over wooden planks (short loopable one-shot)
+  | 'goat-bleat' // single straw-goat bleat
+  | 'goat-bells' // herd of jingling goat bells (goat-stampede warning waves)
+  | 'stampede' // rumble of hooves charging across snow
+  | 'avalanche' // deep rumbling wall of snow bearing down (snowball-slope)
+  | 'ice-creak' // lake ice groaning, about to give way (thin-ice)
+  | 'splash-big'; // heavy splash falling into the fjord (troll-bowling knockback)
 
 export type MusicTrack = 'lobby' | 'race' | 'survival' | 'team' | 'final' | 'results' | 'podium';
 

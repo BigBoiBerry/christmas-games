@@ -3,7 +3,7 @@
 //
 // Sound only (no TTS here): the TV shows these captions and may pair them with sfx/music.
 
-export type AnnouncerRoundId = 'snowball-slope' | 'workshop-rush' | 'thin-ice' | 'present-panic' | 'star-on-top';
+export type AnnouncerRoundId = 'snowball-slope' | 'workshop-rush' | 'thin-ice' | 'present-panic' | 'troll-bowling' | 'goat-stampede' | 'star-on-top';
 export type AnnouncerAwardId = 'most-tumbles' | 'speed-demon' | 'snow-angel' | 'team-player';
 
 export const ANNOUNCER_ROUND_IDS: readonly AnnouncerRoundId[] = [
@@ -11,6 +11,8 @@ export const ANNOUNCER_ROUND_IDS: readonly AnnouncerRoundId[] = [
   'workshop-rush',
   'thin-ice',
   'present-panic',
+  'troll-bowling',
+  'goat-stampede',
   'star-on-top',
 ] as const;
 
@@ -151,6 +153,28 @@ export const ANNOUNCER_LINES: Record<AnnouncerCategory, readonly string[]> = {
     'Final round! Outclimb everyone and snatch that star for the win!',
     'The star on top is calling. Answer it faster than everyone else!',
     'Crown time! Climb the great tree, grab the star, and strike a pose.',
+  ],
+  'round-intro-troll-bowling': [
+    'A friendly troll is bowling on the dock. Do not be a skittle!',
+    'Giant snowballs and cheese wheels incoming! Dodge, duck, stay dry!',
+    'The troll winds up, the dock rumbles — do you feel lucky?',
+    'Dodge the troll\\u2019s rolls and push your rivals into the fjord instead!',
+    'Stay on the planks! The fjord is cold and the troll shows no mercy.',
+    'Heavy rolling things versus wobbly players. Good luck out there!',
+    'The troll thinks you are pins. Politely disagree and stay standing!',
+    'Watch the wheels, mind the edge, and let the fjord take the others.',
+    'Last player left on the dock wins. The troll is rooting for chaos.',
+  ],
+  'round-intro-goat-stampede': [
+    'The straw goats are coming! Respect the goats, dodge the goats!',
+    'Hear those bells? That is your warning to MOVE!',
+    'Whole herds of goats, one hilltop farm, zero room for error!',
+    'Dodge the stampeding goats or get bundled off the hillside!',
+    'The goats have practised this all year. Do not let them win!',
+    'Bells first, hooves second. You will want to be somewhere else!',
+    'Stay clear of the goat highway if you like standing upright!',
+    'Outrun the herd, outlast your rivals, and mind the cliff edge!',
+    'The goats come in waves. So does the laughter. Survive both!',
   ],
   countdown: [
     'On your marks... get set... festive!',

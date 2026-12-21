@@ -6,6 +6,7 @@
 //    silhouette (hair at the top, cheeks/jaw lower down) → one seamless round head.
 import * as THREE from 'three';
 import type { AvatarRef } from '../../../shared/protocol';
+import type { HeadShape } from './headshape';
 import { HAIR_COLORS, SKIN_TONES, pick } from './util';
 
 export const EDGE_BUCKETS = 64;
@@ -22,13 +23,30 @@ export interface FaceAnalysis {
   edge: Uint8Array;
   hair: THREE.Color;
   skin: THREE.Color;
+  /** Silhouette radius from (cx, cy) by angle (same buckets as `edge`), uv units. */
+  sil: Float32Array;
+  /** From the avatar's face.json sidecar (hair length for the back-of-head drape). */
+  meta?: FaceMeta;
+}
+
+/** Written by server/avatar next to face.png. All optional. */
+export interface FaceMeta {
+  hair?: { length?: 'none' | 'buzz' | 'short' | 'medium' | 'long'; volume?: 'flat' | 'normal' | 'big' };
+  glasses?: boolean;
 }
 
 export interface FaceAsset {
   texture: THREE.Texture;
   edgeTexture: THREE.DataTexture;
   analysis: FaceAnalysis;
+  /** Head meshes shaped to this face (built lazily, see headshape.ts). */
+  shapes?: Partial<Record<'low' | 'high', HeadShape>>;
   dispose(): void;
+}
+
+function disposeShapes(f: FaceAsset) {
+  for (const s of Object.values(f.shapes ?? {})) s?.geometry.dispose();
+  f.shapes = undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +226,36 @@ export function analyzeFace(img: CanvasImageSource, srcW: number, srcH: number):
     edge[k * 4 + 3] = 255;
   }
 
+  // silhouette: plain polar radius of the opaque region (true angles, not ellipse-normalised),
+  // above the chin cut. Gaps between curls are bridged by taking the outermost opaque pixel.
+  const sil = new Float32Array(EDGE_BUCKETS);
+  const silRaw: number[] = [];
+  const reach = Math.hypot(w, h);
+  for (let k = 0; k < EDGE_BUCKETS; k++) {
+    const ang = ((k + 0.5) / EDGE_BUCKETS) * Math.PI * 2 - Math.PI;
+    const dx = Math.cos(ang);
+    const dy = -Math.sin(ang);
+    let last = 0;
+    for (let r = 0; r < reach; r += 0.5) {
+      const x = Math.round(cx + dx * r);
+      const y = Math.round(cy + dy * r);
+      if (x < 0 || y < 0 || x >= N || y >= N || y > y1) break;
+      if (A(x, y) > 128) last = r;
+    }
+    silRaw.push(Math.max(last, 0.5) + 0.5);
+  }
+  for (let k = 0; k < EDGE_BUCKETS; k++) {
+    let acc = 0;
+    let wsum = 0;
+    for (let j = -2; j <= 2; j++) {
+      const wt = 3 - Math.abs(j);
+      acc += silRaw[(k + j + EDGE_BUCKETS) % EDGE_BUCKETS] * wt;
+      wsum += wt;
+    }
+    sil[k] = acc / wsum / N;
+  }
+  if (fullyOpaque) sil.fill(0.4);
+
   // hair = edge colours around the top; skin = cheeks
   const hairAcc = [0, 0, 0];
   let hn = 0;
@@ -247,6 +295,7 @@ export function analyzeFace(img: CanvasImageSource, srcW: number, srcH: number):
     edge,
     hair: toColor(hairAcc, hn, '#4a2f1d'),
     skin: toColor(skinAcc, sn, '#f1c3a1'),
+    sil,
   };
 }
 
@@ -280,7 +329,11 @@ const faceCache = new Map<string, { refs: number; promise: Promise<FaceAsset>; v
 export function acquireFace(url: string): Promise<FaceAsset> {
   let e = faceCache.get(url);
   if (!e) {
-    const promise = new THREE.TextureLoader().loadAsync(url).then((texture) => {
+    const metaUrl = /\/face\.png(\?.*)?$/.test(url) ? url.replace(/\/face\.png(\?.*)?$/, '/face.json') : null;
+    const meta: Promise<FaceMeta | undefined> = metaUrl
+      ? fetch(metaUrl).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined)
+      : Promise.resolve(undefined);
+    const promise = new THREE.TextureLoader().loadAsync(url).then(async (texture) => {
       configureFaceTexture(texture);
       const img = texture.image as HTMLImageElement | ImageBitmap;
       const iw = (img as HTMLImageElement).naturalWidth || img.width;
@@ -290,16 +343,20 @@ export function acquireFace(url: string): Promise<FaceAsset> {
         texture.dispose();
         throw new Error(`face image has no usable content: ${url}`);
       }
+      const m = await meta;
+      if (m && typeof m === 'object') analysis.meta = m;
       const edgeTexture = makeEdgeTexture(analysis.edge);
-      return {
+      const asset: FaceAsset = {
         texture,
         edgeTexture,
         analysis,
         dispose() {
           texture.dispose();
           edgeTexture.dispose();
+          disposeShapes(asset);
         },
       };
+      return asset;
     });
     const entry: { refs: number; promise: Promise<FaceAsset>; value?: FaceAsset } = { refs: 0, promise };
     e = entry;
@@ -604,6 +661,7 @@ export function createFallbackFace(id: string, avatar?: AvatarRef, size = 512): 
       open.dispose();
       blink.dispose();
       edgeTexture.dispose();
+      disposeShapes(this.open);
     },
   };
 }

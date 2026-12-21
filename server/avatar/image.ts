@@ -10,6 +10,15 @@ export interface AvatarAssets {
   facePng: Buffer;
   portraitPng: Buffer;
   palette: { skin: string; hair: string };
+  /** Written next to face.png as face.json for the character's hair shape. */
+  meta?: FaceMeta;
+  /** The keyed model output (cartoon.png), so presets can be re-cut without a new request. */
+  cartoonPng?: Buffer;
+}
+
+export interface FaceMeta {
+  hair: { length: 'none' | 'buzz' | 'short' | 'medium' | 'long'; volume: 'flat' | 'normal' | 'big' };
+  glasses: boolean;
 }
 
 export function normalisePhoto(input: Buffer) {
@@ -47,6 +56,35 @@ async function removeChromaKey(image: Buffer): Promise<RawRgba> {
   return { data, width, height };
 }
 
+// The prompted cranberry crewneck: saturated deep red. Skin, lips and blond/red hair are
+// warmer or lighter (green well above half of red).
+const isSweater = (r: number, g: number, b: number) => r > 70 && g < r * 0.42 && b < r * 0.5 && r - g > 55;
+
+// Top of the sweater in the central strip, walking up from the bottom edge: the neckline.
+// Long hair in front of the shoulders hides the neck in the silhouette; this still finds it.
+// Walking up (with a small gap allowance for knit shading) never jumps to a red mouth.
+function necklineRow({ data, width, height }: RawRgba) {
+  const half = Math.round(width * 0.08);
+  const sweaterRow = (y: number) => {
+    let n = 0, red = 0;
+    for (let x = Math.floor(width / 2) - half; x <= Math.floor(width / 2) + half; x++) {
+      const i = 4 * (y * width + x);
+      if (data[i + 3] < 128) continue;
+      n++;
+      if (isSweater(data[i], data[i + 1], data[i + 2])) red++;
+    }
+    return n > half && red > n * 0.6;
+  };
+  let row = -1, gap = 0;
+  for (let y = height - 1; y > height * 0.5; y--) {
+    if (sweaterRow(y)) {
+      row = y;
+      gap = 0;
+    } else if (row < 0 || ++gap > height * 0.015) break;
+  }
+  return row;
+}
+
 // Row spans ignore isolated specks. Look for the narrowest part of the neck
 // between the jaw and the sweater. Long hair can hide it, so cap at chin height.
 function headBounds({ data, width, height }: RawRgba) {
@@ -68,7 +106,9 @@ function headBounds({ data, width, height }: RawRgba) {
     .reduce((best, r) => r.count < best.count ? r : best);
   // The silhouette narrows before the chin ends. Follow the shadow under
   // the chin in the central strip, with the prompted height as a prior.
-  const estimate = neck.count < width * 0.4 ? neck.y + span * 0.025 : top + span * 0.78;
+  let estimate = neck.count < width * 0.4 ? neck.y + span * 0.025 : top + span * 0.78;
+  const neckline = necklineRow({ data, width, height });
+  if (neckline > top + span * 0.5) estimate = Math.min(estimate, neckline - span * 0.1);
   const luminance = (y: number) => {
     let total = 0;
     const half = Math.round(width * 0.06);
@@ -88,6 +128,7 @@ function headBounds({ data, width, height }: RawRgba) {
     }
   }
   if (neck.count < width * 0.25) bottom = Math.min(bottom, neck.y + dy);
+  if (neckline > top + span * 0.5) bottom = Math.min(bottom, neckline - 1);
   const head = rows.filter(r => r.y <= bottom);
   const left = Math.min(...head.map(r => r.left));
   const right = Math.max(...head.map(r => r.right));
@@ -99,6 +140,15 @@ export async function renderAvatar(image: Buffer): Promise<AvatarAssets> {
   const subject = sharp(data, { raw: { width, height, channels: 4 } });
   const bounds = headBounds({ data, width, height });
   const crop = await subject.clone().extract(bounds).raw().toBuffer();
+  // Any crewneck left at the bottom (long hair hid the neck) would paint the chin red. Clear it
+  // column by column from the bottom edge up, so a red mouth or lips are never reached.
+  for (let x = 0; x < bounds.width; x++) {
+    for (let y = bounds.height - 1; y > bounds.height * 0.6; y--) {
+      const i = 4 * (y * bounds.width + x);
+      if (crop[i + 3] >= 128 && !isSweater(crop[i], crop[i + 1], crop[i + 2])) break;
+      crop[i + 3] = 0;
+    }
+  }
   // Round the cut under the jaw instead of leaving a flat slice of neck.
   for (let x = 0; x < bounds.width; x++) {
     const u = 2 * x / bounds.width - 1;

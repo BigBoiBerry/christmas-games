@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { normalisePhoto } from './image';
+import { normalisePhoto, renderAvatar } from './image';
 import { draw, saveAssets } from './index';
 import { contactSheet, manifests, presetId, readManifest, writeManifest, type Manifest } from './presets';
 import { AsyncQueue } from './queue';
@@ -11,10 +11,11 @@ import { AsyncQueue } from './queue';
 const root = path.resolve('data/presets');
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   variants: { type: 'string' }, only: { type: 'string' }, select: { type: 'string' },
-  heads: { type: 'boolean' }, provider: { type: 'string', default: 'tripo' },
+  heads: { type: 'boolean' }, recut: { type: 'boolean' }, provider: { type: 'string', default: 'tripo' },
 } });
 const usage = `npx tsx --env-file=.env server/avatar/pregen.ts <photosDir> [--variants 3] [--only Name] [--heads]
 npx tsx server/avatar/pregen.ts --only Name --select 2
+npx tsx server/avatar/pregen.ts --recut [--only Name]   (re-cut face/portrait from cartoon.png, no API calls)
 npx tsx --env-file=.env server/avatar/pregen.ts --heads [--only Name] [--provider idol]`;
 const only = values.only && presetId(values.only);
 const count = Number(values.variants ?? 3);
@@ -58,7 +59,7 @@ function report(error: unknown) {
 }
 
 async function main() {
-  if (positionals.length > 1 || (!photos && !values.heads && !values.select) ||
+  if (positionals.length > 1 || (!photos && !values.heads && !values.select && !values.recut) ||
       (values.select && (!only || !Number.isSafeInteger(selected) || selected < 1)) ||
       !Number.isSafeInteger(count) || count < 1 || !['tripo', 'idol'].includes(values.provider)) {
     throw new Error(usage);
@@ -89,6 +90,21 @@ async function main() {
     if (!m.variants[selected - 1]) throw new Error('Variant does not exist');
     m.selected = selected;
     await writeManifest(path.join(root, only), m);
+  }
+  if (values.recut) {
+    for (const [id, m] of all) {
+      if (only && only !== id) continue;
+      for (let i = 0; i < m.variants.length; i++) {
+        const dir = path.join(root, id, String(i + 1));
+        const cartoon = await readFile(path.join(dir, 'cartoon.png')).catch(() => undefined);
+        if (!cartoon) continue;
+        const assets = await renderAvatar(cartoon);
+        await saveAssets(dir, assets);
+        m.variants[i].palette = assets.palette;
+        console.log('Re-cut', m.name, i + 1);
+      }
+      await writeManifest(path.join(root, id), m);
+    }
   }
   if (values.heads) {
     if (!process.env.FAL_KEY?.trim()) return report(new Error('Set FAL_KEY to generate 3D heads'));

@@ -366,6 +366,7 @@ uniform vec4 uFaceXf; // xy: image uv at head centre, z: uv per metre, w: chin c
 uniform vec3 uHair;
 uniform vec3 uSkin;
 uniform float uFaceGlow;
+uniform float uHairLow;
 uniform float uRim;
 uniform float uGhost;
 uniform float uFlash;
@@ -377,12 +378,16 @@ vec2 fuv = uFaceXf.xy + vHP.xy * uFaceXf.z;
 vec4 face = texture2D(uFace, fuv);
 vec2 inside = step(vec2(0.0), fuv) * step(fuv, vec2(1.0));
 face.a *= inside.x * inside.y * smoothstep(uFaceXf.w - 0.012, uFaceXf.w + 0.004, fuv.y);
-float front = smoothstep(-0.04, 0.34, hn.z);
+// the head mesh follows the drawing's outline, so the face wraps right to the silhouette
+float front = smoothstep(-0.16, 0.14, hn.z);
 float ang = atan(hn.y, hn.x);
 vec3 edge = texture2D(uEdge, vec2(ang * 0.15915494 + 0.5, 0.5)).rgb;
 float az = atan(hn.x, -hn.z);           // 0 at the back, ±PI at the front
 float sideness = abs(az) / 3.14159265;  // 0 back .. 1 front
 float hairline = mix(-0.62, -0.08, smoothstep(0.22, 0.62, sideness));
+// long hair covers the back and sides down to the drape; short/bald lifts it
+hairline = uHairLow > 0.0 ? mix(hairline, -1.6, uHairLow * (1.0 - smoothstep(0.6, 0.9, sideness)))
+                          : hairline - uHairLow * 0.35;
 float hairMask = smoothstep(hairline - 0.05, hairline + 0.05, hn.y);
 float strands = 0.9 + 0.1 * sin(az * 22.0 + hn.y * 5.0 + sin(az * 5.0) * 1.5);
 strands *= mix(0.86, 1.0, smoothstep(hairline, hairline + 0.35, hn.y));
@@ -391,7 +396,7 @@ float backBlend = smoothstep(0.36, -0.14, hn.z);
 vec3 baseCol = mix(edge, backCol, backBlend);
 float fa = face.a * front;
 vec3 hCol = mix(baseCol, face.rgb, fa);
-hCol *= mix(0.62, 1.0, smoothstep(-0.98, -0.62, hn.y)); // contact shadow above the scarf
+hCol *= mix(mix(0.62, 1.0, smoothstep(-0.98, -0.62, hn.y)), 1.0, fa); // contact shadow above the scarf (not on the face)
 hCol = mix(hCol, vec3(0.45, 0.68, 1.0), uGhost * 0.3);
 diffuseColor.rgb = hCol;
 `;
@@ -413,6 +418,7 @@ export interface HeadUniforms {
   uHair: { value: THREE.Color };
   uSkin: { value: THREE.Color };
   uFaceGlow: { value: number };
+  uHairLow: { value: number };
   uRim: { value: number };
   uGhost: { value: number };
   uFlash: { value: number };
@@ -426,6 +432,7 @@ export function createHeadMaterial(): { material: THREE.MeshStandardMaterial; un
     uHair: { value: new THREE.Color('#5a3a22') },
     uSkin: { value: new THREE.Color('#f1c3a1') },
     uFaceGlow: { value: 0.22 },
+    uHairLow: { value: 0 },
     uRim: { value: 0.18 },
     uGhost: { value: 0 },
     uFlash: { value: 0 },
@@ -441,7 +448,7 @@ export function createHeadMaterial(): { material: THREE.MeshStandardMaterial; un
       .replace('#include <color_fragment>', HEAD_COLOR)
       .replace('#include <emissivemap_fragment>', HEAD_EMISSIVE);
   };
-  material.customProgramCacheKey = () => 'xmas-character-head-v1';
+  material.customProgramCacheKey = () => 'xmas-character-head-v2';
   return { material, uniforms };
 }
 

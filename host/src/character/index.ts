@@ -8,6 +8,7 @@ import type { AvatarRef } from '../../../shared/protocol';
 import { Animator, CH, EMOTE_DURATION } from './anim';
 import { acquireFace, createFallbackFace, releaseFace, type FaceAsset, type FallbackFace } from './face';
 import { CharacterFX } from './fx';
+import { headShapeFor } from './headshape';
 import {
   ARM_LOWER,
   ARM_UPPER,
@@ -46,8 +47,6 @@ export interface CharacterDevOptions {
 const headGeo = { high: shared(() => buildHeadGeometry('high')), low: shared(() => buildHeadGeometry('low')) };
 const crownGeo = shared(buildCrownGeometry);
 
-const FACE_FIT = 0.94; // drawn head bbox → fraction of the sphere's front disc
-const FACE_DROP = 0.0; // metres to shift the face down on the sphere
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -100,6 +99,10 @@ class ChibiCharacter implements CharacterVisual {
   private crownPop = new Spring(0, 160, 0.35);
   private hatHide = new Spring(1, 200, 0.5);
   private flash = 0;
+  // head shape fit (see headshape.ts)
+  private headLift = 0;
+  private hatFit = 1;
+  private headTop = HEAD_R;
 
   // measurement
   private prevHead = new THREE.Vector3();
@@ -233,10 +236,17 @@ class ChibiCharacter implements CharacterVisual {
   private applyFace(f: FaceAsset, isFallback: boolean) {
     const u = this.headMat.uniforms;
     const a = f.analysis;
-    const scale = a.size / (2 * HEAD_R * FACE_FIT);
+    const shape = headShapeFor(f, this.quality);
+    this.head.geometry = shape.geometry;
+    // keep the chin on the scarf and sit the hat on top of the hair
+    this.headLift = Math.max(0, shape.bottom - HEAD_R) * 0.85;
+    this.hatFit = clamp(shape.crown, 0.95, 1.35);
+    this.headTop = shape.top + this.headLift;
+    this.head.position.set(0, HEAD_CENTER_Y - NECK_Y + this.headLift, 0);
     u.uFace.value = f.texture;
     u.uEdge.value = f.edgeTexture;
-    u.uFaceXf.value.set(a.cx, 1 - a.cy + FACE_DROP * scale, scale, a.chin < 1 ? 1 - a.chin : 0);
+    u.uFaceXf.value.set(a.cx, 1 - a.cy, shape.uvPerMetre, a.chin < 1 ? 1 - a.chin : 0);
+    u.uHairLow.value = shape.hairLow;
     const hair = a.hair.clone();
     const skin = a.skin.clone();
     if (this.palette?.hair) hair.lerp(new THREE.Color(this.palette.hair), 0.3);
@@ -316,7 +326,7 @@ class ChibiCharacter implements CharacterVisual {
         if (!this.crown) {
           this.crown = new THREE.Mesh(crownGeo.acquire(), crownMaterial.acquire());
           this.crown.name = 'crown';
-          this.crown.position.set(0.01, HEAD_CENTER_Y - NECK_Y + 0.225, -0.02);
+          this.crown.position.set(0.01, HEAD_CENTER_Y - NECK_Y + this.headLift + 0.225 + (this.headTop - this.headLift - HEAD_R) * 0.9, -0.02);
           this.crown.rotation.set(-0.16, 0, 0.12);
           this.crown.castShadow = false;
           this.bones[B.head].add(this.crown);
@@ -425,7 +435,7 @@ class ChibiCharacter implements CharacterVisual {
     // --- carry socket follows the top of the head (position only)
     this.headWorldInRoot(_v);
     const hs = this.hatHide.x;
-    this.carrySocket.position.set(_v.x * 0.8, _v.y + HEAD_R + 0.07 * hs - 0.01, _v.z * 0.8);
+    this.carrySocket.position.set(_v.x * 0.8, _v.y + this.headTop - this.headLift + 0.07 * hs - 0.01, _v.z * 0.8);
 
     // --- FX
     this.updateFx(dt, s);
@@ -463,10 +473,13 @@ class ChibiCharacter implements CharacterVisual {
     b[B.head].scale.setScalar(headPop);
 
     // arms (rubber hose: stretch moves elbow/hand along the limb)
+    // carrying (hat squashed to 0.4): noodle arms reach round taller hair-shaped heads
+    const carryW = clamp((1 - p[CH.hatScale]) / 0.6, 0, 1);
+    const reach = 1 + carryW * Math.max(0, (this.headTop - this.headLift) / HEAD_R - 1) * 0.8;
     const arm = (sh: number, el: number, ha: number, side: 1 | -1, o: number, inCh: number) => {
       b[sh].rotation.set(-p[o], side * p[o + 2], side * p[o + 1], 'XYZ');
       b[el].rotation.set(-p[o + 3], 0, -side * p[inCh]);
-      const st = p[o + 4];
+      const st = p[o + 4] * reach;
       b[el].position.copy(this.rest[el]).multiplyScalar(st);
       b[ha].position.copy(this.rest[ha]).multiplyScalar(st);
     };
@@ -484,7 +497,9 @@ class ChibiCharacter implements CharacterVisual {
     const hide = this.hatHide.x;
     const hs = p[CH.hatScale];
     const hatS = Math.max(0.001, hide);
-    b[B.hat].scale.set(hatS * (1 + (1 - hs) * 0.35), hatS * hs, hatS * (1 + (1 - hs) * 0.35));
+    const fit = this.hatFit;
+    b[B.hat].scale.set(fit * hatS * (1 + (1 - hs) * 0.35), fit * hatS * hs, fit * hatS * (1 + (1 - hs) * 0.35));
+    b[B.hat].position.copy(this.rest[B.hat]).setY(this.rest[B.hat].y + this.headLift);
   }
 
   private secondary(dt: number, p: Float32Array, speed: number) {

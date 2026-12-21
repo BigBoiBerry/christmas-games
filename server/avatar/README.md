@@ -4,8 +4,16 @@ Run from the repo root on Node 22 after `npm ci`. Set `GEMINI_API_KEY` in the ig
 root `.env` or pass its path to `--env-file`. The generator uses only the supplied environment.
 The [image editing model](https://aistudio.google.com/docs/image-generation#model-selection)
 defaults to `gemini-nano-banana-3`. Override it with `GEMINI_IMAGE_MODEL`.
-The [style prompt](prompts.ts) asks for a flat green background and a visible neck.
-One edit supplies both PNGs and the palette. [Google lists](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3)
+Each selfie makes two requests. A fast text call ([describe.ts](describe.ts),
+`gemini-3.1-flash-lite`, override with `GEMINI_TEXT_MODEL`, 7 s cap) returns the head box and
+concrete likeness notes (face shape, hair cut/length/colour, brows, eyes, nose, smile, glasses,
+facial hair, marks, age). The photo is cropped around the head and the notes are appended to the
+[likeness-first prompt](prompts.ts). If the notes call fails, the full photo and the base prompt
+are used. The image edit then supplies both PNGs and the palette. The prompt still asks for a
+flat green background and a visible neck. One selfie takes about 10 s end to end.
+
+Every result folder also holds `face.json` (hair length/volume, glasses; the character uses it
+for the back-of-head hair) and `cartoon.png` (the raw keyed model output, for re-cutting). [Google lists](https://aistudio.google.com/docs/pricing#gemini-nano-banana-3)
 $0.0336 per 1K output plus input and thinking tokens. Retries can add cost.
 
 ## Verify
@@ -35,6 +43,7 @@ original uploads. Derived images, including selfie crops, are available on the L
 npx tsx --env-file=.env server/avatar/pregen.ts data/photos --variants 3
 npx tsx --env-file=.env server/avatar/pregen.ts data/photos --only Mom --variants 4
 npx tsx server/avatar/pregen.ts --only Mom --select 2
+npx tsx server/avatar/pregen.ts --recut          # re-cut face/portrait from cartoon.png, no API calls
 ```
 
 Use a unique filename stem for each person (JPEG, PNG or WebP). Open

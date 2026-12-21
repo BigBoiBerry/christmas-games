@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AvatarRef } from '../../shared/protocol';
+import { cropToHead, describePerson, notesPrompt } from './describe';
 import { cartoonize, WorkshopError } from './gemini';
+import { avatarPrompt } from './prompts';
 import { createFallbackAvatarAssets, mockCartoonize, normalisePhoto, renderAvatar, snowman, type AvatarAssets } from './image';
 import { listPresets } from './presets';
 import { AsyncQueue } from './queue';
@@ -13,18 +15,31 @@ export async function saveAssets(dir: string, assets: AvatarAssets) {
   await Promise.all([
     writeFile(path.join(dir, 'face.png'), assets.facePng),
     writeFile(path.join(dir, 'portrait.png'), assets.portraitPng),
+    // Sidecar read by the character (hair length/volume, glasses). Optional for the client.
+    assets.meta && writeFile(path.join(dir, 'face.json'), JSON.stringify(assets.meta)),
+    assets.cartoonPng && writeFile(path.join(dir, 'cartoon.png'), assets.cartoonPng),
   ]);
 }
+
+const DESCRIBE_TIMEOUT = 7_000;
 
 export async function draw(photo: Buffer, env: NodeJS.ProcessEnv, deadline: number,
   progress: (message: string) => void) {
   progress('Sculpting your festive look…');
   const timer = setTimeout(() => progress('Knitting your sweater…'), 4500);
   try {
-    const image = env.AVATAR_MOCK === '1' ? await mockCartoonize(photo)
-      : await cartoonize(photo, env, deadline, progress);
+    if (env.AVATAR_MOCK === '1') return await renderAvatar(await mockCartoonize(photo));
+    // Likeness notes + head crop. Capped so the whole selfie stays well under 20 s;
+    // without notes the image model still gets the full photo and the base prompt.
+    const notes = await describePerson(photo, env, Math.min(DESCRIBE_TIMEOUT, deadline - Date.now() - 20_000));
+    const input = notes ? await cropToHead(photo, notes.box).catch(() => photo) : photo;
+    progress('Painting your portrait…');
+    const image = await cartoonize(input, env, deadline, progress, avatarPrompt(notes && notesPrompt(notes)));
     progress('Adding holiday sparkle…');
-    return await renderAvatar(image);
+    const assets = await renderAvatar(image);
+    assets.cartoonPng = image;
+    if (notes) assets.meta = { hair: { length: notes.hair.length, volume: notes.hair.volume }, glasses: !/^(none|no)\b/i.test(notes.glasses) };
+    return assets;
   } finally {
     clearTimeout(timer);
   }

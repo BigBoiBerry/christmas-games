@@ -32,3 +32,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] PERF pass (after art merge): goat-stampede 48 fps / 170 draw calls at 12 bots (target ≥55 fps, ≤150) — instance cliff
       segments/goats/dust; re-bench every round on a quiet machine.
 - [ ] goat-stampede: cliff looks segmented; heads ~40 px — tighten arena camera.
+- [ ] present-panic: add Norwegian props (red-cabin, lantern, julenek, nisse) — gingerbread buildings fill the frame.
+- [ ] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
+- [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
+- [ ] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.

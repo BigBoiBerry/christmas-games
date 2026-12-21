@@ -70,7 +70,7 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
           if (r.z <= 0.0) continue;
           float d = length(p - r.xy);
           float top = r.w;
-          float n = vnoise(p * 2.3 + float(i) * 7.0 + t * 0.6);
+          float n = 0.65 * vnoise(p * 2.3 + float(i) * 7.0 + t * 0.6) + 0.35 * vnoise(p * 5.1 - t * 0.9);
           if (top > 0.15) {
             // Standing: foam collar where the rock meets the sea.
             float sh = uShake[i];

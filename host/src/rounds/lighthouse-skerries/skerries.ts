@@ -62,7 +62,6 @@ export function buildSkerries(ctx: RoundContext, defs: SkerryDef[], owned: { dis
   // Paint: lit so player shadows land on it, with a little self-glow so it reads at dusk.
   const paintMat = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.12,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   owned.push(rockMat, paintMat);
   return defs.map((def, i) => {
@@ -90,7 +89,7 @@ export function buildSkerries(ctx: RoundContext, defs: SkerryDef[], owned: { dis
     const paintGeo = paintGeometry(marking, def.r);
     owned.push(paintGeo);
     const paint = new THREE.Mesh(paintGeo, paintMat);
-    paint.position.y = TOP + 0.06;
+    paint.position.y = TOP + 0.075;
     paint.rotation.y = (i % 2 ? 0.12 : -0.1);
     paint.receiveShadow = true;
     group.add(paint);

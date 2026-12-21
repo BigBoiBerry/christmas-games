@@ -16,6 +16,7 @@ import { buildLighthouse, lighthouseProps } from './lighthouse';
 import { rockGeometry } from './rock';
 import { makeSea } from './sea';
 import { buildSkerries } from './skerries';
+import { makeWave } from './wave';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -62,6 +63,10 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     m.receiveShadow = true;
     root.add(m);
   }
+
+  const wave = makeWave();
+  owned.push(wave);
+  root.add(wave.mesh);
 
   const countdown = new Countdown();
   const rim = new RimTimer();
@@ -261,6 +266,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       });
       const sw = sea.material.uniforms.uSwell.value as THREE.Vector4;
       sw.set(swellX, swellDir, swellOn ? 1 : 0, 0);
+      wave.set(swellX, swellDir, swellOn);
 
       // Flag hoist.
       if (c && c.safe >= 0) {

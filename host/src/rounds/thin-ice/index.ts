@@ -16,8 +16,8 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 const GRACE_SECS = 30; // early on the fuse is longer (up to +65%), easing to the full ~1.1 s by here
-const SQUEEZE_START = 14;
-const SQUEEZE_R0 = 17; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
+const SQUEEZE_START = 16;
+const SQUEEZE_R0 = 19; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
 const SQUEEZE_RATE = 0.26; // ...shrinking by this many m/s...
 const SQUEEZE_MIN = 7; // ...down to this + 0.25 m per survivor
 

@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 14; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 16; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;

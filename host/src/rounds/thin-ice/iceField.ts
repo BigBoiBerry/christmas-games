@@ -368,6 +368,7 @@ export class IceField {
   private frame = 0;
   private group = { x: 0, z: 0 };
   private alive = 1;
+  private aliveMax = 1;
   /** 0 = plenty of ice per player, 1 = hardly any (bots get sloppy). */
   private panic = 0;
 
@@ -776,6 +777,7 @@ export class IceField {
     this.group.x = x;
     this.group.z = z;
     this.alive = Math.max(1, alive);
+    this.aliveMax = Math.max(this.aliveMax, this.alive);
   }
 
   private outside(t: Tile, _melt: number): boolean {
@@ -969,7 +971,7 @@ export class IceField {
       // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
       // beat too long and goes in with the floe. Spreads the eliminations out.
       // Pressure (little ice per player left) makes everybody sloppier.
-      const slipP = (0.005 + mix01(p.id as string, -7) * 0.014) * (1 + SLIP_PANIC * this.panic) * Math.min(1, this.clock / 12); // no slips in the first seconds
+      const slipP = (0.005 + mix01(p.id as string, -7) * 0.014) * (1 + SLIP_PANIC * this.panic) * Math.min(1.8, Math.max(0.6, 8 / this.aliveMax)) * Math.min(1, Math.max(0, (this.clock - 9) / 10)); // no slips in the first seconds
       const slip = from.touched && mix01(p.id as string, from.i) < slipP;
       if (slip) return mk(from);
       if (from.touched && !slip && from.damage < dwell && left > 0.5) {
@@ -1011,8 +1013,8 @@ export class IceField {
       if (from && this.gapBetween(from, t) > 3.1) continue; // not jumpable
       let open = 0;
       for (const nb of t.neighbors) if (this.tiles[nb].state === 'solid' && !this.tiles[nb].touched) open++;
-      const room = this.room(t, 3, 24);
-      let score = -d * 0.55 + Math.min(open, 5) * 0.5 + Math.min(room, 24) * 0.22 - (room < 4 ? 6 : 0) - t.occupants * 3 + t.seed * 0.5;
+      const room = this.room(t, 4, 36);
+      let score = -d * 0.55 + Math.min(open, 5) * 0.5 + Math.min(room, 36) * 0.16 - (room < 4 ? 6 : 0) - t.occupants * 3 + t.seed * 0.5;
       // Work the middle of the lake first and keep off the rim: the pack stays together (faces
       // in frame) and nobody digs themselves into a corner.
       score -= Math.max(0, Math.hypot(t.cx - this.group.x, t.cz - this.group.z) - 3.5) * 0.3;

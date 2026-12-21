@@ -19,6 +19,7 @@ export interface Shot {
   readonly lane: number;
   readonly sway: number;
   readonly speed: number;
+  readonly force: number;
   readonly launch: number;
   readonly hit: Set<string>;
 }
@@ -48,9 +49,11 @@ export class BowlingWaves {
     const turn = ctx.rng() < 0.5 ? -1 : 1;
     const ramp = THREE.MathUtils.smoothstep(time, 15, 87);
     const volley: Shot[] = [];
+    // After the opening edge shots, give players room to recover while the paths get busier.
+    const force = time < 16 ? 1 : THREE.MathUtils.lerp(0.74, 1, THREE.MathUtils.smoothstep(time, 24, 68));
     const add = (kind: BowlKind, lane: number, delay = 0, sway = 0) => {
       const speed = BOWLS[kind].speed * (0.95 + ramp * 0.18);
-      volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, launch: time + WIND_UP + FLIGHT + delay, hit: new Set() });
+      volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, force, launch: time + WIND_UP + FLIGHT + delay, hit: new Set() });
     };
 
     switch (this.index) {
@@ -59,8 +62,9 @@ export class BowlingWaves {
         add('snow', -4.65);
         break;
       case 1:
-        add('cheese', 3.75);
-        add('snow', 1.15, 0.38);
+        add('cheese', 3.8);
+        add('snow', 0);
+        add('flurry', -4.65, 0.3);
         break;
       case 2:
         add('flurry', -4.65);
@@ -132,8 +136,8 @@ export function applyHits(ctx: RoundContext, shot: Shot, z: number) {
     // A glancing blow sends the player toward an edge. A central hit goes down the dock.
     const side = THREE.MathUtils.clamp(dx / (spec.halfWidth * 0.68), -1, 1);
     const tangent = (laneX(shot, z + 0.1) - x) * 10;
-    const impulse = new THREE.Vector3(side * 1.18 + tangent * 0.55, 0, 0.83).normalize().multiplyScalar(spec.push);
-    impulse.y = 4.0;
+    const impulse = new THREE.Vector3(side * 1.18 + tangent * 0.55, 0, 0.83).normalize().multiplyScalar(spec.push * shot.force);
+    impulse.y = 3 + shot.force;
     ctx.physics.hit(player, impulse, 0.54);
     ctx.art.effects.puff(ctx.scene, p.clone().setY(p.y + 0.56), {
       color: shot.kind === 'snow' || shot.kind === 'flurry' ? '#edf8ff' : '#ffc475',

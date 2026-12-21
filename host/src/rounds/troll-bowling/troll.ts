@@ -8,7 +8,7 @@ const SKIN = '#bd9e79';
 const WARM_SKIN = '#d2ab87';
 const KNIT_RED = '#bc283d';
 const KNIT_WHITE = '#ebd9ac';
-const BOWL_OFFSET = new THREE.Vector3(0.81, 0.17, 0.01);
+const BOWL_OFFSET = new THREE.Vector3(0.94, 0.69, 0.01);
 
 export function makeTroll(kit: ModelKit, material: THREE.Material) {
   const root = new THREE.Group();

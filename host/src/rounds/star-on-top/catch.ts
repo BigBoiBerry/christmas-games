@@ -88,8 +88,8 @@ export class FogSea {
       const near = i < PUFFS * 0.7;
       const radius = near ? 4 + ctx.rng() * 24 : 24 + ctx.rng() * 70;
       const angle = ctx.rng() * Math.PI * 2;
-      const r = 2.2 + ctx.rng() * 2.6;
-      this.puffData.push({ x: Math.cos(angle) * radius, z: -Math.sin(angle) * radius, r, h: 0.3 + ctx.rng() * 0.18, phase: ctx.rng() * 6.28 });
+      const r = 1.7 + ctx.rng() * 2.2;
+      this.puffData.push({ x: Math.cos(angle) * radius, z: -Math.sin(angle) * radius, r, h: 0.24 + ctx.rng() * 0.16, phase: ctx.rng() * 6.28 });
     }
     this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), visuals.material('snow'), PUFFS);
     this.puffs.frustumCulled = false;

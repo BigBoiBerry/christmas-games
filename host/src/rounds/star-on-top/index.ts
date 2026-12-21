@@ -12,9 +12,7 @@ import {
 
 const TIME_LIMIT = 140;
 /** Camera scroll speed (m/s along the rail). Bots climb at ~5.7 m/s on average. */
-const TUNE = new URLSearchParams(location.search); // TEMP tuning hooks
-const tn = (k: string, d: number) => Number(TUNE.get(k) ?? d);
-const scrollSpeed = (t: number) => Math.min(tn('cap', 5.0), tn('sp', 3.2) + t * tn('ramp', 0.02));
+const scrollSpeed = (t: number) => Math.min(5.0, 3.2 + t * 0.02);
 const STAR_CENTER = v(0, SUMMIT_Y + 1.52, 0);
 const UP = v(0, 1, 0);
 const TOUCH_REACH = 0.89;
@@ -430,10 +428,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       bots.push(landing[1], landing[2], station);
     }
 
-    if (soldierTiers.has(tier) && !tn('nosold', 0)) march(point(13.0, 3.06), pathYaw(s + 13.0), ctx.rng() * Math.PI * 2, tier % 2 ? -1 : 1);
-    if (gustTiers.has(tier) && !tn('nogust', 0)) gust(point(13.2, 3.1), y, ctx.rng() * GUST_PERIOD);
-    if ((tier === 1 || tier === 4 || tier === 10) && !tn('nopad', 0)) giftPad(point(8.35, 1.21, -3.35), pathYaw(s + 8.35));
-    if (tn('tierswing', 0) && tier === 3) swing(point(12.05, 2.6), pathYaw(s + 12.05), ctx.rng() * Math.PI);
+    if (soldierTiers.has(tier)) march(point(13.0, 3.06), pathYaw(s + 13.0), ctx.rng() * Math.PI * 2, tier % 2 ? -1 : 1);
+    if (gustTiers.has(tier)) gust(point(13.2, 3.1), y, ctx.rng() * GUST_PERIOD);
+    if ((tier === 1 || tier === 4 || tier === 10)) giftPad(point(8.35, 1.21, -3.35), pathYaw(s + 8.35));
     waypoint(firstFixed, bridgeTiers.has(tier) ? point(11.75, 2.48) : point(12.15, 2.66));
     checkpoint(station, pathYaw(s + TIER_LENGTH));
   }
@@ -451,7 +448,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   // The ornament islands save progress too, so a miss on the last jump costs a retry, not the round.
   checkpoints.push({ at: p1.clone(), yaw: yawP1, s: railDistance(p1) }, { at: p2.clone(), yaw: yawP2, s: railDistance(p2) });
   markDirection(p2.clone().add(v(0, 0.05, 0)), yawP2, 0.65);
-  if (!tn('nosum', 0)) swing(p1, yawP1, 0.6, { speed: 1.9, amplitude: 0.68, radius: 0.95 });
+  swing(p1, yawP1, 0.6, { speed: 1.9, amplitude: 0.68, radius: 0.95 });
   const summitYaw = yawBetween(summit[summit.length - 2], summit[summit.length - 1]);
   physics.addStatic(R.ColliderDesc.cylinder(0.31, 2.55), { position: v(0, SUMMIT_Y - 0.31, 0) });
   visuals.shape(root, 'cylinder', 'dark-wood', v(0, SUMMIT_Y - 0.34, 0), v(2.65, 0.58, 2.65));
@@ -543,10 +540,10 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
 
   return {
     camera: {
-      mode: 'chase', rail, offset: v(tn('ox', 0), tn('oy', 8), tn('oz', 17)), fov: tn('fov', 42), lead: 4, minZoom: 0.7, maxZoom: 2.4,
+      mode: 'chase', rail, offset: v(0, 8, 17), fov: 42, lead: 4, minZoom: 0.7, maxZoom: 2.4,
       chase: {
         // The cloud eases off on the last stretch: the ornament islands need a few calm seconds to cross.
-        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.4, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: tn('cd', 7), maxLead: tn('ml', 9) },
+        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.4, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: 7, maxLead: 9 },
     },
     introFlyover: flyover(),
     botPath: bots,

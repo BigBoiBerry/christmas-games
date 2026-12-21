@@ -1,19 +1,45 @@
 import * as THREE from 'three';
-import type { RoundContext, RoundDefinition, RoundInstance } from '../types';
+import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
 import { addDock, camera, ENTRY_Z, EXIT_Z, spawnPoints, WATER_Y } from './arena';
 import { addFjord, fjordProps } from './fjord';
 import { modelKit } from './models';
 import { makeBowlModels, poseBowl, warningGeometry } from './telegraph';
 import { makeTroll } from './troll';
-import { applyHits, BowlingWaves, FLIGHT, makeDodgeBots, WIND_UP, type Shot } from './waves';
+import { applyHits, BOWLS, BowlingWaves, FLIGHT, makeDodgeBots, WIND_UP, type Shot } from './waves';
 
 interface Volley {
   shots: Shot[];
   release: THREE.Vector3;
 }
 
+const bowlBounds = new THREE.Box3();
+const sight = new THREE.Ray();
+const head = new THREE.Vector3();
+const intersection = new THREE.Vector3();
+
+function coversPlayer(bowl: THREE.Mesh, shot: Shot, players: readonly PlayerHandle[]) {
+  const { x, y, z } = bowl.position;
+  const { halfWidth, radius } = BOWLS[shot.kind];
+  const eye = camera.position!;
+  bowlBounds.min.set(x - halfWidth, y - radius, z - radius);
+  bowlBounds.max.set(x + halfWidth, y + radius, z + radius);
+  sight.origin.copy(eye);
+  return players.some((player) => {
+    if (player.status !== 'playing') return false;
+    const p = player.position;
+    head.set(p.x, p.y + 1.18, p.z);
+    sight.direction.subVectors(head, eye).normalize();
+    return sight.intersectBox(bowlBounds, intersection) !== null &&
+      eye.distanceToSquared(intersection) < eye.distanceToSquared(head);
+  });
+}
+
 async function create(ctx: RoundContext): Promise<RoundInstance> {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
+  const foregroundMaterial = material.clone();
+  foregroundMaterial.transparent = true;
+  foregroundMaterial.opacity = 0.53;
+  foregroundMaterial.depthWrite = false;
   const warningMaterial = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
   });
@@ -23,12 +49,18 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const kit = modelKit();
   const models = makeBowlModels(kit, material);
   const troll = makeTroll(kit, material);
-  const owned: { dispose(): void }[] = [material, warningMaterial];
+  const warmup = new THREE.Mesh(models.cheese.geometry, foregroundMaterial);
+  warmup.visible = false;
+  ctx.root.add(warmup);
+  const owned: { dispose(): void }[] = [material, foregroundMaterial, warningMaterial];
   addDock(ctx, kit, material, owned);
   ctx.root.add(troll.root);
   const water = await addFjord(ctx, kit, material);
   owned.push(water);
   kit.dispose();
+  const previousGround = ctx.scene.userData.artGroundY;
+  const artGroundY = WATER_Y - 0.04;
+  ctx.scene.userData.artGroundY = artGroundY;
   const waves = new BowlingWaves();
   const visuals = new Map<Shot, { mesh: THREE.Mesh; volley: Volley }>();
   const grip = new THREE.Vector3();
@@ -113,15 +145,23 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         mesh.visible = time >= shot.launch - FLIGHT || batch.shots[0] === shot;
         if (!mesh.visible) continue;
         if (time < shot.launch - FLIGHT) {
+          mesh.material = material;
           mesh.position.copy(grip);
           mesh.scale.setScalar(THREE.MathUtils.lerp(0.24, 1, raise));
         } else {
           mesh.scale.setScalar(1);
           poseBowl(mesh, shot, time, batch.release);
+          // Keep players visible when a large foreground bowl passes between them and the TV.
+          const large = shot.kind === 'cheese' || shot.kind === 'snow';
+          mesh.material = large && coversPlayer(mesh, shot, ctx.players) ? foregroundMaterial : material;
         }
       }
     },
     dispose() {
+      if (ctx.scene.userData.artGroundY === artGroundY) {
+        if (previousGround === undefined) delete ctx.scene.userData.artGroundY;
+        else ctx.scene.userData.artGroundY = previousGround;
+      }
       for (const model of Object.values(models)) model.geometry.dispose();
       for (const resource of owned) resource.dispose();
     },

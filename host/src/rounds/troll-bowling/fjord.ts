@@ -122,96 +122,19 @@ function addShore(ctx: RoundContext, kit: ModelKit, material: THREE.Material) {
   ctx.root.add(poles.mesh());
 }
 
-type SceneProp = typeof props[number][0];
-
-function fallback(kit: ModelKit, material: THREE.Material, name: SceneProp) {
-  const model = kit.parts(material);
-  switch (name) {
-    case 'red-cabin':
-      model.add('box', '#9b3f39', 0, 1.50, 0, 3.52, 2.67, 2.91);
-      for (const side of [-1, 1]) {
-        model.add('box', '#4d4d58', side * 0.98, 3.03, 0, 2.34, 0.17, 3.25, 0, 0, -side * 0.58);
-        model.add('box', '#dce5eb', side * 0.98, 3.145, 0, 2.32, 0.17, 3.28, 0, 0, -side * 0.58);
-        model.add('box', '#ddd8c1', side * 1.66, 1.51, 1.47, 0.13, 2.64, 0.1);
-        model.add('box', '#d9cdb7', side * 1.01, 1.56, 1.465, 0.81, 0.77, 0.093);
-        model.add('box', '#e9a663', side * 1.01, 1.56, 1.527, 0.65, 0.59, 0.064);
-        model.add('box', '#f5dbad', side * 1.01, 1.56, 1.565, 0.072, 0.63, 0.054);
-        model.add('box', '#7b3a34', side * 1.29, -0.08, 0.94, 0.3, 0.57, 0.34);
-        for (let i = 0; i < 7; i++) {
-          model.add('box', '#ab4f42', side * (0.27 + i * 0.21), 1.38, 1.461, 0.046, 2.24, 0.034);
-        }
-      }
-      model.add('box', '#793b35', 0, 2.94, 1.37, 1.08, 1.08, 0.18, 0, 0, Math.PI / 4);
-      model.add('box', '#d9c6ad', 0, 0.91, 1.54, 0.73, 1.46, 0.08);
-      model.add('box', '#5f4943', 0, 0.85, 1.6, 0.59, 1.36, 0.04);
-      model.add('box', '#906056', 0, 0.295, 1.68, 0.97, 0.16, 0.34);
-      model.add('box', '#dedbd4', 0, 2.62, 1.5, 3.48, 0.1, 0.16);
-      break;
-    case 'rowboat':
-      model.add('round', '#894e3e', 0, 0.23, 0, 0.63, 0.35, 1.66);
-      model.add('round', '#d5aa78', 0, 0.45, 0, 0.575, 0.13, 1.53);
-      model.add('round', '#63463b', 0, 0.522, 0, 0.48, 0.066, 1.34);
-      for (const z of [-0.71, 0, 0.73]) model.add('box', '#b38962', 0, 0.59, z, 0.91 - Math.abs(z) * 0.3, 0.077, 0.25);
-      model.add('box', '#c0a27c', 0.24, 0.62, 0.54, 0.047, 0.048, 1.4, 0, -0.24);
-      model.add('box', '#a97f5d', 0.09, 0.629, 1.25, 0.19, 0.069, 0.39, 0, -0.24);
-      break;
-    case 'lantern':
-      model.add('box', '#514348', 0, 0.043, 0, 0.27, 0.086, 0.27);
-      model.add('box', '#514348', 0, 0.385, 0, 0.30, 0.068, 0.3);
-      model.add('round', '#ffc165', 0, 0.22, 0, 0.128, 0.17, 0.124);
-      for (const x of [-0.12, 0.12]) {
-        for (const z of [-0.12, 0.12]) model.add('box', '#5e4b42', x, 0.23, z, 0.028, 0.3, 0.028);
-      }
-      break;
-    case 'flag-garland':
-      for (let i = 0; i < 7; i++) {
-        const x = -1.8 + i * 0.6;
-        const y = x * x * 0.071 - 0.33;
-        model.add('box', '#b5313f', x, y, 0, 0.38, 0.279, 0.024);
-        model.add('box', '#e6e0da', x, y, -0.018, 0.38, 0.055, 0.023);
-        model.add('box', '#e6e0da', x + 0.063, y, -0.018, 0.055, 0.279, 0.023);
-        model.add('box', '#364867', x, y, -0.034, 0.38, 0.024, 0.018);
-        model.add('box', '#364867', x + 0.063, y, -0.034, 0.025, 0.279, 0.018);
-        if (i < 6) {
-          const slope = Math.atan((2 * x + 0.6) * 0.071);
-          model.add('box', '#9b826b', x + 0.3, y + 0.139 + Math.tan(slope) * 0.3, 0, 0.61, 0.025, 0.025, 0, 0, slope);
-        }
-      }
-      break;
-    case 'julenek':
-      model.add('box', '#725441', 0, 0.91, 0, 0.11, 1.82, 0.11);
-      for (let i = 0; i < 12; i++) {
-        const a = i * 2.39996;
-        const x = Math.cos(a);
-        const z = Math.sin(a);
-        model.add('small', i % 3 ? '#d3aa63' : '#e2bf78', x * 0.16, 1.56 + i % 4 * 0.08, z * 0.16, 0.052, 0.59, 0.058, z * 0.35, 0, -x * 0.35);
-      }
-      model.add('round', '#b33b42', 0, 1.4, 0, 0.188, 0.077, 0.184);
-      break;
-  }
-  return model.mesh();
-}
-
 export async function addFjord(ctx: RoundContext, kit: ModelKit, material: THREE.Material) {
   addShore(ctx, kit, material);
   const surface = water(ctx);
-  await Promise.all(props.map(async ([name, x, y, z, scale, yaw]) => {
-    let prop = await ctx.art.prop(name).catch(() => undefined);
-    // The architect's temporary entries are bare boxes. Use the local models until art ships.
-    const child = prop?.children[0];
-    if (!prop || (prop.children.length === 1 && child instanceof THREE.Mesh && child.geometry.getAttribute('position').count === 36)) {
-      prop = fallback(kit, material, name);
-    } else {
-      prop.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        object.geometry = object.geometry.clone();
-        object.castShadow = false;
-      });
-    }
-    prop.position.set(x, y, z);
-    prop.rotation.y = yaw;
-    prop.scale.setScalar(scale);
-    ctx.root.add(prop);
+  await Promise.all(fjordProps.map(async (name) => {
+    const transforms = props.filter(([prop]) => prop === name).map(([, x, y, z, scale, yaw]) =>
+      new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, y, z));
+    const group = await ctx.art.propInstanced(name, transforms);
+    group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.geometry = object.geometry.clone();
+      object.castShadow = false;
+    });
+    ctx.root.add(group);
   }));
   return surface;
 }

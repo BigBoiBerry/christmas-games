@@ -20,10 +20,15 @@ export const camera: CameraSetup = {
 
 export function spawnPoints(count: number): SpawnPoint[] {
   const columns = Math.min(4, count);
-  return Array.from({ length: count }, (_, index) => ({
-    position: new THREE.Vector3((index % columns - (columns - 1) / 2) * 2.35, 0.05, 0.9 + Math.floor(index / columns) * 1.65),
-    yaw: 0,
-  }));
+  return Array.from({ length: count }, (_, index) => {
+    const row = Math.floor(index / columns);
+    const width = Math.min(columns, count - row * columns);
+    const stagger = count > columns && width > 1 ? (row % 2 ? 0.69 : -0.69) : 0;
+    return {
+      position: new THREE.Vector3((index % columns - (width - 1) / 2) * 2.35 + stagger, 0.05, 0.9 + row * 1.65),
+      yaw: 0,
+    };
+  });
 }
 
 function plankTexture() {

@@ -30,7 +30,7 @@ export const FALL_DELAY = 1.1; // seconds from first touch until the floe gives 
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
 const STAGE2 = 0.5;
-const PANIC_PER_BOT = 18; // bots start slipping more when fewer than this many free floes per player remain
+const PANIC_PER_BOT = 28; // bots start slipping more when fewer than this many free floes per player remain
 const SLIP_PANIC = 5; // ...up to (1 + this) x the base slip chance // second warning stage (louder creak)
 
 export type TileState = 'solid' | 'sinking' | 'gone';
@@ -969,7 +969,7 @@ export class IceField {
       // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
       // beat too long and goes in with the floe. Spreads the eliminations out.
       // Pressure (little ice per player left) makes everybody sloppier.
-      const slipP = (0.004 + mix01(p.id as string, -7) * 0.016) * (1 + SLIP_PANIC * this.panic) * Math.min(1, this.clock / 8); // no slips in the first seconds
+      const slipP = (0.005 + mix01(p.id as string, -7) * 0.014) * (1 + SLIP_PANIC * this.panic) * Math.min(1, this.clock / 12); // no slips in the first seconds
       const slip = from.touched && mix01(p.id as string, from.i) < slipP;
       if (slip) return mk(from);
       if (from.touched && !slip && from.damage < dwell && left > 0.5) {

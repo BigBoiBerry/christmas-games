@@ -104,17 +104,18 @@ async function main(): Promise<void> {
           for (let i = 0; i < p.data.length; i++) {
             ints[i] = Math.max(-32768, Math.min(32767, Math.round(p.data[i] * 32767)));
           }
-          // base64 in chunks (String.fromCharCode spread would blow the stack)
+          const bytes = new Uint8Array(ints.buffer);
           let b64 = '';
           const CHUNK = 0x8000;
-          for (let i = 0; i < ints.length; i += CHUNK) {
-            b64 += String.fromCharCode(...Array.from(ints.subarray(i, i + CHUNK)).map((v) => v & 0xff));
+          for (let i = 0; i < bytes.length; i += CHUNK) {
+            b64 += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
           }
           return { sampleRate: p.sampleRate, duration: p.duration, peak: p.peak, rms: p.rms, b64: btoa(b64) };
         },
         { id, seconds: SECONDS },
       );
-      const pcm = new Int16Array(Buffer.from(res.b64, 'base64').buffer);
+      const buf = Buffer.from(res.b64, 'base64');
+      const pcm = new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2));
       const path = `${outDir}/track-${id}.wav`;
       writeFileSync(path, pcm16ToWav(pcm, res.sampleRate));
       console.log(
@@ -146,10 +147,11 @@ async function main(): Promise<void> {
         }
         const ints = new Int16Array(ch.length);
         for (let i = 0; i < ch.length; i++) ints[i] = Math.max(-32768, Math.min(32767, Math.round(ch[i] * 32767)));
+        const bytes = new Uint8Array(ints.buffer);
         let b64 = '';
         const CHUNK = 0x8000;
-        for (let i = 0; i < ints.length; i += CHUNK) {
-          b64 += String.fromCharCode(...Array.from(ints.subarray(i, i + CHUNK)).map((v) => v & 0xff));
+        for (let i = 0; i < bytes.length; i += CHUNK) {
+          b64 += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
         }
         out[name] = { duration: decoded.duration, peak, rms: Math.sqrt(sumSq / ch.length), b64: btoa(b64), sampleRate: decoded.sampleRate };
       }
@@ -160,7 +162,8 @@ async function main(): Promise<void> {
       const s = sfxStats[name];
       const def = SFX_MAP[name as SfxName];
       if (name.startsWith('troll') || name.startsWith('goat') || name.startsWith('stampede') || name.startsWith('avalanche') || name.startsWith('ice-creak') || name.startsWith('splash-big') || name.startsWith('rolling')) {
-        const pcm = new Int16Array(Buffer.from(s.b64, 'base64').buffer);
+        const buf = Buffer.from(s.b64, 'base64');
+        const pcm = new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2));
         writeFileSync(`${outDir}/sfx-${name}.wav`, pcm16ToWav(pcm, s.sampleRate));
       }
       console.log(`  ${name.padEnd(14)} ${s.duration.toFixed(2)}s  peak ${s.peak.toFixed(3)}  rms ${s.rms.toFixed(4)}`);

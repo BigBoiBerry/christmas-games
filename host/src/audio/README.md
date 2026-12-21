@@ -42,8 +42,16 @@ audio.setMasterVolume(0.8);
 One entry per `SfxName` with 1–3 variants chosen at random, base volume, random playback-rate
 jitter (`rateJitter`), and `maxVoices`. Files live in `assets/audio/sfx/`.
 Kenney CC0 `.ogg` files (Interface Sounds, Impact Sounds, Digital Audio, Music Jingles) are
-copied 1:1; the 8 gap sounds (`jump`, `dive`, `splash`, `whoosh`, `crack`, `pop`,
-`countdown-tick`, `countdown-go`) are synthesized WAVs from `dev/synth-sfx.ts`.
+copied 1:1; the 17 synthesized WAVs (jump, dive, splash, whoosh, crack, pop, countdown-tick,
+countdown-go + the 9 Norwegian-round sounds troll-grunt, troll-throw, rolling-heavy,
+goat-bleat, goat-bells, stampede, avalanche, ice-creak, splash-big) come from
+`dev/synth-sfx.ts`.
+
+Suggested round usage for the new sounds (round workstreams own the actual triggers):
+`snowball-slope` → `avalanche`; `troll-bowling` → `troll-grunt` (windup), `troll-throw`,
+`rolling-heavy` (approaching wheel), `splash-big` (knocked into the fjord);
+`thin-ice` → `ice-creak` (floe about to drop); `goat-stampede` → `goat-bells` (telegraph),
+`goat-bleat`, `stampede` (wave charge).
 
 ## Music (`music.ts`)
 

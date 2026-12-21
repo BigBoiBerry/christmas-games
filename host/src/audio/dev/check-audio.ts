@@ -100,7 +100,7 @@ for (const name of SFX_NAMES) {
     }
   }
 }
-check(SFX_NAMES.length === 18, `expected 18 SfxName entries, got ${SFX_NAMES.length}`);
+check(SFX_NAMES.length === 27, `expected 27 SfxName entries, got ${SFX_NAMES.length}`);
 check(new Set(SFX_NAMES).size === SFX_NAMES.length, 'duplicate entries in SFX_NAMES');
 check(sfxFiles.length === new Set(sfxFiles).size, 'duplicate file URLs in manifest');
 for (const url of sfxFiles) check(isFile(url), `mapped file missing: ${url}`);
@@ -254,7 +254,7 @@ for (const slug of ['interface-sounds', 'impact-sounds', 'digital-audio', 'music
   check(licensesMd.includes(`assets/audio/licenses/kenney-${slug}.txt`), `assets/LICENSES.md missing entry for ${slug}`);
 }
 check(/CC0/i.test(licensesMd), 'assets/LICENSES.md does not mention CC0');
-check(licensesMd.includes('public domain') || licensesMd.includes('public-domain'), 'assets/LICENSES.md missing public-domain carol note');
+check(/original/i.test(licensesMd), 'assets/LICENSES.md missing original-audio note (all music is project-original)');
 const synthScript = fileURLToPath(new URL('./synth-sfx.ts', import.meta.url));
 check(existsSync(synthScript), 'synth-sfx.ts source missing');
 

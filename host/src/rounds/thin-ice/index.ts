@@ -1,10 +1,11 @@
 // Thin Ice — survival round.
 //
 // A big frozen lake at dusk, broken into organic ice floes. TOUCH-TO-FALL: any floe a player
-// stands on starts to give way and drops into the water ~1 s after first contact (cracks spread,
-// the floe shivers, it flushes warm and the lake creaks). Gone floes never come back, so the field
-// shrinks until one player is left dry. Late in the round the rim melts inward as a safety net so
-// the round always ends. A Norwegian shore (red cabins, storehouses on stilts, birches, lanterns)
+// stands on starts to give way and drops into the water a moment after first contact (cracks
+// spread, the floe shivers, it flushes warm and the lake creaks). The fuse is ~2 s at the start
+// and tightens to ~1.3 s by a minute in. Gone floes never come back, so the field shrinks until
+// one player is left dry. From 30 s a slow squeeze ellipse closes in around the pack as a safety
+// net so the round always ends (~45-75 s with 5-12 bots). A Norwegian shore (red cabins, storehouses on stilts, birches, lanterns)
 // frames the lake; the camera is a low arena shot from the +Z side so faces read.
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
@@ -168,7 +169,6 @@ function build(ctx: RoundContext): RoundInstance {
   };
 
   const instance: RoundInstance = {
-    ...({ __field: field } as object),
     getSpawnPoints(count: number): SpawnPoint[] {
       aliveAtStart = count;
       return field.spawnPoints(count);

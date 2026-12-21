@@ -1,23 +1,35 @@
 import * as THREE from 'three';
 import type { RoundContext, RoundDefinition, RoundInstance } from '../types';
 import { addFloor, camera, ENTRY_Z, EXIT_Z, spawnPoints, WATER_Y } from './arena';
-import { applyHits, BOWLS, bowlHeight, BowlingWaves, laneX, makeDodgeBots, type Shot } from './waves';
+import { modelKit } from './models';
+import { makeBowlModels, makeWarning, poseBowl } from './telegraph';
+import { makeTroll } from './troll';
+import { applyHits, BowlingWaves, FLIGHT, makeDodgeBots, type Shot } from './waves';
+
+interface Volley {
+  started: number;
+  shots: Shot[];
+  warning: THREE.Mesh;
+  release: THREE.Vector3;
+}
 
 function create(ctx: RoundContext): RoundInstance {
   addFloor(ctx);
-  const owned: { dispose(): void }[] = [];
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84 });
+  const warningMaterial = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  const kit = modelKit();
+  const models = makeBowlModels(kit, material);
+  const troll = makeTroll(kit, material);
+  kit.dispose();
+  ctx.root.add(troll.root);
   const waves = new BowlingWaves();
-  const visuals = new Map<Shot, THREE.Mesh>();
-  const models = Object.fromEntries(Object.entries(BOWLS).map(([kind, spec]) => {
-    const wheel = kind === 'cheese' || kind === 'bounce';
-    const geometry = wheel
-      ? new THREE.CylinderGeometry(spec.radius, spec.radius, spec.halfWidth * 2, 24).rotateZ(Math.PI / 2)
-      : new THREE.SphereGeometry(spec.radius, 20, 12);
-    const material = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.81 });
-    owned.push(geometry, material);
-    return [kind, { geometry, material }];
-  }));
+  const visuals = new Map<Shot, { mesh: THREE.Mesh; volley: Volley }>();
+  const grip = new THREE.Vector3();
+  let volley: Volley | undefined;
   let started = false;
+
   return {
     camera,
     getSpawnPoints: spawnPoints,
@@ -32,34 +44,74 @@ function create(ctx: RoundContext): RoundInstance {
     },
     fixedUpdate(_dt, time) {
       if (!started) return;
-      const volley = waves.advance(ctx, time);
-      if (volley) {
-        ctx.audio.play('whoosh', { volume: 0.45, rate: 0.75 });
-        for (const shot of volley) {
-          const { geometry, material } = models[shot.kind];
-          const mesh = new THREE.Mesh(geometry, material);
-          mesh.castShadow = true;
+      const shots = waves.advance(ctx, time);
+      if (shots) {
+        const warning = makeWarning(shots, warningMaterial);
+        const release = new THREE.Vector3();
+        troll.pose(time + 1.05, 1, 0, shots[0].lane);
+        troll.grips(release);
+        volley?.warning.removeFromParent();
+        volley = { started: time, shots, warning, release };
+        ctx.root.add(warning);
+        ctx.audio.play('whoosh', { volume: 0.24, rate: 0.6 });
+        for (const shot of shots) {
+          const mesh = models[shot.kind].clone();
           mesh.visible = false;
           ctx.root.add(mesh);
-          visuals.set(shot, mesh);
+          visuals.set(shot, { mesh, volley });
         }
       }
-      for (const [shot, mesh] of visuals) {
+      if (volley?.warning.parent && time > volley.shots[0].launch + 0.14) {
+        volley.warning.removeFromParent();
+        volley.warning.geometry.dispose();
+      }
+      for (const [shot, { mesh }] of visuals) {
         const z = ENTRY_Z + (time - shot.launch) * shot.speed;
+        if (time - _dt < shot.launch - FLIGHT && time >= shot.launch - FLIGHT && volley?.shots[0] === shot) {
+          ctx.audio.play('whoosh', { volume: 0.66, rate: 0.83 });
+        }
         if (z < ENTRY_Z) continue;
         if (z > EXIT_Z) {
           mesh.removeFromParent();
           visuals.delete(shot);
         } else {
-          mesh.visible = true;
-          mesh.position.set(laneX(shot, z), bowlHeight(shot, z), z);
-          mesh.rotation.x = (z - ENTRY_Z) / BOWLS[shot.kind].radius;
           applyHits(ctx, shot, z);
         }
       }
     },
+    update(_dt, time) {
+      const lead = volley?.shots[0];
+      const sinceRelease = lead ? time - (lead.launch - FLIGHT) : Infinity;
+      const windUp = 1.05 + sinceRelease;
+      const raise = sinceRelease < 0
+        ? THREE.MathUtils.smoothstep(windUp, 0, 0.88)
+        : 1 - THREE.MathUtils.smoothstep(sinceRelease, 0, 0.30);
+      const follow = sinceRelease >= 0 && sinceRelease < 0.62 ? Math.sin(sinceRelease / 0.62 * Math.PI) : 0;
+      troll.pose(time, raise, follow, lead?.lane ?? 0);
+      troll.grips(grip);
+
+      if (volley?.warning.parent) {
+        const age = time - volley.started;
+        warningMaterial.opacity = (0.65 + 0.35 * Math.sin(age * 15) ** 2) *
+          (1 - THREE.MathUtils.smoothstep(sinceRelease, FLIGHT, FLIGHT + 0.14));
+      }
+      for (const [shot, { mesh, volley: batch }] of visuals) {
+        mesh.visible = time >= shot.launch - FLIGHT || batch.shots[0] === shot;
+        if (!mesh.visible) continue;
+        if (time < shot.launch - FLIGHT) {
+          mesh.position.copy(grip);
+          mesh.scale.setScalar(THREE.MathUtils.lerp(0.24, 1, raise));
+        } else {
+          mesh.scale.setScalar(1);
+          poseBowl(mesh, shot, time, batch.release);
+        }
+      }
+    },
     dispose() {
-      for (const resource of owned) resource.dispose();
+      if (volley?.warning.parent) volley.warning.geometry.dispose();
+      for (const model of Object.values(models)) model.geometry.dispose();
+      material.dispose();
+      warningMaterial.dispose();
     },
   };
 }

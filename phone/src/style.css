@@ -81,7 +81,7 @@ h2, h3, .logo, .place, .countdown b { font-weight: 1000; line-height: 1.08; lett
 h2 { font-size: clamp(30px, 8.2vw, 38px) }
 h3 { font-size: 22px }
 p { color: var(--pale); font-size: 16px; line-height: 1.45; font-weight: 600; text-wrap: pretty }
-.kicker, .room, .identity, .team { display: flex; align-items: center; justify-content: center; gap: 10px }
+.kicker, .room { display: flex; align-items: center; justify-content: center; gap: 10px }
 .kicker { text-transform: uppercase; font-size: 14px; font-weight: 900; letter-spacing: .14em; color: var(--gold) }
 .kicker svg { width: 13px }
 .card {
@@ -166,45 +166,117 @@ input[name=room] { text-transform: uppercase; font-size: 26px; text-align: cente
 .celebrate .heading::before, .celebrate .heading::after { content: ''; position: absolute; left: 6%; top: 38%; width: 35px; height: 35px; background: url('../../assets/ui/paper-star.svg') center / contain no-repeat; filter: drop-shadow(20px -53px #ba0c2f) drop-shadow(-10px 60px #ffcf4a); animation: bob 1s ease-in-out infinite alternate }
 .celebrate .heading::after { left: auto; right: 5%; top: 44%; animation-delay: -.5s }
 
-/* Controls stay mounted across status updates, including while both thumbs are down. */
+/* The status strip sits above both thumb zones. */
 body.playing, body.playing #app, .pad, .pad * { touch-action: none; overscroll-behavior: none }
 body.playing { overflow: hidden; position: fixed; inset: 0 }
 body.playing #app { display: block; padding: 0 }
-.playing .lights { display: none }
-.playing .sky::after { opacity: .5 }
-.pad { position: fixed; inset: 0; height: 100dvh; overflow: hidden }
-.identity, .team { position: absolute; z-index: 2; top: var(--safe-top); padding: 9px 15px; background: #001338d9; border-radius: 18px; font-size: 14px; pointer-events: none; max-width: 45%; text-shadow: 0 1px 3px #001338 }
-.identity { left: var(--safe-left); border-bottom: 5px solid var(--player) }
-.identity b, .team { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.identity span { width: 14px; height: 14px; background: var(--player); border-radius: 50%; box-shadow: 0 0 0 2px white; flex: none }
-.team { right: var(--safe-right); display: block; font-weight: 900; border: 2px solid #ffffff70 }
-
-.movement, .actions { position: absolute; top: 0; bottom: 0; width: 50% }
-.movement { left: 0; --diameter: min(40vw, 25dvh, 212px); --y: 62% }
-.movement b { position: absolute; left: 50%; top: calc(var(--y) + var(--diameter) * .5 + 16px); transform: translateX(-50%); text-transform: uppercase; font-weight: 900; letter-spacing: .15em; font-size: 16px; text-shadow: 0 2px 4px #001338 }
-.stick { position: absolute; display: grid; place-items: center; left: 50%; top: var(--y); transform: translate(-50%,-50%); width: var(--diameter); aspect-ratio: 1; background: #00205bd0; box-shadow: 0 0 0 7px #ffcf4a12, inset 0 6px 18px #001338aa; border: 3px dashed #ffcf4a8c; border-radius: 50%; pointer-events: none }
-.stick div { display: grid; place-items: center; width: 57%; aspect-ratio: 1; background: linear-gradient(145deg,#3f74c4,#1c3f7e); border-radius: 50%; box-shadow: 0 6px 0 #001338, 0 12px 16px #00133891, inset 0 3px 0 #cfe2ff85 }
-.stick svg { width: 57%; height: 57%; color: #fff6e8 }
-.active .stick { border-color: #fff; border-style: solid }
-.active b { display: none }
-.actions { right: 0; --big: min(39vw, 21dvh, 175px); --small: calc(var(--big) * .76) }
-.jump { --button: #ba0c2f; --shine: #e45265; --shadow: #7d0a1e }
-.dive { --button: #1e56a8; --shine: #4e8fe0; --shadow: #0f3576 }
-.grab { --button: #f0a72a; --shine: #ffd36e; --shadow: #b06a10 }
-.actions button {
-  position: absolute; width: var(--small); aspect-ratio: 1; display: flex; flex-direction: column; gap: 2px;
-  align-items: center; justify-content: center; text-transform: uppercase; border-radius: 50%; letter-spacing: .025em;
-  font-size: calc(var(--small) * .165); line-height: 1.1; color: white; text-shadow: 0 2px #00133880;
-  background: radial-gradient(circle at 46% 0%,var(--shine),var(--button) 76%);
-  box-shadow: inset 0 4px #ffffff6e, 0 7px var(--shadow), 0 13px 0 4px #00133866, 0 15px 15px #00133877;
-  border: 3px solid #ffffff59;
+.playing .lights, .playing .snow { display: none }
+.playing .sky::after { opacity: .56 }
+.pad {
+  position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh; overflow: hidden;
 }
-.actions button svg { width: 34%; height: 34%; filter: drop-shadow(0 2px 0 #00133845) }
-.actions .jump { width: var(--big); top: calc(56% - var(--big) / 2); right: var(--safe-right); font-size: calc(var(--big) * .18) }
-.actions .dive { top: calc(56% - var(--big) / 2 - var(--small) - 24px); left: 4% }
-.actions .grab { top: calc(56% + var(--big) / 2 + 24px); left: 4%; color: #58351e; text-shadow: 0 1px #fff6 }
-.actions small { font-size: .58em; letter-spacing: .1em }
-.actions button.pressed { transform: translateY(6px) scale(.97); box-shadow: inset 0 6px 12px #00133840, 0 3px var(--shadow), 0 7px 0 4px #00133866 }
+.pad-status {
+  display: grid; grid-template-columns: 1fr minmax(0, 1.6fr) 1fr; align-items: center; gap: 10px;
+  margin: max(env(safe-area-inset-top), 8px) var(--safe-right) 0 var(--safe-left);
+  min-height: 40px; padding: 4px 12px; background: #071731e8;
+  border: 1px solid #a4bee740; border-radius: 13px; font-size: 14px;
+}
+.identity, .pad-network { min-width: 0; display: flex; align-items: center; gap: 8px }
+.pad-network { justify-content: end }
+.identity b, .team { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.identity span, .connection { width: 10px; height: 10px; border-radius: 50%; flex: none }
+.identity span { background: var(--player); outline: 1px solid #fff9 }
+.connection { width: 8px; height: 8px; background: #81e4ad; box-shadow: 0 0 8px #81e4ad55 }
+.pad-round { min-width: 0; display: grid }
+.pad-round strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650 }
+.pad-round small { color: var(--pale); font-size: 11px; font-weight: 550 }
+.team { padding: 2px 7px; background: var(--navy); color: white; border-radius: 7px; font-size: 11px; text-shadow: 0 1px 2px #001338 }
+
+.pad-controls { position: relative }
+.movement, .actions { position: absolute; inset-block: 0; width: 50% }
+.movement {
+  left: 0; --diameter: clamp(94px, 36dvh, 158px); --rest-y: 64%;
+  --rest-x: max(40%, calc(env(safe-area-inset-left) + var(--diameter) / 2 + 12px));
+}
+.stick, .stick-hint {
+  position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%);
+  left: var(--rest-x); top: var(--rest-y); width: var(--diameter); aspect-ratio: 1;
+  border-radius: 50%; pointer-events: none;
+}
+.stick-hint { border: 2px dashed #c9d8f280; background: #00133836; color: #c9d8f2ad }
+.stick-hint svg { width: 28%; height: 28% }
+.movement b {
+  position: absolute; left: var(--rest-x); top: calc(var(--rest-y) + var(--diameter) / 2 + 8px);
+  transform: translateX(-50%); padding: 3px 10px; border-radius: 10px; background: #001338d1;
+  color: var(--pale); text-transform: uppercase; letter-spacing: .09em; font-size: 12px; pointer-events: none;
+}
+.stick { visibility: hidden; border: 2px solid #e3eeffb3; background: #00205bd9 }
+.stick div {
+  display: grid; place-items: center; width: 57%; aspect-ratio: 1; border-radius: 50%;
+  background: linear-gradient(145deg, #4677bd, #1c3f7e);
+  box-shadow: 0 4px #001338, inset 0 2px #cfe2ff85;
+}
+.stick svg { width: 50%; height: 50% }
+.active .stick { visibility: visible }
+.active :is(.stick-hint, b) { visibility: hidden }
+
+.actions {
+  right: 0; --big: clamp(104px, 33dvh, 144px); --small: clamp(80px, 24dvh, 104px);
+  display: grid; grid-template: var(--small) var(--big) / var(--small) var(--big);
+  grid-template-areas: '. grab' 'dive jump'; gap: clamp(8px, 3dvh, 14px);
+  justify-content: end; align-content: end; place-items: center;
+  padding-right: calc(var(--safe-right) + clamp(14px, 4vw, 40px));
+  padding-bottom: max(calc(env(safe-area-inset-bottom) + 10px), 7dvh);
+}
+.jump { --button: #ba0c2f; --shine: #e14b5c; --shadow: #7d0a1e }
+.dive { --button: #163b77; --shine: #3a69ae; --shadow: #0b2148 }
+.grab { --button: #edab34; --shine: #ffd975; --shadow: #a35f16 }
+.actions .jump { grid-area: jump; width: var(--big); font-size: 20px }
+.actions .dive { grid-area: dive }
+.actions .grab { grid-area: grab; color: #352319 }
+.actions button { width: var(--small); aspect-ratio: 1; border-radius: 50%; font-size: 14px }
+.actions button:active { transform: none }
+.action-face {
+  display: flex; width: 100%; height: 100%; flex-direction: column; gap: 3px;
+  align-items: center; justify-content: center; border-radius: inherit; pointer-events: none;
+  text-transform: uppercase; letter-spacing: .04em; font-weight: 800; line-height: 1;
+  background: linear-gradient(155deg, var(--shine), var(--button) 78%);
+  box-shadow: inset 0 2px #ffffff59, 0 5px var(--shadow), 0 9px 14px #00133899;
+  border: 2px solid #ffffff61;
+}
+.action-face svg { width: 33%; height: 33% }
+.action-face small { font-size: 10px; letter-spacing: .07em }
+.pressed .action-face { transform: translateY(3px) scale(.93); box-shadow: inset 0 4px 12px #00133840, 0 2px var(--shadow) }
+
+.rotate-overlay {
+  display: grid; align-content: center; justify-items: center; gap: 14px; padding: 20px;
+  padding-bottom: calc(var(--safe-bottom) + 20px);
+  background: radial-gradient(ellipse, #0e2855 2%, #00133880 69%, transparent);
+}
+.rotate-overlay h2 { max-width: 10em; font-size: clamp(28px, 9vw, 42px); text-wrap: balance }
+.rotate-illustration {
+  position: relative; display: grid; place-items: center; width: 134px; height: 134px;
+  border: 1px solid #c9d8f240; border-radius: 50%; background: #0e2753;
+}
+.rotate-phone {
+  width: 53px; height: 90px; border: 3px solid var(--cream); border-radius: 12px;
+  background: linear-gradient(155deg, #224d90, #0b2048);
+  box-shadow: 0 0 0 4px #001338, inset 0 0 0 4px #001338;
+  animation: turn-phone 2.8s ease-in-out infinite; transform: rotate(-90deg);
+}
+.rotate-phone::after {
+  content: ''; display: block; width: 15px; height: 3px; margin: 7px auto;
+  background: var(--cream); border-radius: 3px;
+}
+.rotate-illustration span { position: absolute; right: 6px; top: 8px; color: var(--gold); transform: rotate(45deg) }
+.rotate-illustration svg { display: block; width: 29px; height: 29px }
+@keyframes turn-phone { 0%, 17% { transform: rotate(0) } 54%, 89% { transform: rotate(-90deg) } }
+@media (orientation: landscape) and (max-height: 310px) {
+  .pad-status { min-height: 32px; margin-top: env(safe-area-inset-top); padding-block: 2px }
+  .actions { padding-bottom: calc(env(safe-area-inset-bottom) + 8px) }
+  .movement { --rest-y: 59% }
+}
 @media (orientation: landscape) {
   #app { padding-top: calc(var(--safe-top) + 30px); padding-bottom: var(--safe-bottom) }
   .screen { max-width: 810px; flex-direction: row; justify-content: center; gap: 5vw }
@@ -228,13 +300,6 @@ body.playing #app { display: block; padding: 0 }
   .choose .option span { font-size: 12px }
   .result .heading > svg { width: 37px; height: 37px; margin-bottom: -14px }
   .place { font-size: 62px }
-  .movement { --diameter: min(30vw, 49dvh, 230px); --y: 54% }
-  .movement b { top: calc(var(--y) + var(--diameter) * .5 + 11px); background: #001338d1; border-radius: 16px; padding: 5px 12px }
-  .actions { --big: min(22vw, 43dvh, 210px) }
-  .actions .jump { top: calc(55% - var(--big) / 2); right: max(var(--safe-right), 4vw) }
-  .actions .dive, .actions .grab { left: 5% }
-  .actions .dive { top: calc(52% - var(--small) - 11px) }
-  .actions .grab { top: calc(52% + 11px) }
 }
 @media (max-height: 700px) and (orientation: portrait), (max-height: 375px) and (orientation: landscape) {
   .card, .join .card { padding: 16px; gap: 13px }

@@ -3,20 +3,42 @@ import { icon } from './icons';
 
 type Action = 'jump' | 'grab' | 'dive';
 const actions: Action[] = ['jump', 'dive', 'grab'];
-export const pad = `<section class="pad">
-  <div class="identity"><span></span><b></b></div>
-  <div class="team" hidden></div>
-  <div class="movement">
-    <div class="stick"><div>${icon('move')}</div></div>
-    <b>Move</b>
+export const pad = `<section class="pad" aria-label="Game controller">
+  <header class="pad-status">
+    <div class="identity"><span aria-hidden="true"></span><b></b></div>
+    <div class="pad-round"><strong></strong><small></small></div>
+    <div class="pad-network">
+      <div class="team" hidden></div>
+      <span class="connection" role="img" aria-label="Connected" title="Connected"></span>
+    </div>
+  </header>
+  <div class="pad-controls">
+    <div class="movement">
+      <div class="stick-hint" aria-hidden="true">${icon('move')}</div>
+      <b>Move</b>
+      <div class="stick" aria-hidden="true"><div>${icon('move')}</div></div>
+    </div>
+    <div class="actions">${actions.map(key => `<button type="button" data-key="${key}" class="${key}">
+      <span class="action-face">${icon(key)}${key}${key === 'grab' ? '<small>Hold</small>' : ''}</span>
+    </button>`).join('')}</div>
   </div>
-  <div class="actions">${actions.map(key => `<button data-key="${key}" class="${key}">${icon(key)}${key}${key === 'grab' ? '<small>Hold</small>' : ''}</button>`).join('')}</div>
+  <div class="rotate-overlay" role="status" hidden>
+    <div class="rotate-illustration" aria-hidden="true">
+      <div class="rotate-phone"></div>
+      <span>${icon('arrow')}</span>
+    </div>
+    <h2>Turn your phone sideways</h2>
+    <p>Your controls will appear in landscape.</p>
+  </div>
 </section>`;
 
 export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
   const area = root.querySelector<HTMLElement>('.movement')!;
   const stick = root.querySelector<HTMLElement>('.stick')!;
   const thumb = stick.querySelector<HTMLElement>('div')!;
+  const controls = root.querySelector<HTMLElement>('.pad-controls')!;
+  const overlay = root.querySelector<HTMLElement>('.rotate-overlay')!;
+  const portrait = matchMedia('(orientation: portrait)');
   let origin: { x: number; y: number; radius: number; id: number } | undefined;
   const input = { ...NEUTRAL_INPUT };
   let dirty = false;
@@ -28,11 +50,11 @@ export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
   }
   const timer = window.setInterval(() => {
     const held = input.moveX || input.moveY || input.jump || input.grab || input.dive;
-    if (dirty || (held && performance.now() - last >= 150)) flush();
+    if (dirty || ((held || portrait.matches) && performance.now() - last >= 150)) flush();
   }, Math.ceil(1000 / INPUT_SEND_HZ));
 
   area.onpointerdown = event => {
-    if (origin || event.button !== 0) return;
+    if (portrait.matches || origin || event.button !== 0) return;
     area.setPointerCapture(event.pointerId);
     const bounds = area.getBoundingClientRect();
     const x = event.clientX, y = event.clientY;
@@ -69,7 +91,7 @@ export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
     const button = root.querySelector<HTMLButtonElement>(`.${key}`)!;
     const pointers = new Set<number>();
     button.onpointerdown = event => {
-      if (event.button !== 0) return;
+      if (portrait.matches || event.button !== 0) return;
       button.setPointerCapture(event.pointerId);
       pointers.add(event.pointerId);
       if (input[key]) return;
@@ -95,12 +117,20 @@ export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
     buttons.forEach(release => release());
     flush();
   }
+  function orient() {
+    controls.hidden = portrait.matches;
+    overlay.hidden = !portrait.matches;
+    reset();
+  }
+  orient();
+  portrait.addEventListener('change', orient);
   window.addEventListener('blur', reset);
   window.addEventListener('resize', reset);
   document.addEventListener('visibilitychange', reset);
   return () => {
     clearInterval(timer);
     reset();
+    portrait.removeEventListener('change', orient);
     window.removeEventListener('blur', reset);
     window.removeEventListener('resize', reset);
     document.removeEventListener('visibilitychange', reset);

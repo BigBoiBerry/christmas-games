@@ -35,6 +35,35 @@ let retry = 0;
 let reconnectTimer = 0;
 let toastTimer = 0;
 let lastResponse = 0;
+let landscapeRequested = false;
+let padFullscreen = false;
+
+async function tryLandscape() {
+  if (landscapeRequested || !/Android.*Chrome\//.test(navigator.userAgent) ||
+      !document.documentElement.requestFullscreen || !screen.orientation?.lock) return;
+  landscapeRequested = true;
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+      if (!landscapeRequested) {
+        await document.exitFullscreen();
+        return;
+      }
+      padFullscreen = true;
+    }
+    await screen.orientation.lock('landscape');
+  } catch { /* Players can rotate manually if fullscreen or orientation lock is unavailable. */ }
+}
+
+function leaveLandscape() {
+  if (!landscapeRequested) return;
+  landscapeRequested = false;
+  screen.orientation.unlock();
+  if (padFullscreen && document.fullscreenElement === document.documentElement) {
+    void document.exitFullscreen().catch(() => {});
+  }
+  padFullscreen = false;
+}
 
 function send(message: PhoneToServer) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -97,6 +126,8 @@ function render() {
       cleanup = bindPad(root, input => send({ t: 'input', input, seq: ++seq }));
     }
     root.querySelector('.identity b')!.textContent = you.name;
+    root.querySelector('.pad-round strong')!.textContent = show.round?.title || 'Christmas Games';
+    root.querySelector('.pad-round small')!.textContent = status?.status === 'waiting' ? 'Get ready' : 'Playing';
     const team = root.querySelector<HTMLElement>('.team')!;
     team.hidden = !status?.team;
     team.textContent = status?.team?.name ?? '';
@@ -123,6 +154,7 @@ function render() {
 }
 
 function reset(message: string) {
+  leaveLandscape();
   token = '';
   persist();
   joining = offline = gone = accepted = uploading = false;
@@ -168,6 +200,7 @@ function receive(msg: ServerToPhone) {
     case 'host-gone': gone = true; break;
     case 'show':
       gone = false;
+      if (msg.phase === 'lobby' || msg.phase === 'final-podium') leaveLandscape();
       if (msg.phase === 'round-intro' || msg.phase === 'lobby' || (msg.round && msg.round.id !== show.round?.id)) status = undefined;
       if (msg.phase !== 'lobby' && !accepted) {
         accepted = true;
@@ -275,6 +308,7 @@ async function upload() {
 }
 
 root.onclick = event => {
+  if (document.body.classList.contains('playing')) void tryLandscape();
   const button = (event.target as Element).closest('button');
   if (!button || button.dataset.key) return;
   navigator.vibrate?.(12);

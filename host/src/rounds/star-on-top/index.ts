@@ -1,23 +1,28 @@
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
+import { FogSea } from './catch';
 import {
-  courseRail, flyover, PATH_WIDTH, pathPoint, pathYaw, summitPath, SUMMIT_Y, TIER_COUNT, TIER_LENGTH, TIER_RISE, yawBetween,
+  courseRail, flyover, PATH_WIDTH, pathPoint, pathYaw, RailMap, summitPath, SUMMIT_Y, TIER_COUNT, TIER_LENGTH,
+  TIER_RISE, yawBetween,
 } from './course';
+import { addBackdrop, dressStations, dressTree } from './scenery';
 import {
   CourseVisuals, decorateTree, loadProp, normalizeProp, ornamentFallback, starFallback, v,
 } from './visuals';
 
-const TIME_LIMIT = 150;
+const TIME_LIMIT = 140;
+/** Camera scroll speed (m/s along the rail). Bots climb at ~5.7 m/s on average. */
+const scrollSpeed = (t: number) => Math.min(5.0, 3.2 + t * 0.02);
 const STAR_CENTER = v(0, SUMMIT_Y + 1.52, 0);
 const UP = v(0, 1, 0);
 const TOUCH_REACH = 0.89;
 const GRAB_REACH = 1.35;
 const BRIDGE_PERIOD = 5.5;
 const GUST_PERIOD = 6.5;
-const WIND_ACCEL = 16.5;
+const WIND_ACCEL = 5.5;
 
 type FloorStyle = 'branch' | 'ladder' | 'tinsel' | 'landing';
-type Checkpoint = { at: THREE.Vector3; yaw: number };
+type Checkpoint = { at: THREE.Vector3; yaw: number; s: number };
 type GustZone = {
   center: THREE.Vector3;
   baseY: number;
@@ -53,6 +58,13 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const reached = new Map<PlayerHandle, Checkpoint>();
   const gustZones: GustZone[] = [];
   const bots: THREE.Vector3[] = [pathPoint(2.6, 0.13)];
+  const summit = summitPath();
+  // The rail ends on the last ornament island. Runners in the air over the star disc then all measure as "at the end",
+  // instead of one wild jump dragging the catch line over everyone still on the ramp.
+  const rail = courseRail(summit.slice(0, 2));
+  const railMap = new RailMap(rail);
+  const stations: { at: THREE.Vector3; yaw: number }[] = [];
+  const railDistance = (at: THREE.Vector3) => railMap.project(at); // same as core: raw feet position
 
   // Both the artwork and the primitive collision use the same tilted frame.
   function floor(
@@ -136,10 +148,27 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     markDirection(at, yaw, 1.25);
     for (const side of [-1, 1]) {
       const foot = v(side * 2.54, 0, 0).applyAxisAngle(UP, yaw).add(at);
-      visuals.rod(root, 'candy-stripe', foot, foot.clone().add(v(0, 1.25, 0)), 0.12);
-      visuals.shape(root, 'bulb', 'glow-cold', foot.clone().add(v(0, 1.30, 0)), v(0.19, 0.22, 0.19));
+      visuals.rod(root, 'candy-stripe', foot, foot.clone().add(v(0, 2.55, 0)), 0.12);
+      visuals.shape(root, 'bulb', 'glow-cold', foot.clone().add(v(0, 2.62, 0)), v(0.2, 0.24, 0.2));
     }
-    checkpoints.push({ at, yaw });
+    checkpoints.push({ at, yaw, s: railDistance(at) });
+    stations.push({ at, yaw });
+  }
+
+  /** A mid-tier save point on the fixed floor: two lantern posts and a glowing line across the path. */
+  function waypoint(at: THREE.Vector3, toward: THREE.Vector3) {
+    const delta = toward.clone().sub(at);
+    const along = delta.normalize();
+    const across = UP.clone().cross(along).normalize();
+    const normal = along.clone().cross(across);
+    const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, normal, along));
+    visuals.shape(root, 'box', 'glow-cold', at.clone().addScaledVector(normal, 0.02), v(PATH_WIDTH * 0.92, 0.03, 0.2), rotation);
+    for (const side of [-1, 1]) {
+      const foot = at.clone().addScaledVector(across, side * (PATH_WIDTH / 2 - 0.2));
+      visuals.rod(root, 'candy-stripe', foot, foot.clone().add(v(0, 1.1, 0)), 0.07);
+      visuals.shape(root, 'bulb', 'glow-cold', foot.clone().add(v(0, 1.18, 0)), v(0.15, 0.18, 0.15));
+    }
+    checkpoints.push({ at: at.clone().addScaledVector(normal, 0.02), yaw: yawBetween(at, toward), s: railDistance(at) });
   }
 
   function giftPad(at: THREE.Vector3, yaw: number) {
@@ -150,7 +179,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     visuals.shape(root, 'box', 'glow-warm', at.clone(), v(0.28, 0.035, 2.03), rotation);
     visuals.shape(root, 'box', 'glow-warm', at.clone(), v(2.27, 0.035, 0.28), rotation);
     const pad = physics.addStatic(R.ColliderDesc.cuboid(1.13, 0.34, 1.01), { position: center, quaternion: rotation });
-    physics.setSurface(pad, { type: 'bouncy', strength: 15 });
+    // Decoration only. A launch pad would throw a runner up to the next turn of the tree, where core's nearest-point
+    // progress on the spiral rail jumps a whole turn ahead.
+    void pad;
   }
 
   function swing(
@@ -181,14 +212,16 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     const tilt = new THREE.Quaternion();
     const axis = v(0, 0, 1);
     const lateral = v(1, 0, 0).applyQuaternion(baseRotation);
+    const backward = v(0, 0, 1).applyQuaternion(baseRotation);
     moving.push((time) => {
       const angle = Math.sin(time * speed + phase) * amplitude;
       pivot.quaternion.copy(baseRotation).multiply(tilt.setFromAxisAngle(axis, angle));
     });
     physics.onPlayerContact(kinematic.body.collider(0), (player, normal) => {
+      // In a chase a knock must cost time, not the round: shove back down the path more than sideways.
       const side = normal.dot(lateral) < 0 ? -1 : 1;
-      const push = lateral.clone().multiplyScalar(side * 5.8).setY(2.6);
-      physics.hit(player, push, 0.48);
+      const push = backward.clone().multiplyScalar(2.6).addScaledVector(lateral, side * 2.6).setY(2.2);
+      physics.hit(player, push, 0.4);
       ctx.fx.shake(0.24, 0.3);
       ctx.audio.play('bonk', { volume: 0.75 });
     });
@@ -224,13 +257,26 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     physics.addKinematic(pivot, [collider]);
     const tilt = new THREE.Quaternion();
     let wasOpen = false;
-    moving.push((time) => {
-      const t = ((time + phase) % BRIDGE_PERIOD + BRIDGE_PERIOD) % BRIDGE_PERIOD;
+    // The bridge never lifts while someone is on it: a raising deck would catapult a runner into the tree above.
+    let hold = 0;
+    const footprint = new THREE.Vector3();
+    const occupied = () => ctx.players.some((p) => {
+      if (p.status !== 'playing') return false;
+      footprint.copy(p.position).sub(near);
+      const h = footprint.dot(normal);
+      return footprint.dot(along) > -0.9 && footprint.dot(along) < length + 0.9 && Math.abs(footprint.dot(across)) < width / 2 + 0.5 && h > -0.8 && h < 2.6;
+    });
+    moving.push((time, dt) => {
+      let t = ((time + phase + hold) % BRIDGE_PERIOD + BRIDGE_PERIOD) % BRIDGE_PERIOD;
+      if (t > 3.0 && t < 3.6 && started && occupied()) {
+        hold -= dt;
+        t -= dt;
+      }
       let open: number;
-      if (t < 3.0) open = 0;
-      else if (t < 3.5) open = smooth01((t - 3.0) / 0.5);
-      else if (t < 5.0) open = 1;
-      else open = 1 - smooth01((t - 5.0) / 0.5);
+      if (t < 3.6) open = 0;
+      else if (t < 4.5) open = smooth01((t - 3.6) / 0.9);
+      else if (t < 4.9) open = 1;
+      else open = 1 - smooth01((t - 4.9) / 0.6);
       pivot.quaternion.copy(rotation).multiply(tilt.setFromAxisAngle(_axisX, -open * 1.28));
       const openNow = open > 0.5;
       if (openNow !== wasOpen) {
@@ -241,12 +287,13 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     });
   }
 
-  function march(at: THREE.Vector3, yaw: number, phase: number) {
+  function march(at: THREE.Vector3, yaw: number, phase: number, guard: number) {
     const group = new THREE.Group();
     group.name = 'Toy-soldier parade float';
     const base = at.clone();
     group.position.copy(base);
-    group.quaternion.setFromAxisAngle(UP, yaw);
+    group.quaternion.setFromAxisAngle(UP, yaw + Math.PI); // faces the runners coming up behind it
+    group.scale.set(0.6, 1, 1); // a slim float
     root.add(group);
 
     // Float deck with gold trim and four little wheels.
@@ -274,24 +321,23 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     visuals.shape(group, 'box', 'gold', v(0, 1.76, 0), v(0.46, 0.08, 0.44));
     visuals.shape(group, 'bulb', 'glow-warm', v(0, 2.38, 0), v(0.14, 0.18, 0.14));
 
-    const deckDesc = R.ColliderDesc.cuboid(0.95, 0.16, 0.72).setTranslation(0, 0.16, 0);
-    const bodyDesc = R.ColliderDesc.cuboid(0.4, 0.92, 0.34).setTranslation(0, 1.38, 0);
+    const deckDesc = R.ColliderDesc.cuboid(0.57, 0.16, 0.72).setTranslation(0, 0.16, 0);
+    const bodyDesc = R.ColliderDesc.cuboid(0.26, 0.92, 0.34).setTranslation(0, 1.38, 0);
     const kinematic = physics.addKinematic(group, [deckDesc, bodyDesc]);
     const lateral = v(1, 0, 0).applyAxisAngle(UP, yaw);
-    const amp = 1.4;
+    const backward = v(0, 0, 1).applyAxisAngle(UP, yaw);
+    // The parade guards one lane and sways across it, so the other lane stays free: dodge it, or get swatted.
+    const amp = 0.55;
     const speed = 1.65;
     moving.push((time) => {
-      const slide = Math.sin(time * speed + phase) * amp;
+      const slide = guard * 1.2 + Math.sin(time * speed + phase) * amp;
       group.position.copy(base).addScaledVector(lateral, slide);
     });
+    // The parade just stands its ground: bumping it is a solid shove and a bonk, never a launch.
     const onContact = (player: PlayerHandle, normal: THREE.Vector3) => {
       if (normal.y > 0.55) return;
-      const push = v(normal.x, 0, normal.z);
-      if (push.lengthSq() < 0.04) push.copy(lateral);
-      push.normalize().multiplyScalar(5.0).setY(2.5);
-      physics.hit(player, push, 0.38);
-      ctx.fx.shake(0.2, 0.25);
-      ctx.audio.play('bonk', { volume: 0.6 });
+      ctx.fx.shake(0.08, 0.2);
+      ctx.audio.play('bonk', { volume: 0.4 });
     };
     physics.onPlayerContact(kinematic.body.collider(0), onContact);
     physics.onPlayerContact(kinematic.body.collider(1), onContact);
@@ -382,26 +428,27 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       bots.push(landing[1], landing[2], station);
     }
 
-    if (soldierTiers.has(tier)) march(point(13.0, 3.06), pathYaw(s + 13.0), ctx.rng() * Math.PI * 2);
+    if (soldierTiers.has(tier)) march(point(13.0, 3.06), pathYaw(s + 13.0), ctx.rng() * Math.PI * 2, tier % 2 ? -1 : 1);
     if (gustTiers.has(tier)) gust(point(13.2, 3.1), y, ctx.rng() * GUST_PERIOD);
-    if (tier === 1 || tier === 4 || tier === 10) giftPad(point(8.35, 1.21, -2.9), pathYaw(s + 8.35));
-    if (tier === 1 || tier === 3 || tier === 6) swing(point(12.05, 2.6), pathYaw(s + 12.05), ctx.rng() * Math.PI);
+    if ((tier === 1 || tier === 4 || tier === 10)) giftPad(point(8.35, 1.21, -3.35), pathYaw(s + 8.35));
+    waypoint(firstFixed, bridgeTiers.has(tier) ? point(11.75, 2.48) : point(12.15, 2.66));
     checkpoint(station, pathYaw(s + TIER_LENGTH));
   }
 
   // Ornament gauntlet: launch ramp, a small island over a gap, then the star disc.
   const last = checkpoints[checkpoints.length - 1];
-  const summit = summitPath();
   const [p1, p2, rim] = summit;
+  const summitS = railDistance(p1) - 1;
   fixedFloor(last.at, p1, 4.0, 'landing', 0.1);
   const yawP1 = yawBetween(p1, p2);
   deck(p1, yawP1, 3.4, 1.9);
   markDirection(p1.clone().add(v(0, 0.05, 0)), yawP1, 0.75);
   const yawP2 = yawBetween(p2, rim);
   deck(p2, yawP2, 2.9, 2.2);
+  // The ornament islands save progress too, so a miss on the last jump costs a retry, not the round.
+  checkpoints.push({ at: p1.clone(), yaw: yawP1, s: railDistance(p1) }, { at: p2.clone(), yaw: yawP2, s: railDistance(p2) });
   markDirection(p2.clone().add(v(0, 0.05, 0)), yawP2, 0.65);
   swing(p1, yawP1, 0.6, { speed: 1.9, amplitude: 0.68, radius: 0.95 });
-  swing(p2, yawP2, 2.7, { speed: 2.05, amplitude: 0.66, radius: 0.9 });
   const summitYaw = yawBetween(summit[summit.length - 2], summit[summit.length - 1]);
   physics.addStatic(R.ColliderDesc.cylinder(0.31, 2.55), { position: v(0, SUMMIT_Y - 0.31, 0) });
   visuals.shape(root, 'cylinder', 'dark-wood', v(0, SUMMIT_Y - 0.34, 0), v(2.65, 0.58, 2.65));
@@ -419,6 +466,8 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   topper.add(halo);
   root.add(topper);
   visuals.flush();
+  const sea = new FogSea(ctx, visuals);
+  await Promise.all([dressTree(ctx), dressStations(ctx, stations, start, startYaw), addBackdrop(ctx, visuals)]);
 
   const flakeCount = gustZones.reduce((n, zone) => n + zone.flakes.length, 0);
   let windMesh: THREE.InstancedMesh | null = null;
@@ -439,19 +488,63 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   let lastStep = -1;
   let liveStep = false;
   const center = new THREE.Vector3();
+  const swallowed = new Set<PlayerHandle>();
+  const warnedAt = new Map<PlayerHandle, number>();
+  let rumbleAt = 0;
+  // Everyone who reaches the star is recorded, so the others can still place. The first one takes the crown.
   function win(player: PlayerHandle, timedOut = false) {
-    if (!liveStep || winner || player.status !== 'playing') return;
+    if (!liveStep || player.status !== 'playing') return;
+    ctx.finish(player);
+    if (winner) {
+      art.effects.sparkle(ctx.scene, STAR_CENTER.clone());
+      ctx.audio.play('jingle', { volume: 0.5 });
+      return;
+    }
     winner = player;
     timeoutWin = timedOut;
-    ctx.finish(player);
     ctx.audio.play('fanfare');
     ctx.fx.shake(0.42, 0.55);
     art.effects.confetti(ctx.scene, timedOut ? player.position.clone().add(v(0, 1.4, 0)) : STAR_CENTER.clone());
   }
   physics.addSensor(R.ColliderDesc.ball(TOUCH_REACH), STAR_CENTER, { onEnter: (p) => win(p) });
 
+  /** The cloud's side of the round: swallow caught runners, warn the ones next in line, rumble. */
+  function watchCatchLine(time: number) {
+    const chase = ctx.chase;
+    if (!chase) return;
+    let nearest = Infinity;
+    for (const p of ctx.players) {
+      if (p.status === 'eliminated' && !swallowed.has(p)) {
+        swallowed.add(p);
+        sea.swallow(p);
+        ctx.fx.shake(0.16, 0.3);
+        ctx.fx.floatText(p, 'Swallowed!', '#bfe0ff');
+      }
+      if (p.status !== 'playing') continue;
+      const gap = railMap.project(p.position) - chase.catchLine;
+      nearest = Math.min(nearest, gap);
+      if (gap < 2.2 && time - (warnedAt.get(p) ?? -9) > 3.2) {
+        warnedAt.set(p, time);
+        ctx.fx.floatText(p, 'RUN!', '#ff9a9a');
+        ctx.fx.haptic(p, [40, 30, 40]);
+      }
+    }
+    // A low rumble from the cloud, rising and quickening as someone is about to be caught.
+    const danger = nearest < 4 ? 1 : 0;
+    if (time >= rumbleAt && time > 3) {
+      rumbleAt = time + (danger ? 0.7 : 2.4);
+      ctx.fx.shake(danger ? 0.09 : 0.035, danger ? 0.6 : 1.1);
+      ctx.audio.play('whoosh', { volume: danger ? 0.4 : 0.22, rate: 0.45 });
+    }
+  }
+
   return {
-    camera: { mode: 'rail', rail: courseRail(summit), offset: v(2.4, 5.6, -12), fov: 52, window: 9, minZoom: 0.8 },
+    camera: {
+      mode: 'chase', rail, offset: v(0, 8, 17), fov: 42, lead: 4, minZoom: 0.7, maxZoom: 2.4,
+      chase: {
+        // The cloud eases off on the last stretch: the ornament islands need a few calm seconds to cross.
+        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.15, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: 7, maxLead: 9 },
+    },
     introFlyover: flyover(),
     botPath: bots,
     killY: -3.8,
@@ -470,11 +563,12 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     },
     fixedUpdate(dt, time) {
       for (const animate of moving) animate(time, dt);
-      liveStep = started && !winner && time > lastStep;
+      if (started) watchCatchLine(time);
+      liveStep = started && time > lastStep;
       lastStep = time;
       if (!liveStep) return;
       // Resolve one fixed step before the host applies its generic race timeout.
-      if (time + 1.5 * dt >= TIME_LIMIT) {
+      if (!winner && time + 1.5 * dt >= TIME_LIMIT) {
         let highest: PlayerHandle | undefined;
         for (const p of ctx.players) {
           if (p.status === 'playing' && (!highest || p.position.y > highest.position.y)) highest = p;
@@ -526,7 +620,16 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
           }
           break;
         }
-        if (saved && p.position.y < saved.at.y - 2.45) {
+        // Up on the ornament islands a miss goes straight back to the last island, before the fall can carry the
+        // runner down to the ramp (behind the catch line). Only a real fall counts, so walking down the ramp is fine.
+        const islandFall = saved && saved.s >= summitS && p.velocity.y < -3 && p.position.y < saved.at.y - 0.9
+          && p.position.x * p.position.x + p.position.z * p.position.z < 100;
+        if (saved && (p.position.y < saved.at.y - 2.45 || islandFall)) {
+          // A checkpoint at or behind the catch line is no way back: the cloud has it.
+          if (ctx.chase && saved.s < ctx.chase.catchLine + 2) {
+            ctx.eliminate(p);
+            continue;
+          }
           const spot = saved.at.clone().add(v(0, 0.1, 0));
           const occupied = ctx.players.some((other) => other !== p && other.status === 'playing' && other.position.distanceToSquared(spot) < 0.65);
           if (occupied) spot.add(v(0.9, 0, 0.6).applyAxisAngle(UP, saved.yaw));
@@ -534,12 +637,12 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         }
         if (p.input.grab && center.copy(p.body.translation()).distanceToSquared(STAR_CENTER) <= GRAB_REACH ** 2) {
           win(p);
-          return;
         }
       }
     },
     update(dt, time) {
       visualTime += dt;
+      sea.update(dt, visualTime);
       topper.rotation.y = summitYaw + visualTime * 0.68;
       halo.scale.setScalar(1 + Math.sin(visualTime * 2.1) * 0.06);
       if (windMesh) {
@@ -574,6 +677,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       }
     },
     dispose() {
+      sea.dispose();
       root.traverse((object) => {
         if (object instanceof THREE.InstancedMesh) object.dispose();
       });
@@ -585,12 +689,11 @@ const round: RoundDefinition = {
   id: 'star-on-top',
   title: 'Star on Top',
   kind: 'final',
-  tagline: 'The crown waits at the top of the tallest tree.',
-  howTo: 'Race up the branches. Jump the gaps and touch or GRAB the star.',
+  tagline: 'The cloud is rising. Climb the tree and take the star!',
+  howTo: 'Run UP the branches. Stay ahead of the rising cloud, jump the gaps and touch or GRAB the star.',
   environment: 'starry-night',
-  props: ['star', 'ornament'],
+  props: ['star', 'ornament', 'paper-star', 'flag-garland', 'nisse', 'julenek', 'stave-church'],
   timeLimitSec: TIME_LIMIT,
-  raceQualifyCount: () => 1,
   create,
 };
 

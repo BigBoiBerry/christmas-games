@@ -31,18 +31,56 @@ export function pathYaw(distance: number) {
   return yawBetween(pathPoint(distance, 0), pathPoint(distance + 0.5, 0));
 }
 
-export function courseRail(summit: THREE.Vector3[]) {
-  const points = [pathPoint(-2.8, 0)];
-  for (let i = 0; i <= TIER_COUNT * TIER_LENGTH; i += 2) {
-    points.push(pathPoint(i, i * TIER_RISE / TIER_LENGTH));
+/** Face height above the floor: the chase rail runs here so zoom-to-fit frames faces, not feet. */
+export const RAIL_LIFT = 0.9;
+
+export function courseRail(summit: THREE.Vector3[], lift = RAIL_LIFT) {
+  // The last turns of the spiral are tight (radius 4 m) and the star disc sits right next to them, so a
+  // face-height rail would make core's nearest-point progress jump back a turn for runners at the summit.
+  // Bring the rail down to the floor there.
+  const end = TIER_COUNT * TIER_LENGTH;
+  const liftAt = (d: number) => THREE.MathUtils.lerp(lift, 0.15, THREE.MathUtils.smoothstep(d, end - 40, end - 6));
+  const points = [pathPoint(-2.8, lift)];
+  for (let i = 0; i <= end; i += 2) {
+    points.push(pathPoint(i, i * TIER_RISE / TIER_LENGTH + liftAt(i)));
   }
   let previous = points[points.length - 1];
   for (const target of summit) {
-    const steps = Math.max(1, Math.ceil(previous.distanceTo(target) / 1.5));
-    for (let i = 1; i <= steps; i++) points.push(previous.clone().lerp(target, i / steps));
-    previous = target;
+    const to = target.clone().setY(target.y + 0.15);
+    const steps = Math.max(1, Math.ceil(previous.distanceTo(to) / 1.5));
+    for (let i = 1; i <= steps; i++) points.push(previous.clone().lerp(to, i / steps));
+    previous = to;
   }
   return points;
+}
+
+/** Arc-length lookup on the rail, the same way core measures a runner's progress. */
+export class RailMap {
+  private readonly cum = [0];
+  readonly total: number;
+  constructor(private readonly pts: THREE.Vector3[]) {
+    for (let i = 1; i < pts.length; i++) this.cum.push(this.cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    this.total = this.cum[this.cum.length - 1];
+  }
+  /** Rail distance of the closest rail point to `p`. */
+  project(p: THREE.Vector3) {
+    let best = Infinity;
+    let bestS = 0;
+    const ab = new THREE.Vector3();
+    const ap = new THREE.Vector3();
+    const q = new THREE.Vector3();
+    for (let i = 0; i < this.pts.length - 1; i++) {
+      ab.subVectors(this.pts[i + 1], this.pts[i]);
+      const len2 = ab.lengthSq() || 1;
+      const t = Math.max(0, Math.min(1, ap.subVectors(p, this.pts[i]).dot(ab) / len2));
+      const d = q.copy(this.pts[i]).addScaledVector(ab, t).distanceToSquared(p);
+      if (d < best) {
+        best = d;
+        bestS = this.cum[i] + t * Math.sqrt(len2);
+      }
+    }
+    return bestS;
+  }
 }
 
 /**
@@ -55,7 +93,7 @@ export function summitPath() {
   const angle = pathAngle(length);
   const baseY = TIER_COUNT * TIER_RISE;
   const p1 = polar(angle - 0.55, 5.35, baseY + 0.65);
-  const p2 = polar(angle - 1.35, 5.95, baseY + 1.35);
+  const p2 = polar(angle - 1.35, 5.2, baseY + 1.35);
   const rim = polar(angle - 1.35, 1.75, SUMMIT_Y);
   const center = new THREE.Vector3(0, SUMMIT_Y, 0);
   return [p1, p2, rim, center];

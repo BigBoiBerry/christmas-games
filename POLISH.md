@@ -20,7 +20,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
       early-survival balance (some bots die before the 30 s melt phase). 
 - [x] thin-ice: face-height framing — camera window ~8, set `props` on the round definition (polish agent request).
 - [ ] present-panic: sacks get cropped when action clusters mid-arena — keep goal sacks in frame.
-- [ ] Respawn pressure: tighter camera window respawns slow humans earlier — retune rubber-band thresholds.
+- [x] Respawn pressure: tighter camera window respawns slow humans earlier — retune rubber-band thresholds.
 - [ ] character: expose `visual.warm()` so core can pre-compile character shaders before the intro.
 - [ ] Re-bench all rounds `--bench --gpu` on a quiet machine before freeze (40–70 ms spikes remain in a few rounds).
 - [x] core camera: arena zoom-to-fit zooms out hard when the pack spreads — add an arena fit margin / zoom-out cap;
@@ -29,17 +29,17 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [x] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.
 - [x] server/host: a NEW TV tab gets "Room code required" (shows offline) when the server still holds an old room
       whose host is gone. If the room's host is offline, let a fresh host-hello take over (keep players/scores).
-- [ ] PERF pass (after art merge): goat-stampede 48 fps / 170 draw calls at 12 bots (target ≥55 fps, ≤150) — instance cliff
+- [x] PERF pass (after art merge): goat-stampede 48 fps / 170 draw calls at 12 bots (target ≥55 fps, ≤150) — instance cliff
       segments/goats/dust; re-bench every round on a quiet machine.
 - [x] goat-stampede: cliff looks segmented; heads ~40 px — tighten arena camera.
 - [x] goat-stampede: heads ~40 px — tighten arena camera.
 - [ ] goat-stampede: cliff looks segmented.
-- [ ] present-panic: add Norwegian props (red-cabin, lantern, julenek, nisse) — gingerbread buildings fill the frame.
+- [x] present-panic: add Norwegian props (red-cabin, lantern, julenek, nisse) — gingerbread buildings fill the frame.
 - [x] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
-- [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
+- [x] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
 - [x] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
 - [x] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).
-- [ ] troll-bowling: wide cheese wheel covers players while passing — fade/transparent when overlapping players; bot sims + bench not reported (agent hit limit).
+- [x] troll-bowling: wide cheese wheel covers players while passing — fade/transparent when overlapping players; bot sims + bench not reported (agent hit limit).
 - [x] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
 - [ ] character: head is egg-shaped from the side; long hair cut at chin; hats cover hair.
 - [x] core bot.ts: random jump overshoots small floes — skip when botTarget is within ~2 m.

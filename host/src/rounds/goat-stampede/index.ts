@@ -102,13 +102,66 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   for (let i = 0; i < MARKERS; i++) markerMesh.setMatrixAt(i, hide);
   // Backdrop props baked into a few meshes (near-identical colours share a material).
   const place = (x: number, y: number, z: number, scale: number, yaw = 0) => new THREE.Matrix4().compose(v(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), v(scale, scale, scale));
+  // Coastal farm near Homborsund: snowy fields on two granite terraces either side of a cove.
+  // Between them, far below the plateau, the sea with the lighthouse on its skerry.
+  const SEA_Y = -14.85;
+  const granite = material('#ffffff');
+  const fields: THREE.BufferGeometry[] = [];
+  const rocks: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    for (const [x0, x1, z0, z1] of [[8.5, 46, -8.5, -26], [12, 46, -26, -44], [17, 46, -44, -70]]) {
+      const cx = side * (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z0 - z1;
+      const rock = new THREE.BoxGeometry(w, 15, d).translate(cx, -1.25 - 7.5, cz).toNonIndexed();
+      if (z0 === -8.5) {
+        // The face toward the camera leans out as a bare granite slab, svaberg style.
+        const pos = rock.attributes.position;
+        for (let i = 0; i < pos.count; i++) if (pos.getY(i) < -16 && pos.getZ(i) > z0 - 0.1) pos.setZ(i, z0 + 11);
+        rock.computeVertexNormals();
+      }
+      rocks.push(rock);
+      fields.push(new THREE.BoxGeometry(w + 0.5, 0.5, d + 0.5).translate(cx, -1.2, cz));
+    }
+  }
+  // Rounded granite boulders soften the terrace edges facing the cove.
+  for (let i = 0; i < 10; i++) {
+    const side = i % 2 ? 1 : -1, z = -12 - i * 5.5;
+    const x0 = z > -26 ? 8.5 : z > -44 ? 12 : 17;
+    const r = 2.4 + (i % 3) * 0.8;
+    rocks.push(new THREE.DodecahedronGeometry(1, 1).scale(r, r * 1.6, r).translate(side * (x0 + r * 0.3), -6 - (i % 3), z));
+  }
+  // Only the cove is open water; the env's own coast line lies further out.
+  // Snow lies on every upward-facing rock face; the steep faces stay bare granite.
+  const snowTint = new THREE.Color('#eef1f6'), rockTint = new THREE.Color('#85807f');
+  for (const g of rocks) {
+    g.computeVertexNormals();
+    const n = g.attributes.normal, col = new Float32Array(n.count * 3), c = new THREE.Color();
+    for (let i = 0; i < n.count; i++) {
+      c.copy(rockTint).lerp(snowTint, THREE.MathUtils.smoothstep(n.getY(i), 0.45, 0.6)).toArray(col, i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  granite.vertexColors = true;
+  const seaGeo = new THREE.PlaneGeometry(36, 72).rotateX(-Math.PI / 2).translate(0, SEA_Y, -42);
+  const terrain = [
+    mesh(mergeGeometries(rocks)!, granite, v(0, 0, 0)),
+    mesh(mergeGeometries(fields)!, snow, v(0, 0, 0)),
+    mesh(seaGeo, art.material('water'), v(0, 0, 0)),
+  ];
+  for (const g of [...rocks, ...fields]) g.dispose();
+  const ud = ctx.scene.userData as { artGroundY?: number };
+  const prevGroundY = ud.artGroundY;
+  // The terrace rock reaches below the sea; keep the art ground where it was, just under the water.
+  ud.artGroundY = SEA_Y - 0.25;
   const scenery = await Promise.all([
-    art.propInstanced('stabbur', [place(-23, -2, -16, 1.15, 0.5)]),
-    art.propInstanced('red-cabin', [place(24, -2, -15, 1.1, -0.6)]),
-    art.propInstanced('birch-tree', [place(-11, -1, -10, 0.8)]),
-    art.propInstanced('pine-tree-snowy', [place(11, -1, -11, 0.8)]),
-    art.propInstanced('rock-snowy', [place(-10, -2, -7, 1), place(10, -2, -7, 1)]),
-    art.propInstanced('fence', [place(-7, -0.8, -10, 0.7), place(7, -0.8, -10, 0.7)]),
+    art.propInstanced('stabbur', [place(-23, -1, -16, 1.15, 0.5)]),
+    art.propInstanced('white-house', [place(25, -1, -16, 0.72, -0.6 + Math.PI / 2)]),
+    art.propInstanced('birch-tree', [place(-11, -1, -10, 0.8), place(14.5, -1, -24, 0.9)]),
+    art.propInstanced('pine-tree-snowy', [place(11, -1, -11, 0.8), place(-15, -1, -27, 1.1)]),
+    art.propInstanced('rock-snowy', [place(-10, -1.6, -9.6, 1), place(10, -1.6, -9.6, 1)]),
+    art.propInstanced('fence', [place(-10.8, -1, -12.5, 0.7, Math.PI / 2), place(10.8, -1, -12.5, 0.7, Math.PI / 2)]),
+    art.propInstanced('skerry', [place(-4.6, SEA_Y, -39, 1.35, 0.4), place(4, SEA_Y, -50, 0.8, 1.9)]),
+    art.propInstanced('lighthouse', [place(-5.6, SEA_Y + 1.3, -39, 0.32, 0.2)]),
+    art.propInstanced('sailboat', [place(6, SEA_Y, -31, 0.9, -0.9)]),
   ]);
   bakeProps(root, scenery, { colorTol: 0.2 });
   const flagger = new THREE.Group(); flagger.position.set(0, 0, -10.3); root.add(flagger);
@@ -233,7 +286,11 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       if (upcoming[0]) flagger.rotation.y = Math.atan2(-upcoming[0].goats[0].dx, -upcoming[0].goats[0].dz);
     },
     update(_dt, time) { renderGoats(time); writeSlabs(); },
-    dispose() { markerGeo.dispose(); for (const m of owned) m.dispose(); },
+    dispose() {
+      markerGeo.dispose(); for (const m of owned) m.dispose();
+      for (const m of terrain) m.geometry.dispose();
+      ud.artGroundY = prevGroundY;
+    },
   };
 }
 
@@ -241,7 +298,7 @@ const round: RoundDefinition = {
   id: 'goat-stampede', title: 'Julebukk Stampede', kind: 'survival',
   tagline: 'Straw goats are charging across the mountain farm!',
   howTo: 'Find the gaps in the herds, dodge the goats and stay on the snowy plateau!',
-  environment: 'mountain-farm', props: ['stabbur', 'red-cabin', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse', 'julebukk'],
+  environment: 'mountain-farm', props: ['stabbur', 'white-house', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse', 'julebukk', 'skerry', 'lighthouse', 'sailboat'],
   timeLimitSec: 90, survivorsToWin: () => 1, create: build,
 };
 export default round;

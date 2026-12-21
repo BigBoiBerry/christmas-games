@@ -29,3 +29,6 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.
 - [x] server/host: a NEW TV tab gets "Room code required" (shows offline) when the server still holds an old room
       whose host is gone. If the room's host is offline, let a fresh host-hello take over (keep players/scores).
+- [ ] PERF pass (after art merge): goat-stampede 48 fps / 170 draw calls at 12 bots (target ≥55 fps, ≤150) — instance cliff
+      segments/goats/dust; re-bench every round on a quiet machine.
+- [ ] goat-stampede: cliff looks segmented; heads ~40 px — tighten arena camera.

@@ -84,7 +84,11 @@ export class Chase {
 
   /** One 60 Hz step. Leave room for hits and dives without considering other turns of a spiral. */
   track(position: THREE.Vector3, previous: number) {
-    return this.rail.project(position, previous - 0.6, previous + 1).s;
+    // Search far enough to see across a corner cut by a running jump.
+    // Limiting the search to one step traps the projection on the approach
+    // segment. Limit the resulting motion instead, still well shy of a lap.
+    const nearest = this.rail.project(position, previous - 6, previous + 6).s;
+    return THREE.MathUtils.clamp(nearest, previous - 0.6, previous + 1);
   }
 
   advance(dt: number, elapsed: number, leader: number) {

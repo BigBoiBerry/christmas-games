@@ -215,3 +215,14 @@ test('summit rail stays behind the runner through the turn, a retry and the star
   for (let s = retry; s < end; s += 0.1) move(s);
   assert(camera.camera.position.distanceTo(start) > 1, 'camera locked on the island');
 });
+
+test('cutting the inside of the ornament turn does not lock progress on the launch ramp', () => {
+  const camera = new CameraDirector(16 / 9);
+  const summit = summitPath();
+  camera.setRound({ mode: 'chase', ...climbView, rail: courseRail(summit), chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const inside = summit[0].clone().lerp(summit[1], 0.5).add(new Vector3(2, 0, -1));
+  let progress = chase.rail.total - 13;
+  for (let frame = 0; frame < 15; frame++) progress = chase.track(inside, progress);
+  assert(Math.abs(progress - chase.rail.project(inside).s) < 0.01);
+});

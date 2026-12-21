@@ -203,8 +203,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     root.add(pivot, mount);
     mount.position.copy(pivot.position);
     mount.quaternion.copy(baseRotation);
-    const span = rope + 1.1;
-    visuals.rod(mount, 'dark-wood', v(-span, 0, 0), v(0.28, 0, 0), 0.11);
+    // Mount from the outer edge, clear of the camera's sightline to the star.
+    visuals.rod(mount, 'dark-wood', v(0, 0, 0), v(0.62, 0, 0), 0.11);
+    visuals.rod(mount, 'candy-stripe', v(0.62, 0, 0), v(0.62, -rope - 1.38, 0), 0.1);
     visuals.shape(mount, 'bulb', 'glow-warm', v(0, 0, 0), v(0.18, 0.18, 0.18));
     visuals.rod(pivot, 'gold', v(0, 0, 0), v(0, -rope + 0.8, 0), 0.047);
     const kinematic = physics.addKinematic(pivot, [R.ColliderDesc.ball(radius).setTranslation(0, -rope, 0)]);

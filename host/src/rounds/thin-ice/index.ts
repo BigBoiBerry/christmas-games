@@ -1,10 +1,11 @@
 // Thin Ice — survival round.
 //
 // A big frozen lake at dusk, broken into organic ice floes. TOUCH-TO-FALL: any floe a player
-// stands on starts to give way and drops into the water ~1 s after first contact (cracks spread,
-// the floe shivers, it flushes warm and the lake creaks). Gone floes never come back, so the field
-// shrinks until one player is left dry. Late in the round the rim melts inward as a safety net so
-// the round always ends. A Norwegian shore (red cabins, storehouses on stilts, birches, lanterns)
+// stands on starts to give way and drops into the water a moment after first contact (cracks
+// spread, the floe shivers, it flushes warm and the lake creaks). The fuse is ~2 s at the start
+// and tightens to ~1.3 s by a minute in. Gone floes never come back, so the field shrinks until
+// one player is left dry. From 30 s a slow squeeze ellipse closes in around the pack as a safety
+// net so the round always ends (~45-75 s with 5-12 bots). A Norwegian shore (red cabins, storehouses on stilts, birches, lanterns)
 // frames the lake; the camera is a low arena shot from the +Z side so faces read.
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
@@ -15,11 +16,15 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
-const GRACE_SECS = 30; // early on the fuse is longer (up to +65%), easing to the full ~1.1 s by here
-const SQUEEZE_START = 10;
-const SQUEEZE_R0 = 17.5; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
-const SQUEEZE_RATE = 0.32; // ...shrinking by this many m/s...
-const SQUEEZE_MIN = 7; // ...down to this + 0.25 m per survivor
+const FUSE_START = 2.0; // fuse (s) of a floe touched at the start of the round...
+const FUSE_END = 1.3; // ...tightening to this (the user's "a second or so")...
+const FUSE_RAMP = 60; // ...by this many seconds in
+const SQUEEZE_START = 30;
+const SQUEEZE_R0 = 32; // half-width (m) of the ice kept around the pack at SQUEEZE_START (32 = the whole lake, whatever the pack's offset)...
+const SQUEEZE_RATE = 0.45; // ...shrinking by this many m/s...
+const SQUEEZE_MIN = 7; // ...down to this + 0.3 m per survivor
+const SQUEEZE_MAX_STEP = 0.9; // the ellipse never closes faster than this (m/s), even when the pack gets small
+const SQUEEZE_CENTRE_LAG = 0.6; // 1/s: how fast the ellipse centre follows the pack's centre
 
 function build(ctx: RoundContext): RoundInstance {
   const R = ctx.RAPIER;
@@ -148,6 +153,9 @@ function build(ctx: RoundContext): RoundInstance {
   let lastCreak = -9;
   const rumbleAt = new Map<string, number>();
   let aliveAtStart = ctx.players.length;
+  let sqD = 0;
+  let sqX = 0;
+  let sqZ = 0;
 
   const say = (text: string, dur = 2, force = false) => {
     if (!force && now < captionUntil) return;
@@ -195,10 +203,10 @@ function build(ctx: RoundContext): RoundInstance {
       now = time;
       if (started) {
         field.clearOccupancy();
-        const grace = 1 + 0.65 * THREE.MathUtils.clamp(1 - time / GRACE_SECS, 0, 1);
+        const fuse = FUSE_END + (FUSE_START - FUSE_END) * THREE.MathUtils.clamp(1 - time / FUSE_RAMP, 0, 1);
         for (const p of ctx.players) {
           if (p.status !== 'playing') continue;
-          const t = field.contact(p, grace);
+          const t = field.contact(p, fuse);
           if (!t) continue;
           // Little buzz on the phone while you stand on a floe that is already going.
           if (t.touched && t.damage < 0.8) {
@@ -241,13 +249,23 @@ function build(ctx: RoundContext): RoundInstance {
           cx += p.position.x;
           cz += p.position.z;
         }
-        if (n) field.setGroup(cx / n, cz / n);
-        // The lake closes in around the survivors' centre (wider than deep: it is a TV).
+        if (n) field.setGroup(cx / n, cz / n, n);
+        // The lake closes in around the survivors' centre (wider than deep: it is a TV). The
+        // ellipse only ever shrinks, at a capped speed, and its centre follows the pack smoothly,
+        // so a death or a lone runner never makes a whole swathe of ice go at once.
         if (n && time > SQUEEZE_START) {
           let d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
-          if (n <= 5) d = Math.min(d, 6 + 1.5 * n); // few left: pull them together so faces fill the screen
-          const flat = 0.62; // wider than deep: it is a TV
-          field.squeeze(cx / n, cz / n, d, d * flat);
+          if (n <= 4) d = Math.min(d, 6 + 1.8 * n); // few left: pull them together so faces fill the screen
+          if (sqD === 0) {
+            sqD = SQUEEZE_R0;
+            sqX = cx / n;
+            sqZ = cz / n;
+          }
+          sqD = Math.max(d, sqD - SQUEEZE_MAX_STEP * dt);
+          const k = Math.min(1, SQUEEZE_CENTRE_LAG * dt);
+          sqX += (cx / n - sqX) * k;
+          sqZ += (cz / n - sqZ) * k;
+          field.squeeze(sqX, sqZ, sqD, sqD * 0.62);
         }
       }
 

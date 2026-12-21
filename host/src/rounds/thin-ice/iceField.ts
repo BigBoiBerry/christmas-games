@@ -19,17 +19,23 @@ export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
 
 const OUTER_R = LAKE_R - 0.05; // floes stay inside this radius
-const SEP_MIN = 1.05; // site separation range: small (tight) .. large (roomy) regions of the lake
-const SEP_MAX = 1.7;
+const SEP_MIN = 0.86; // site separation range: small (tight) .. large (roomy) regions of the lake
+const SEP_MAX = 1.3;
 const SITE_DROP = 0.07; // sites removed so some cells stay open-water leads
-const MIN_AREA = 0.75; // floes smaller than this (m^2) are left as open water
-const MIN_INR = 0.3; // ...or narrower than this (inradius, m)
+const MIN_AREA = 0.55; // floes smaller than this (m^2) are left as open water
+const MIN_INR = 0.26; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
-export const FALL_DELAY = 1.1; // seconds from first touch until the floe gives way
+export const FALL_DELAY = 1.1; // default fuse (s) and base of the squeeze's fuse; the round passes the live fuse (2.0 -> 1.3 s) to contact()
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
 const STAGE2 = 0.5; // second warning stage (louder creak)
+const PANIC_PER_BOT = 28; // bots start slipping more when fewer than this many free floes per player remain
+const SLIP_BASE = 0.008; // chance per fresh floe that a bot dawdles one beat too long: 0.8%..3% depending on the bot
+const SLIP_SPAN = 0.022;
+const SLIP_FROM = 5; // bots start making mistakes this many seconds into the round...
+const SLIP_RAMP = 8; // ...reaching full rate after this many more
+const SLIP_PANIC = 5; // ...up to (1 + this) x the base slip chance when ice per player runs short
 
 export type TileState = 'solid' | 'sinking' | 'gone';
 
@@ -106,6 +112,13 @@ const hash = (s: string) => {
   let h = 7;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return h;
+};
+/** Well-mixed 0..1 value from a string and an index (deterministic per bot and floe). */
+const mix01 = (s: string, n: number) => {
+  let h = (hash(s) ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const easeIn = (t: number) => t * t;
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -358,6 +371,11 @@ export class IceField {
   private clock = 0;
   private frame = 0;
   private group = { x: 0, z: 0 };
+  private elapsed = 0;
+  private alive = 1;
+  private aliveMax = 1;
+  /** 0 = plenty of ice per player, 1 = hardly any (bots get sloppy). */
+  private panic = 0;
 
   constructor(deps: IceFieldDeps) {
     this.deps = deps;
@@ -645,10 +663,11 @@ export class IceField {
 
   /**
    * Touch-to-fall: every untouched floe under a grounded player's feet (or within a hair of its
-   * edge, since the capsule is round) is doomed. `grace` > 1 stretches its fuse (start of round).
+   * edge, since the capsule is round) is doomed with a fuse of `fuse` seconds (longer early in the
+   * round). A floe that is already doomed is never touched again: its fuse never restarts.
    * Returns the floe the player stands on, or null.
    */
-  contact(p: PlayerHandle, grace = 1): Tile | null {
+  contact(p: PlayerHandle, fuse = FALL_DELAY): Tile | null {
     if (!p.grounded) return null;
     const pos = p.position;
     if (pos.y > TILE_TOP + 0.55 || pos.y < TILE_TOP - 0.8) return null;
@@ -660,7 +679,7 @@ export class IceField {
       main ??= t;
       if (!t.touched) {
         t.touched = true;
-        t.fallTime = FALL_DELAY * grace;
+        t.fallTime = fuse;
       }
     }
     return main;
@@ -697,17 +716,20 @@ export class IceField {
   }
 
   /** Advance fuse/sink/melt animations. Returns the events that fired this step. */
-  step(dt: number, _time: number): TileEvent[] {
+  step(dt: number, time: number): TileEvent[] {
     this.clock += dt;
+    this.elapsed = time;
     const events: TileEvent[] = [];
     const melt = 0;
+    let free = 0;
     for (const t of this.tiles) {
       switch (t.state) {
         case 'solid': {
+          if (!t.touched && !this.outside(t, melt)) free++;
           if (!t.touched && this.outside(t, melt)) {
             // The melting rim cracks under the same warning as a touched floe.
             t.touched = true;
-            t.fallTime = FALL_DELAY * (1.1 + t.seed * 0.5);
+            t.fallTime = FALL_DELAY * (1.3 + t.seed * 0.6);
           }
           if (!t.touched) break;
           const before = t.damage;
@@ -738,6 +760,7 @@ export class IceField {
           break;
       }
     }
+    this.panic = Math.min(1, Math.max(0, (PANIC_PER_BOT - free / this.alive) / PANIC_PER_BOT));
     return events;
   }
 
@@ -756,9 +779,11 @@ export class IceField {
   }
 
   /** Where the living players are centred (bots stay near it so the camera keeps faces big). */
-  setGroup(x: number, z: number) {
+  setGroup(x: number, z: number, alive = 1) {
     this.group.x = x;
     this.group.z = z;
+    this.alive = Math.max(1, alive);
+    this.aliveMax = Math.max(this.aliveMax, this.alive);
   }
 
   private outside(t: Tile, _melt: number): boolean {
@@ -902,6 +927,29 @@ export class IceField {
     return out;
   }
 
+  /** Untouched solid floes reachable from `from` within `depth` neighbour steps (capped), excluding it. */
+  private room(from: Tile, depth: number, cap: number): number {
+    const seen = new Set<number>([from.i]);
+    let frontier = [from.i];
+    let n = 0;
+    for (let k = 0; k < depth && frontier.length && n < cap; k++) {
+      const next: number[] = [];
+      for (const i of frontier) {
+        for (const nb of this.tiles[i].neighbors) {
+          if (seen.has(nb)) continue;
+          seen.add(nb);
+          const t = this.tiles[nb];
+          if (t.state !== 'solid' || t.touched) continue;
+          if (this.squeezeBox && this.outside(t, 0)) continue;
+          n++;
+          next.push(nb);
+        }
+      }
+      frontier = next;
+    }
+    return n;
+  }
+
   /** Gap (m) between two floes' outlines. */
   private gapBetween(a: Tile, b: Tile): number {
     return polyDistance(a.poly, b.poly);
@@ -920,11 +968,19 @@ export class IceField {
     const mk = (t: Tile) => new THREE.Vector3(t.cx, TILE_TOP + 0.03, t.cz);
 
     const from = this.tileAt(pos.x, pos.z, 0.3);
-    // Careful-human dwell: stand on a fresh floe for a beat, hop on while the fuse still has room.
+    // Careful-human dwell: stand on a fresh floe for a beat, hop on while the fuse still has room
+    // (not as early as possible: that burns ice faster than any human would).
     if (from && from.state === 'solid' && p.grounded) {
-      const dwell = 0.38 + (hash(p.id as string) % 100) / 100 * 0.2; // fraction of the fuse
+      const h = hash(p.id as string);
+      const dwell = 0.6 + (h % 100) / 100 * 0.25; // fraction of the fuse spent before moving on
       const left = (1 - from.damage) * from.fallTime;
-      if (from.touched && from.damage < dwell && left > 0.6) {
+      // Everybody makes a mistake now and then (a bot's skill is fixed by its id): it stays put a
+      // beat too long and goes in with the floe. Spreads the eliminations out.
+      // Pressure (little ice per player left) makes everybody sloppier.
+      const slipP = (SLIP_BASE + mix01(p.id as string, -7) * SLIP_SPAN) * (1 + SLIP_PANIC * this.panic) * Math.min(1.25, Math.max(0.6, 8 / this.aliveMax)) * Math.min(1, Math.max(0, (this.elapsed - SLIP_FROM) / SLIP_RAMP));
+      const slip = from.touched && mix01(p.id as string, from.i) < slipP;
+      if (slip) return mk(from);
+      if (from.touched && !slip && from.damage < dwell && left > 0.5) {
         const c = this.targetCache.get(p.id as string);
         if (!c || c.tile === from.i || now >= c.until) return mk(from);
       }
@@ -963,7 +1019,8 @@ export class IceField {
       if (from && this.gapBetween(from, t) > 3.1) continue; // not jumpable
       let open = 0;
       for (const nb of t.neighbors) if (this.tiles[nb].state === 'solid' && !this.tiles[nb].touched) open++;
-      let score = -d * 0.55 + Math.min(open, 5) * 0.5 - t.occupants * 3 + t.seed * 0.5;
+      const room = this.room(t, 4, 36);
+      let score = -d * 0.55 + Math.min(open, 5) * 0.5 + Math.min(room, 36) * 0.16 - (room < 4 ? 6 : 0) - t.occupants * 3 + t.seed * 0.5;
       // Work the middle of the lake first and keep off the rim: the pack stays together (faces
       // in frame) and nobody digs themselves into a corner.
       score -= Math.max(0, Math.hypot(t.cx - this.group.x, t.cz - this.group.z) - 3.5) * 0.3;

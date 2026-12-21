@@ -29,6 +29,15 @@ function build(ctx: RoundContext): RoundInstance {
   // The collision floor stays level while overlapping snow caps soften the broken rim.
   mesh(new THREE.BoxGeometry(14, 4.4, 14), cliff, v(0, -2.2, 0));
   mesh(new THREE.BoxGeometry(14.15, 0.14, 14.15), snow, v(0, 0.03, 0));
+  const crags = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), cliff, 28);
+  const crag = new THREE.Object3D();
+  for (let i = 0; i < 28; i++) {
+    const side = Math.floor(i / 7), along = (i % 7 - 3) * 2;
+    crag.position.set(side < 2 ? (side ? 7 : -7) : along, -2.3, side < 2 ? along : (side === 2 ? -7 : 7));
+    crag.rotation.set(ctx.rng(), ctx.rng() * 3, ctx.rng()); crag.scale.set(1.15, 2.5, 1.15);
+    crag.updateMatrix(); crags.setMatrixAt(i, crag.matrix);
+  }
+  root.add(crags);
   physics.addStatic(R.ColliderDesc.cuboid(7, 2.2, 7), { position: v(0, -2.2, 0) });
   const slabs: { object: THREE.Object3D; x: number; z: number; at: number }[] = [];
   const rockGeo = new THREE.CylinderGeometry(1.43, 1.17, 4.4, 7);
@@ -80,7 +89,7 @@ function build(ctx: RoundContext): RoundInstance {
   const prop = (name: Parameters<typeof art.prop>[0], x: number, z: number, scale = 1, y = 0) => {
     void art.prop(name).then(o => { if (disposed) return; o.position.set(x, y, z); o.scale.setScalar(scale); root.add(o); }).catch(() => {});
   };
-  prop('stabbur', -17, -16, 1.15, -2); prop('red-cabin', 17, -17, 1.1, -2);
+  prop('stabbur', -27, -20, 1.15, -2); prop('red-cabin', 27, -20, 1.1, -2);
   prop('birch-tree', -11, -10, 0.8, -1); prop('pine-tree-snowy', 11, -11, 0.8, -1);
   prop('rock-snowy', -10, -7, 1, -2); prop('rock-snowy', 10, -7, 1, -2);
   prop('fence', -7, -10, 0.7, -0.8); prop('fence', 7, -10, 0.7, -0.8);
@@ -142,14 +151,19 @@ function build(ctx: RoundContext): RoundInstance {
   }
   renderGoats(0);
   return {
-    camera: { mode: 'arena', center: v(0, 0, 0), offset: v(0, 13, 19), fov: 38, minZoom: 1, maxZoom: 1.5 },
+    camera: { mode: 'fixed', position: v(0, 19, 25), lookAt: v(0, 0, 0), fov: 38 },
     killY: -5,
     getSpawnPoints(count: number): SpawnPoint[] { return Array.from({ length: count }, (_, i) => ({ position: v((i % 4 - 1.5) * 2, 0.2, (Math.floor(i / 4) - 1) * 2), yaw: Math.PI })); },
     botTarget(p: PlayerHandle) {
-      const imminent = waves.filter(w => now < w.start + 2.6).sort((a, b) => Math.abs(a.start - now) - Math.abs(b.start - now))[0];
-      if (!imminent) return v(THREE.MathUtils.clamp(p.position.x, -4, 4), 0, THREE.MathUtils.clamp(p.position.z, -4, 4));
-      const gap = THREE.MathUtils.clamp(imminent.gap, -5, 5);
-      return imminent.axis === 'x' ? v(THREE.MathUtils.clamp(p.position.x, -4, 4), 0, gap) : v(gap, 0, THREE.MathUtils.clamp(p.position.z, -4, 4));
+      // Give each bot its own roaming position; reacting to the exact gap made
+      // the entire herd of bots stack in a single perfectly safe spot.
+      const index = Math.max(0, ctx.players.indexOf(p));
+      const angle = index * Math.PI * 2 / Math.max(1, ctx.players.length) + Math.floor(now / 8) * 0.7;
+      const home = v(Math.cos(angle) * 4.2, 0, Math.sin(angle) * 4.2);
+      const imminent = waves.find(w => now < w.start && w.start - now < 0.8);
+      if (!imminent || index % 3 === 0) return home;
+      const gap = THREE.MathUtils.clamp(imminent.gap + (index % 3 - 1) * 0.85, -6, 6);
+      return imminent.axis === 'x' ? v(home.x, 0, gap) : v(gap, 0, home.z);
     },
     start() { started = true; },
     fixedUpdate(_dt, time) {

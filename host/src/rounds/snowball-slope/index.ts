@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
-import { at, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
+import { at, bridgeLane, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
+import { avalanche } from './avalanche';
 import { hazards } from './hazards';
-import { lodge } from './lodge';
+import { farms, village, villageProps } from './village';
 
 async function build(ctx: RoundContext): Promise<RoundInstance> {
   const view = scenery(ctx);
@@ -21,7 +22,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }
       const x = side * (edge + 2.2 + ctx.rng() * 4.3);
       const size = 0.8 + ctx.rng() * 1.3;
-      if (ravine || (side === -1 && Math.abs(s - (finish - 6)) < 5)) continue;
+      if (farms.some((u, i) => side === (i % 2 ? 1 : -1) && Math.abs(s - u) < 5)) continue;
+      if (ravine) continue;
       const base = 0;
       put('rod', 'wood', x, s, base, size * 0.18, size * 2, size * 0.18);
       for (let layer = 0; layer < 2; layer++) {
@@ -35,7 +37,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       const x = side * (6.6 + (i % 2) * 0.85);
       put('box', 'wrap', x, -3 + Math.floor(i / 2), 0.38, 0.77, 0.77, 0.77);
     }
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 21; i++) {
       const s = -50 + 24 * i;
       const h = 19 + ctx.rng() * 28;
       put('cone', 'frost', side * 36, s, -8, 22, h, 22, '#94add2');
@@ -43,9 +45,6 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
   put('box', 'snow', 0, -20, -1.04, 35, 2, 26);
-  lodge(put, 0, -12, 0);
-  lodge(put, -11, finish - 6, 1.4);
-  put('box', 'snow', -11, finish - 6, -0.65, 8.6, 4.1, 7.5);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 13; i++) {
       const x = side * (0.25 + 0.5 * i);
@@ -56,12 +55,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
 
-  const cabin = await ctx.art.prop('cabin');
-  cabin.position.copy(at(6.5, finish + 11));
-  cabin.scale.setScalar(1.8);
-  cabin.rotation.y = -0.5;
-  ctx.root.add(cabin);
-
+  const disposeVillage = await village(ctx, put);
   for (const s of gates) {
     put('box', 'felt-green', 0, s, 0.012, 13, 0.02, 0.65);
     put('box', 'glow-cold', 0, s, 0.025, 13, 0.02, 0.13);
@@ -69,25 +63,32 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       put('rod', 'gold', side * half, s, 1.55, 0.085, 3.1, 0.085);
       put('box', 'felt-green', side * (half - 0.68), s, 2.55, 1.35, 0.92, 0.09);
       for (const arm of [-1, 1]) {
-        put('box', 'frost', side * (half - 0.68) + arm * 0.2, s + 0.06, 2.54, 0.52, 0.12, 0.05, '#ffffff', 0, 0, arm * 0.65);
+        put('box', 'frost', side * (half - 0.68) + arm * 0.2, s - 0.06, 2.54, 0.52, 0.12, 0.05, '#ffffff', 0, 0, arm * 0.65);
       }
     }
   }
+  const drawAvalanche = avalanche(ctx, put);
   view.seal();
-  // Rail at face height: the camera focus stays on the pack, so zoom-to-fit can stay close
-  // enough to read faces. Core's `lead` leaves room for the obstacles ahead.
-  const rail = [at(0, -6, 0.9), at(0, 2, 0.9), at(0, finish + 4, 0.9)];
+  const rail = [at(0, -5, 0.9), at(0, finish + 9, 0.9)];
   const progress = new Map<PlayerHandle, number>();
   let nextSound = 0;
   let midway = false;
-  // Frequent quiet recovery points keep the pack in the shared camera window.
-  const saves = [12, 29, 46, 62, gates[0], 92, 110, 127, gates[1], 164, 179, 194, gates[2],
-    ...gaps.map(g => g + 14), gates[3], 296, 312, 328, 342];
+  // Save on solid snow either side of each bridge, never in a shortcut gap.
+  const saves: number[] = [];
+  let previous = 0;
+  const bridgeEnds = gaps.flatMap(s => [s - 0.5, s + span + 0.5]);
+  for (const end of [...gates, ...bridgeEnds, finish].sort((a, b) => a - b)) {
+    const steps = Math.max(1, Math.round((end - previous) / 10));
+    for (let i = 1; i < steps; i++) saves.push(previous + i * (end - previous) / steps);
+    saves.push(end);
+    previous = end;
+  }
   const line = [
     [0, 9], [2, 26], [-1, 44], [1.5, 60], [0, 73], [2.4, 84], [-2.4, 97], [2.4, 110],
     [-2.4, 123], [2.4, 136], [0, 146], [2, 160], [-2, 175], [2, 190], [-2, 205],
-    [2.8, 220], [2.8, 227], [2.8, 234], [-2.8, 241], [-2.8, 249], [-2.8, 255],
-    [2.8, 262], [2.8, 269], [2.8, 276], [0, 283], [-2.4, 300], [2, 316], [-2.4, 332], [0, finish + 2],
+    [2, 218], [2, 236], [-2, 254], [-2, 272], [2.8, 290], [2.8, 304],
+    [-2.8, 312], [-2.8, 325], [2.8, 333], [2.8, 346], [0, 351],
+    [-2.4, 365], [2, 379], [-2.4, 392], [0, finish + 2],
   ];
   return {
     getSpawnPoints(count) {
@@ -97,35 +98,33 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }));
     },
     camera: {
-      mode: 'rail', rail,
-      offset: new THREE.Vector3(0, 6.5, -11.5), fov: 52, window: 8, minZoom: 0.8,
+      mode: 'chase', rail,
+      chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 14 },
+      offset: new THREE.Vector3(0, 6.8, 11), fov: 33, lead: 4, minZoom: 1.45, maxZoom: 2.7,
     },
-    introFlyover: [at(-6, 383, 14), at(0, 361, 10), at(6, 290, 12), at(-5, 225, 10),
-      at(5, 160, 10), at(-4, 85, 8), at(0, 28, 13), at(0, 10, 7.5)],
+    introFlyover: [at(-6, finish + 20, 14), at(0, finish + 4, 10), at(6, 290, 12), at(-5, 225, 10),
+      at(5, 160, 10), at(-4, 85, 8), at(-10, 8, 10), at(-4, -18, 11), at(0, -14, 10)],
     botPath: line.map(([x, s]) => at(x, s)),
-    killY: -4,
+    killY: grade * finish - 3,
     fixedUpdate(_dt, time) {
       if (time <= 0) return;
       obstacles.step(time);
-      let lead = 0;
-      for (const p of ctx.players) if (p.status === 'playing') lead = Math.max(lead, -p.position.z);
       for (const p of ctx.players) {
         if (p.status !== 'playing') continue;
         const s = -p.position.z;
-        // A mild tailwind only outside the 18 m framing window. Preserve jump distances
-        // through the ravines and return to normal speed well before overtaking.
-        const tailwind = s > 212 && s < 281 ? 0 : 0.17 * THREE.MathUtils.smoothstep(lead - s, 18, 32);
-        p.setSpeedMultiplier(1 + tailwind);
         if (!midway && s > finish / 2) {
           midway = true;
-          ctx.fx.announce('Halfway! Watch the ice!', 2);
+          ctx.fx.announce('Halfway! Dodge the snowballs!', 2);
         }
         if (p.position.y < grade * s - 0.45 || Math.abs(p.position.x) > half) continue;
         const last = progress.get(p) ?? 0;
         const save = saves.findLast(u => u <= s);
         if (save === undefined || save <= last) continue;
         progress.set(p, save);
-        p.setCheckpoint(at(THREE.MathUtils.clamp(p.position.x, -4.8, 4.8), save, 0.14), 0);
+        // A missed shortcut must not respawn a stationary runner facing a gap.
+        const bridge = gaps.indexOf(save + 0.5);
+        const lane = bridge < 0 ? THREE.MathUtils.clamp(p.position.x, -4.8, 4.8) : bridgeLane(bridge);
+        p.setCheckpoint(at(lane, save, 0.14), 0);
         if (gates.includes(save) && time > nextSound) {
           nextSound = time + 1.4;
           ctx.audio.play('checkpoint', { volume: 0.6 });
@@ -134,21 +133,22 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       }
     },
     update(_dt, time) {
+      drawAvalanche(time);
       drawArch(time);
       obstacles.draw(time);
       view.flush();
     },
     dispose() {
-      for (const p of ctx.players) p.setSpeedMultiplier(1);
+      disposeVillage();
       view.dispose();
     },
   };
 }
 
 const round: RoundDefinition = {
-  id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: ['cabin'],
-  tagline: 'Race the avalanche to the summit!',
-  howTo: 'Stick DOWN to climb. Dodge the red lanes, JUMP the hammers and take the logs or leap for a boost!',
-  timeLimitSec: 100, create: build,
+  id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: villageProps,
+  tagline: 'Outrun the avalanche to the valley lodge!',
+  howTo: 'Hold UP to run downhill. Dodge red lanes, JUMP the hammers and cross on the logs.',
+  timeLimitSec: 90, create: build,
 };
 export default round;

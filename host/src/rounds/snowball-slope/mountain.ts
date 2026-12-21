@@ -2,17 +2,18 @@ import * as THREE from 'three';
 import type { MaterialName } from '../../art/types';
 import type { RoundContext } from '../types';
 
-// s is horizontal distance uphill. Local meshes use the inclined piste as their XZ plane.
-export const grade = 0.11;
+// s is horizontal distance downhill. Local meshes use the inclined piste as their XZ plane.
+export const grade = -0.06;
 export const pitch = Math.atan(grade);
 export const stretch = Math.hypot(1, grade);
 export const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
 export const at = (x: number, s: number, h = 0) => new THREE.Vector3(x, h, -s * stretch).applyQuaternion(tilt);
-export const finish = 350;
+export const finish = 400;
 export const half = 6.5;
-export const gaps = [222, 243, 264];
+export const gaps = [292, 313, 334];
 export const span = 11;
-export const gates = [74, 143, 212, 281];
+export const bridgeLane = (i: number) => i % 2 ? -2.8 : 2.8;
+export const gates = [74, 143, 212, 281, 355];
 export const ice = [151, 166, 181, 196];
 export const cannons = ice.map(s => s + 6);
 
@@ -24,6 +25,8 @@ type Batch = { mesh: THREE.InstancedMesh; count: number };
 export function scenery(ctx: RoundContext) {
   const group = new THREE.Group();
   group.quaternion.copy(tilt);
+  // Populate depth with the slope before the much larger environment ground.
+  group.renderOrder = -1;
   ctx.root.add(group);
   const geometries = {
     box: new THREE.BoxGeometry(),
@@ -33,6 +36,9 @@ export function scenery(ctx: RoundContext) {
     ball: new THREE.SphereGeometry(1, 24, 16),
     disc: new THREE.CircleGeometry(1, 20),
   };
+  // No triplanar bump or sparkle on the overlapping banks, spray and distant forest.
+  const powder = new THREE.MeshLambertMaterial({ color: '#f0f9ff' });
+  const needles = new THREE.MeshLambertMaterial({ color: '#227761' });
   const paints = new Map<Paint, THREE.Material>();
   const batches = new Map<string, Batch>();
   const stamp = new THREE.Object3D();
@@ -50,9 +56,13 @@ export function scenery(ctx: RoundContext) {
         paints.set(paint, material);
       }
       // Boxes carry the course markings and hazard warnings. Cones carry the forest.
-      const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 16 : 512;
+      const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 24 : 512;
+      if (shape === 'cone' && paint === 'pine') material = needles;
+      if (paint === 'snow' && (shape === 'orb' || shape === 'cone')) material = powder;
       const mesh = new THREE.InstancedMesh(geometries[shape], material, capacity);
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = material !== powder && material !== needles;
+      // Draw the distant ground and ice cliff faces after the banks and track.
+      if (key === 'boxfrost') mesh.renderOrder = 2;
       mesh.frustumCulled = false;
       group.add(mesh);
       batch = { mesh, count: 0 };
@@ -93,6 +103,8 @@ export function scenery(ctx: RoundContext) {
     }
   }
   function dispose() {
+    powder.dispose();
+    needles.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
   }
   return { put, seal, flush, dispose };
@@ -156,7 +168,7 @@ export function buildCourse(ctx: RoundContext, put: Put) {
   piste(from, gaps[0]);
   fence(7, gaps[0]);
   gaps.forEach((s, i) => {
-    const x = i % 2 ? -2.8 : 2.8;
+    const x = bridgeLane(i);
     // Faceted blue ice beneath each snow shelf makes the depth of the drop visible.
     for (const edge of [s - 1.2, s + span + 1.2]) {
       put('box', 'frost', 0, edge, -5.1, 12.95, 8, 2.4, '#5e91c7');
@@ -212,7 +224,7 @@ export function buildCourse(ctx: RoundContext, put: Put) {
   // The garland parts like a curtain before it would cross the camera's line of sight.
   let openAt = Infinity;
   return function drawArch(time: number) {
-    if (openAt === Infinity && ctx.players.some(p => -p.position.z > finish - 27)) openAt = time;
+    if (openAt === Infinity && ctx.players.some(p => -p.position.z > finish - 6)) openAt = time;
     const open = THREE.MathUtils.smoothstep(time - openAt, 0, 1.25);
     for (const side of [-1, 1]) {
       for (let i = 0; i <= 11; i++) {

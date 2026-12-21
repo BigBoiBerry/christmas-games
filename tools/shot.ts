@@ -118,9 +118,31 @@ async function waitReady(page: Page) {
   await page.waitForFunction(() => !!window.__game?.ready, undefined, { timeout: 180_000, polling: 250 });
 }
 
+// Everything we spawn, for cleanup from any path (success, failure, signal).
+let browser: Browser | null = null;
+let vite: ChildProcess | null = null;
+let cleanupRun: Promise<void> | null = null;
+
+/** Best-effort, idempotent teardown: close Playwright, then kill the vite tree. */
+function cleanup(): Promise<void> {
+  cleanupRun ??= (async () => {
+    try {
+      // browser.close() can hang if Chromium is wedged; don't take the exit down with it.
+      await Promise.race([
+        browser?.close(),
+        new Promise((r) => {
+          const t = setTimeout(r, 10_000);
+          t.unref();
+        }),
+      ]);
+    } catch { /* browser already gone */ }
+    if (vite) await killTree(vite);
+  })();
+  return cleanupRun;
+}
+
 async function main() {
-  const vite = await ensureVite();
-  let browser: Browser | null = null;
+  vite = await ensureVite();
   try {
     const [w, h] = String(args.size ?? '1920x1080').split('x').map(Number);
     const bench = args.bench ? Number(args.bench) : 0;
@@ -184,16 +206,7 @@ async function main() {
     }
   } finally {
     // Close the browser and kill the vite tree even when an error is thrown mid-run.
-    try {
-      await Promise.race([
-        browser?.close(),
-        new Promise((r) => {
-          const t = setTimeout(r, 10_000);
-          t.unref();
-        }),
-      ]);
-    } catch { /* browser already gone */ }
-    if (vite) await killTree(vite);
+    await cleanup();
   }
 }
 
@@ -281,10 +294,14 @@ async function runShow(page: Page, name: string) {
   console.warn('show did not reach the podium in time');
 }
 
-// Route signals through process.exit(): when Node dies by an unhandled signal, 'exit'
-// handlers are skipped and the detached vite process group would leak. exit() runs them.
-process.on('SIGINT', () => process.exit(130));
-process.on('SIGTERM', () => process.exit(143));
+// Signals must not orphan the browser or the detached vite group: default signal
+// death skips 'exit' handlers and this async cleanup. Clean up, then exit via
+// process.exit() so the synchronous 'exit' handler below still runs.
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
+  process.on(sig, () => {
+    void cleanup().finally(() => process.exit(code));
+  });
+}
 
 // Explicit exit codes: cleanup is finished by now, and any stray handle
 // (keep-alive socket, inherited pipe) must not keep the process alive.

@@ -397,7 +397,8 @@ async function browserChecks(): Promise<void> {
     );
 
     // -- prove the graph actually produces sound: play one isolated sfx and read master RMS
-    await page.waitForTimeout(1900);
+    // (long settle: the new 3 s avalanche / 2.3 s stampede one-shots must fully decay)
+    await page.waitForTimeout(3400);
     const baseRms = await maxRms(page, 120);
     check(baseRms < 0.01, `browser: expected near-silence before sfx, RMS was ${baseRms.toFixed(4)}`);
     await page.click('.sfx-btn[data-sfx="fanfare"]');

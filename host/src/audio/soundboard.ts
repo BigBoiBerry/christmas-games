@@ -141,7 +141,7 @@ for (const info of MUSIC_TRACK_INFO) {
   mood.textContent = info.mood;
   top.append(title, mood);
   const melody = document.createElement('span');
-  melody.className = 'carol';
+  melody.className = 'melody';
   melody.textContent = info.melody;
   const desc = document.createElement('span');
   desc.className = 'desc';

@@ -101,12 +101,12 @@ pickLine('first-finisher', { name: 'Ada', place: '1st place' });
 
 ## Dev soundboard + verification
 
-- Soundboard: run `VITE_PORT=5185 PORT=3015 npm run dev` and open
-  `http://localhost:5185/host/src/audio/soundboard.html` (or use Vite alone via
-  `VITE_PORT=5185 npx vite`). Has a button for every SFX and music track, master volume slider,
+- Soundboard: run `VITE_PORT=5257 PORT=3057 npm run dev` and open
+  `http://localhost:5257/host/src/audio/soundboard.html` (or use Vite alone via
+  `VITE_PORT=5257 npx vite`). Has a button for every SFX and music track, master volume slider,
   announcer preview, and an in-page "Verify all audio" action.
 - Automated check: `npx tsx host/src/audio/dev/check-audio.ts`
-  (`--no-browser` for static checks only). It starts Vite on `VITE_PORT` (default 5185) if needed,
+  (`--no-browser` for static checks only). It starts Vite on `VITE_PORT` (default 5257) if needed,
   drives the soundboard in headless Chromium, decodes every mapped file, plays every SFX/track,
   measures master-output RMS to prove audible signal, verifies the slider + announcer preview,
   checks licenses/captions/music defs, and writes `dev/soundboard-screenshot.png`.

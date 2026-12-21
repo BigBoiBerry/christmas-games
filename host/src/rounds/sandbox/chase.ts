@@ -60,10 +60,11 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   return {
     camera: {
       mode: 'chase', rail: [at(0, 0.9), at(finish + 3, 0.9)],
+      offset: at(12, 5), fov: 30, lead: 4, minZoom: 1.25, maxZoom: 3.2,
       chase: { speed: t => Math.min(6, 4.5 + t * 0.06) },
     },
     killY: -4,
-    botPath: [10, 23, 32, 37, 52, 66, 85, 90, 105, 120, 135, finish + 2].map(s => at(s)),
+    botPath: [at(finish + 2)],
     getSpawnPoints: n => Array.from({ length: n }, (_, i) => ({
       position: at(4 - 1.6 * Math.floor(i / 4), 0.03, (i % 4 - 1.5) * 2.4), yaw: 0,
     })),

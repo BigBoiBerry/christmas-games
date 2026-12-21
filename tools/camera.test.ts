@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { CameraDirector } from '../host/src/engine/camera';
 import { slopeCamera } from '../host/src/rounds/snowball-slope';
 import { at, stretch } from '../host/src/rounds/snowball-slope/mountain';
+import { climbView, courseRail, RAIL_LIFT, summitPath } from '../host/src/rounds/star-on-top/course';
 
 function frontCamera() {
   const camera = new CameraDirector(16 / 9);
@@ -187,4 +188,30 @@ test('downhill chase keeps the avalanche stripe below the runners at maximum sep
     const head = runner.clone().setY(runner.y + 1.45);
     assert(head.setX(0.7).project(camera.camera).x * 960 >= 49);
   }
+});
+
+test('summit rail stays behind the runner through the turn, a retry and the star', () => {
+  const camera = new CameraDirector(16 / 9);
+  const summit = summitPath();
+  camera.setRound({ mode: 'chase', ...climbView, rail: courseRail(summit), chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const end = chase.rail.total;
+  assert(chase.railPoint(end).setY(0).length() < 0.01);
+  const runner = { id: 'solo', position: new Vector3(), progress: end - 32 };
+  function move(s: number) {
+    runner.progress = s;
+    chase.railPoint(s, runner.position).y -= RAIL_LIFT;
+    chase.advance(1 / 60, 45, s);
+    camera.update(1 / 60, [runner]);
+    assert(camera.isVisible(runner.position, 0.95), 'feet at ' + s);
+    assert(camera.isVisible(runner.position.clone().add(new Vector3(0, 1.9, 0)), 0.95));
+    const tangent = chase.railPoint(s + 1).sub(chase.railPoint(s - 1)).setY(0).normalize();
+    assert(camera.forward.dot(tangent) > 0, 'course reversed at ' + s);
+  }
+  for (let s = end - 32; s < end - 2; s += 0.1) move(s);
+  const retry = chase.rail.project(summit[1]).s;
+  for (let i = 0; i < 45; i++) move(retry);
+  const start = camera.camera.position.clone();
+  for (let s = retry; s < end; s += 0.1) move(s);
+  assert(camera.camera.position.distanceTo(start) > 1, 'camera locked on the island');
 });

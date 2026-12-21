@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
 import { FogSea } from './catch';
 import {
-  courseRail, flyover, PATH_WIDTH, pathPoint, pathYaw, RailMap, summitPath, SUMMIT_Y, TIER_COUNT, TIER_LENGTH,
+  climbView, courseRail, flyover, PATH_WIDTH, pathPoint, pathYaw, RailMap, summitPath, SUMMIT_Y, TIER_COUNT, TIER_LENGTH,
   TIER_RISE, yawBetween,
 } from './course';
 import { addBackdrop, dressStations, dressTree } from './scenery';
@@ -59,9 +59,8 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const gustZones: GustZone[] = [];
   const bots: THREE.Vector3[] = [pathPoint(2.6, 0.13)];
   const summit = summitPath();
-  // The rail ends on the last ornament island. Runners in the air over the star disc then all measure as "at the end",
-  // instead of one wild jump dragging the catch line over everyone still on the ramp.
-  const rail = courseRail(summit.slice(0, 2));
+  // Core tracks each runner locally along the rail, including the last jump.
+  const rail = courseRail(summit);
   const railMap = new RailMap(rail);
   const stations: { at: THREE.Vector3; yaw: number }[] = [];
   const railDistance = (at: THREE.Vector3) => railMap.project(at); // same as core: raw feet position
@@ -540,7 +539,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
 
   return {
     camera: {
-      mode: 'chase', rail, offset: v(0, 8, 17), fov: 42, lead: 4, minZoom: 0.7, maxZoom: 2.4,
+      mode: 'chase', rail, ...climbView,
       chase: {
         // The cloud eases off on the last stretch: the ornament islands need a few calm seconds to cross.
         speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.15, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: 7, maxLead: 9 },

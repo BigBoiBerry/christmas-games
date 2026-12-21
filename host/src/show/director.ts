@@ -517,7 +517,10 @@ export class ShowDirector {
       this.winnerFx = 0;
       this.outroLen = this.D.finalOutro;
       rt.keepVisible(champ);
-      this.d.camera.spotlight(champ);
+      // Keep the climb's approach direction through the celebration. The
+      // rising cloud is below the disc, so there's no wall to shoot around.
+      this.d.camera.spotlight(champ, rt.def.id === 'star-on-top'
+        ? { offset: new THREE.Vector3(1.4, 2.6, 5.2) } : undefined);
       champ.visual.emote('celebrate');
       this.d.ui.announce(`${champ.profile.name} wins the star!`, this.outroLen - 0.6);
       return;

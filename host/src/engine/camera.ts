@@ -449,9 +449,16 @@ export class CameraDirector {
     // the rising sea fills the background so follow the last live runner.
     const lead = setup.lead ?? 3.5;
     const downhill = rail.pts.length === 2 && rail.pts[1].y < rail.pts[0].y;
-    const ahead = downhill ? Math.max(chase.progress, chase.setup.catchDistance ?? 8)
-      : Math.max(chase.progress, players.length ? tail : 0);
-    this.chaseAim = Math.min(rail.total, Math.max(this.chaseAim, ahead + lead));
+    if (downhill) {
+      this.chaseAim = Math.max(chase.progress, chase.setup.catchDistance ?? 8) + lead;
+    } else if (players.length) {
+      // A checkpoint retry can put the last runner several metres back on a
+      // bend. Follow them back around it without rewinding the catch clock.
+      const aim = Math.min(rail.total, tail + lead);
+      // Cut with a teleport rather than leaving the respawn off screen while easing.
+      if (this.chaseAim - aim > 2) this.snapNext = true;
+      this.chaseAim = aim;
+    }
     rail.at(this.chaseAim, this.focus);
     // Anticipate bends so the camera stays outside the spiral as the shot eases in.
     this.yaw += wrap(rail.yawAt(Math.min(rail.total, this.chaseAim + lead)) - this.yaw) * (this.snapNext ? 1 : smooth(5));

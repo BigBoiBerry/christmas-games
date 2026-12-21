@@ -11,7 +11,9 @@ export const SHOW_SLOTS: { id: string; title: string; kind: RoundKind }[] = [
   { id: 'thin-ice', title: 'Thin Ice', kind: 'survival' },
   { id: 'present-panic', title: 'Present Panic', kind: 'team' },
   { id: 'goat-stampede', title: 'Julebukk Stampede', kind: 'survival' },
-  { id: 'star-on-top', title: 'Star on Top', kind: 'final' }, // chase climb
+  { id: 'lighthouse-skerries', title: 'Lighthouse Signal', kind: 'survival' }, // keeper's beam picks the safe skerry
+  { id: 'blindleia', title: 'Blindleia', kind: 'final' }, // hidden-path crossing
+  // star-on-top: removed from the show (2026-12-21); still playable via ?round=star-on-top
   // workshop-rush: retired from the show (2026-12-21); still playable via ?round=workshop-rush
 ];
 

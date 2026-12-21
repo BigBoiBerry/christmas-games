@@ -3,7 +3,7 @@
 //
 // Sound only (no TTS here): the TV shows these captions and may pair them with sfx/music.
 
-export type AnnouncerRoundId = 'snowball-slope' | 'workshop-rush' | 'thin-ice' | 'present-panic' | 'troll-bowling' | 'goat-stampede' | 'star-on-top';
+export type AnnouncerRoundId = 'snowball-slope' | 'workshop-rush' | 'thin-ice' | 'present-panic' | 'troll-bowling' | 'goat-stampede' | 'star-on-top' | 'lighthouse-skerries' | 'blindleia';
 export type AnnouncerAwardId = 'most-tumbles' | 'speed-demon' | 'snow-angel' | 'team-player';
 
 export const ANNOUNCER_ROUND_IDS: readonly AnnouncerRoundId[] = [
@@ -14,6 +14,8 @@ export const ANNOUNCER_ROUND_IDS: readonly AnnouncerRoundId[] = [
   'troll-bowling',
   'goat-stampede',
   'star-on-top',
+  'lighthouse-skerries',
+  'blindleia',
 ] as const;
 
 export const ANNOUNCER_AWARD_IDS: readonly AnnouncerAwardId[] = ['most-tumbles', 'speed-demon', 'snow-angel', 'team-player'] as const;
@@ -152,6 +154,20 @@ export const ANNOUNCER_LINES: Record<AnnouncerCategory, readonly string[]> = {
     'Final round! Outclimb everyone and snatch that star for the win!',
     'The star on top is calling. Answer it faster than everyone else!',
     'Crown time! Climb the great tree, grab the star, and strike a pose.',
+  ],
+  'round-intro-lighthouse-skerries': [
+    'Out by Homborsund fyr! Watch the keeper\u2019s light — only that skerry stays dry!',
+    'The lighthouse beam picks one skerry. Everything else goes under. Swim? No thanks!',
+    'Follow the light, find the colour, get on the right rock before the sea does!',
+    'Homborsund fyr is signalling. Read the flag, then run like the tide is coming!',
+    'One beam, one safe skerry. Be on it — and maybe nudge a cousin off it.',
+  ],
+  'round-intro-blindleia': [
+    'The final! Somewhere in the Blindleia fog there is a safe path. Find it!',
+    'Step carefully: real stones light up, fake ones send you for a winter swim!',
+    'Blindleia — the hidden way home. Watch where others fall and learn fast!',
+    'Only one route crosses the fog. First to the far shore takes the crown!',
+    'Brave the blind channel! Every splash shows the others where NOT to step.',
   ],
   'round-intro-troll-bowling': [
     'A friendly troll is bowling on the dock. Do not be a skittle!',

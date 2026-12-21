@@ -10,6 +10,15 @@ Party-game *genre* (wobbly characters, chaotic obstacle races, survival and team
 **100% original**: our own levels, characters, names, art and look. Do not copy any existing
 game's levels, characters, art, sounds or UI. Characters are chibi 3D versions of the players.
 
+## Local theme (user decision 2026-12-21)
+
+Push the Norwegian theme towards the user's home coast: **Homborsund / Grimstad / Lillesand** (Sørlandet).
+Landmarks to use: Homborsund fyr (square concrete lighthouse tower against a white keeper's house on the
+skerry Store Grønningen, lit 1879), smooth granite skerries and the Blindleia skerry channel, Sørlandet
+white wooden houses (Grimstad/Lillesand centres), red sjøbuer (sea sheds), Fjære church (medieval stone
+church), Ibsenhuset (old pharmacy in Grimstad), Terje Vigen (Ibsen's rower, statue/brygge in Grimstad),
+Lillesand harbour, Saltholmen lighthouse. Winter + Christmas, English text.
+
 ## How it runs
 
 ```
@@ -101,7 +110,9 @@ spectators — maybe saboteurs). Keep scoring/participation logic behind that in
 | `thin-ice` | survival | `frozen-lake-dusk` | Big frozen lake, no island; any floe you touch falls ~1 s later; field shrinks |
 | `present-panic` | team | `village-night` | Presents fall from a sleigh; carry them to your team's sack; tackle to steal |
 | `goat-stampede` | survival | `mountain-farm` | Straw-goat herds charge across a hilltop farm in telegraphed waves; dodge or get knocked off |
-| `star-on-top` | final (chase) | `starry-night` | Chase climb up a giant tree; catch line rises behind you; first to grab the star wins the crown |
+| `lighthouse-skerries` | survival | `skerry-coast` | Homborsund fyr: the keeper's beam/flag picks ONE safe skerry by colour; all others sink into the sea; repeat, faster, fewer skerries |
+| `blindleia` | final | `skerry-coast` | Hidden-path crossing of the foggy Blindleia channel: real stones reveal and stay lit, fake ones sink you (respawn at start); first across wins the crown |
+| ~~`star-on-top`~~ | removed 2026-12-21 | | still loadable via ?round= |
 | ~~`workshop-rush`~~ | race | `workshop` | Retired from the show (left-behind problem) |
 
 ## Gameplay feel (core, character)

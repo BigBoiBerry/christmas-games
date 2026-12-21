@@ -72,7 +72,17 @@ export type PropName =
   | 'stave-church' // dark wooden stave church, backdrop scale ~14 m
   | 'rowboat' // small wooden boat, ~0.9 m
   | 'paper-star' // window advent star, ~0.6 m
-  | 'wooden-sign'; // signpost, ~1.6 m
+  | 'wooden-sign' // signpost, ~1.6 m
+  // add-only (2026-12-21, local Sørlandet theme: Homborsund / Grimstad / Lillesand):
+  | 'lighthouse' // Homborsund-fyr style: square ~20 m tower against the gable of a white keeper's house, red lantern room, beam origin at top
+  | 'white-house' // Sørlandet white wooden house, 2 storeys, dark roof, warm windows, ~8 m
+  | 'boathouse' // red sea-shed (sjøbu) on stone footing, ~5 m
+  | 'stone-church' // medieval grey stone church with small tower (Fjære style), backdrop ~12 m
+  | 'pharmacy-house' // old white corner house with green door and sign, Grimstad-pharmacy style, ~8 m
+  | 'skerry' // smooth rounded granite islet with snow patches, ~6 m wide, top at y≈1
+  | 'sailboat' // small wooden sailboat (snekke with mast), ~4 m long
+  | 'signal-flag'; // flag on a pole with a swappable coloured cloth, ~3 m
+
 
 export type EnvironmentPreset =
   | 'lobby' // cosy evening village square, warm lights
@@ -83,7 +93,11 @@ export type EnvironmentPreset =
   | 'starry-night' // dramatic final, northern lights (Star on Top)
   // add-only:
   | 'fjord-dock' // wooden dock on a fjord, steep snowy mountains, clear blue hour (Troll Bowling)
-  | 'mountain-farm'; // snowy mountain summer-farm in low winter sun (Julebukk Stampede)
+  | 'mountain-farm' // snowy mountain summer-farm in low winter sun (Julebukk Stampede)
+  // add-only (2026-12-21, Sørlandet coast):
+  | 'skerry-coast' // winter archipelago off Homborsund: open grey-blue sea, granite skerries, lighthouse beam, dusk
+  | 'white-town'; // Sørlandet harbour town at night: white wooden houses, harbour lights, snow (Grimstad/Lillesand)
+
 
 export interface EnvironmentHandle {
   /** Animate sky, snowfall etc. */

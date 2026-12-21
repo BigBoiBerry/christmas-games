@@ -292,6 +292,9 @@ export const PRESETS: Record<EnvironmentPreset, PresetConfig> = {
     scatter: { pines: 0.32, houses: 0.05, snowyPines: 1, windowColor: '#ffc070', windowGlow: 1.6, wallTints: ['#a3261c', '#a3261c', '#8c2a20', '#d9a441', '#6b4a32'], radius: 230, cell: 10, birches: 0.6, churchEvery: 0 },
     ground: { material: 'snow', tile: 6, drop: 10 },
   },
+  // Placeholders until the art workstream builds them (2026-12-21):
+  get 'skerry-coast'() { return PRESETS['fjord-dock']; },
+  get 'white-town'() { return PRESETS['village-night']; },
 };
 
 // ---- shared state set by the kit ------------------------------------------------------------

@@ -84,6 +84,15 @@ const CATALOGUE: Record<PropName, Source> = {
   rowboat: { build: N.buildRowboat, height: 0.9 },
   'paper-star': { build: N.buildPaperStar, height: 0.6 },
   'wooden-sign': { build: N.buildWoodenSign, height: 1.6 },
+  // Placeholders until the art workstream builds the Sørlandet props (2026-12-21):
+  lighthouse: { build: N.buildStaveChurch, height: 20 },
+  'white-house': { build: N.buildRedCabin, height: 8 },
+  boathouse: { build: N.buildRedCabin, height: 5 },
+  'stone-church': { build: N.buildStaveChurch, height: 12 },
+  'pharmacy-house': { build: N.buildRedCabin, height: 8 },
+  skerry: { build: N.buildCheeseWheel, height: 1 },
+  sailboat: { build: N.buildRowboat, height: 1.5 },
+  'signal-flag': { build: N.buildWoodenSign, height: 3 },
 };
 
 // ---- Kenney material ---------------------------------------------------------------------------

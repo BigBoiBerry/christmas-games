@@ -165,6 +165,29 @@ async function run(tv: Page) {
           rt.eliminate(rt.players[1]);
         });
         await late.getByText('Eliminated', { exact: true }).waitFor();
+        if (!values.rounds) {
+          // Leave a reserved, disconnected profile in the roster. The replacement
+          // only plays from the next round, and yields the seat on reconnect.
+          const url = late.url();
+          await late.goto('about:blank');
+          await tv.waitForFunction(() => !(window as any).__game.roster.players[1].profile.connected);
+          assert(await tv.evaluate(() => (window as any).__game.director.runtime.players.every((p: any) => !p.isBot)));
+          await tv.keyboard.press('n');
+          await advance(9);
+          assert(await tv.evaluate(() => {
+            const rt = (window as any).__game.director.runtime;
+            return rt.players.length === 2 && rt.players[1].isBot;
+          }));
+          await late.goto(url);
+          await tv.waitForFunction(() => (window as any).__game.roster.players[1].profile.connected);
+          await advance(6.7);
+          await tv.keyboard.press('n');
+          await advance(9);
+          assert(await tv.evaluate(() => {
+            const g = (window as any).__game;
+            return g.roster.players.length === 2 && g.director.runtime.players.every((p: any) => !p.isBot);
+          }));
+        }
       }
     }
     const sounds: string[] = await tv.evaluate(() => [...(window as any).__game.sounds]);
@@ -201,12 +224,14 @@ async function run(tv: Page) {
       return { id: g.director.runtime.def.id, chase: !!g.director.runtime.chase, kind: g.director.runtime.def.kind, track: g.director.runtime.audio.debug.desiredTrack,
         count: g.director.runtime.players.length, total: g.director.info?.total,
         bots: g.director.runtime.players.filter((p: any) => p.isBot && g.roster.localKind(p) === 'bot').length,
+        botFace: g.director.runtime.players.find((p: any) => p.isBot)?.profile.avatar.faceUrl,
         teamSizes: g.director.runtime.teams.map((team: any) => team.players.length) };
     });
     const humans = n || 1;
     const filler = expected === 'lobby' ? 0 : humans % 2;
     assert.equal(info.count, humans + filler);
     assert.equal(info.bots, filler);
+    if (n > 1 && filler) assert.equal(info.botFace, undefined, 'the only preset belongs to Snow');
     if (info.kind === 'team') assert.deepEqual(info.teamSizes, [info.count / 2, info.count / 2]);
     const expectedTrack = { lobby: 'lobby', 'round-results': 'results', standings: 'results', 'final-podium': 'podium' }[expected as string] ?? info.kind;
     assert.equal(info.track, expectedTrack);

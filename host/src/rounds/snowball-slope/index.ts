@@ -1,9 +1,19 @@
 import * as THREE from 'three';
-import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
+import type { CameraSetup, PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from '../types';
 import { at, bridgeLane, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
 import { avalanche } from './avalanche';
 import { hazards } from './hazards';
 import { farms, village, villageProps } from './village';
+
+export function slopeCamera(): CameraSetup {
+  const rail = [at(0, -5, 0.9), at(0, finish + 9, 0.9)];
+  return {
+    mode: 'chase', rail,
+    chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 14 },
+    // Shallow pitch and a longer lens keep the leader readable 18 m ahead of the stripe.
+    offset: new THREE.Vector3(0, 8, 22.05), fov: 25, lead: 3.65, minZoom: 1, maxZoom: 1.7,
+  };
+}
 
 async function build(ctx: RoundContext): Promise<RoundInstance> {
   const view = scenery(ctx);
@@ -69,7 +79,6 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   }
   const drawAvalanche = avalanche(ctx, put);
   view.seal();
-  const rail = [at(0, -5, 0.9), at(0, finish + 9, 0.9)];
   const progress = new Map<PlayerHandle, number>();
   let nextSound = 0;
   let midway = false;
@@ -97,11 +106,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
         position: at((i - (count - 1) / 2) * spacing, 0, 0.055), yaw: 0,
       }));
     },
-    camera: {
-      mode: 'chase', rail,
-      chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 14 },
-      offset: new THREE.Vector3(0, 6.8, 11), fov: 33, lead: 4, minZoom: 1.45, maxZoom: 2.7,
-    },
+    camera: slopeCamera(),
     introFlyover: [at(-6, finish + 20, 14), at(0, finish + 4, 10), at(6, 290, 12), at(-5, 225, 10),
       at(5, 160, 10), at(-4, 85, 8), at(-10, 8, 10), at(-4, -18, 11), at(0, -14, 10)],
     botPath: line.map(([x, s]) => at(x, s)),

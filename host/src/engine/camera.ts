@@ -84,7 +84,11 @@ export class Chase {
 
   /** One 60 Hz step. Leave room for hits and dives without considering other turns of a spiral. */
   track(position: THREE.Vector3, previous: number) {
-    return this.rail.project(position, previous - 0.6, previous + 1).s;
+    // Search far enough to see across a corner cut by a running jump.
+    // Limiting the search to one step traps the projection on the approach
+    // segment. Limit the resulting motion instead, still well shy of a lap.
+    const nearest = this.rail.project(position, previous - 6, previous + 6).s;
+    return THREE.MathUtils.clamp(nearest, previous - 0.6, previous + 1);
   }
 
   advance(dt: number, elapsed: number, leader: number) {
@@ -442,16 +446,32 @@ export class CameraDirector {
     const chase = this.chase!;
     const setup = this.setup!;
     const rail = chase.rail;
-    let tail = Infinity;
-    for (const p of players) tail = Math.min(tail, p.progress ?? rail.project(p.position).s);
-    // Frame from the last live runner. Empty track back to the catch line can
-    // slip below the screen, while the clock still sets the minimum scroll.
+    let tail = Infinity, front = 0;
+    for (const p of players) {
+      const s = p.progress ?? rail.project(p.position).s;
+      tail = Math.min(tail, s);
+      front = Math.max(front, s);
+    }
+    // On a straight descent the threat is a wall across the track. Anchor the
+    // shot to its visible edge, even before it starts moving. On the spiral
+    // the rising sea fills the background so follow the last live runner.
     const lead = setup.lead ?? 3.5;
-    const ahead = Math.max(chase.progress, players.length ? tail : 0);
-    this.chaseAim = Math.min(rail.total, Math.max(this.chaseAim, ahead + lead));
+    const downhill = rail.pts.length === 2 && rail.pts[1].y < rail.pts[0].y;
+    const spread = players.length && rail.pts.length > 2 ? Math.max(0, front - tail - 6) : 0;
+    if (downhill) {
+      this.chaseAim = Math.max(chase.progress, chase.setup.catchDistance ?? 8) + lead;
+    } else if (players.length) {
+      // As runners spread around a bend, aim nearer the middle of their
+      // arc. Otherwise the trunk and the next tier can hide the leaders.
+      const aim = Math.min(rail.total, tail + lead + spread * 0.5);
+      // Cut with a teleport rather than leaving the respawn off screen while easing.
+      if (this.chaseAim - aim > 2) this.snapNext = true;
+      this.chaseAim = aim;
+    }
     rail.at(this.chaseAim, this.focus);
     // Anticipate bends so the camera stays outside the spiral as the shot eases in.
-    this.yaw += wrap(rail.yawAt(Math.min(rail.total, this.chaseAim + lead)) - this.yaw) * (this.snapNext ? 1 : smooth(5));
+    const heading = rail.yawAt(Math.min(rail.total, this.chaseAim + lead + spread * 0.15));
+    this.yaw += wrap(heading - this.yaw) * (this.snapNext ? 1 : smooth(5));
     const offset = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
     const min = setup.minZoom ?? 0.8, max = setup.maxZoom ?? 2.3;
     this.smoothZoom(this.fitZoom(this.focus, offset, players, min, max, 1.4), dt);

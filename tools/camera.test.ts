@@ -1,7 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { CameraDirector } from '../host/src/engine/camera';
+import { slopeCamera } from '../host/src/rounds/snowball-slope';
+import { at, stretch } from '../host/src/rounds/snowball-slope/mountain';
+import { climbView, courseRail, RAIL_LIFT, summitPath } from '../host/src/rounds/star-on-top/course';
 
 function frontCamera() {
   const camera = new CameraDirector(16 / 9);
@@ -168,4 +171,79 @@ test('fixed survival shot keeps the front rim and back row readable', () => {
   assert(camera.isVisible(new Vector3(9, 0, 9), 1));
   const back = new Vector3(0.7, 1.45, -4.2).project(camera.camera);
   assert(back.x * 960 >= 45);
+});
+
+test('downhill chase keeps the avalanche stripe below the runners at maximum separation', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound(slopeCamera());
+  const chase = camera.chase!;
+  for (let i = 0; i < 300; i++) {
+    const lead = 40 + i * 7 / 60;
+    chase.advance(1 / 60, 6 + i / 60, lead);
+    const front = chase.catchLine / stretch - 5;
+    const runner = at(0, front + 18 / stretch);
+    camera.update(1 / 60, [{ id: 'lead', position: runner }]);
+    const stripe = at(0, front, 0.1).project(camera.camera);
+    assert(stripe.y > -0.93 && stripe.y < -0.65, 'stripe at ' + stripe.y);
+    const head = runner.clone().setY(runner.y + 1.45);
+    assert(head.setX(0.7).project(camera.camera).x * 960 >= 49);
+  }
+});
+
+test('summit rail stays behind the runner through the turn, a retry and the star', () => {
+  const camera = new CameraDirector(16 / 9);
+  const summit = summitPath();
+  camera.setRound({ mode: 'chase', ...climbView, rail: courseRail(summit), chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const end = chase.rail.total;
+  assert(chase.railPoint(end).setY(0).length() < 0.01);
+  const runner = { id: 'solo', position: new Vector3(), progress: end - 32 };
+  function move(s: number) {
+    runner.progress = s;
+    chase.railPoint(s, runner.position).y -= RAIL_LIFT;
+    chase.advance(1 / 60, 45, s);
+    camera.update(1 / 60, [runner]);
+    assert(camera.isVisible(runner.position, 0.95), 'feet at ' + s);
+    assert(camera.isVisible(runner.position.clone().add(new Vector3(0, 1.9, 0)), 0.95));
+    const tangent = chase.railPoint(s + 1).sub(chase.railPoint(s - 1)).setY(0).normalize();
+    assert(camera.forward.dot(tangent) > 0, 'course reversed at ' + s);
+  }
+  for (let s = end - 32; s < end - 2; s += 0.1) move(s);
+  const retry = chase.rail.project(summit[1]).s;
+  for (let i = 0; i < 45; i++) move(retry);
+  const start = camera.camera.position.clone();
+  for (let s = retry; s < end; s += 0.1) move(s);
+  assert(camera.camera.position.distanceTo(start) > 1, 'camera locked on the island');
+});
+
+test('cutting the inside of the ornament turn does not lock progress on the launch ramp', () => {
+  const camera = new CameraDirector(16 / 9);
+  const summit = summitPath();
+  camera.setRound({ mode: 'chase', ...climbView, rail: courseRail(summit), chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const inside = summit[0].clone().lerp(summit[1], 0.5).add(new Vector3(2, 0, -1));
+  let progress = chase.rail.total - 13;
+  for (let frame = 0; frame < 15; frame++) progress = chase.track(inside, progress);
+  assert(Math.abs(progress - chase.rail.project(inside).s) < 0.01);
+});
+
+test('a spread pack has sightlines past the trunk on the upper turns', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound({ mode: 'chase', ...climbView, rail: courseRail(summitPath()), chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const origin = new Vector3();
+  for (let s = 200; s < 260; s += 0.1) {
+    const pack = Array.from({ length: 12 }, (_, i) => {
+      const progress = s + i * 18 / 11;
+      const position = chase.railPoint(progress);
+      position.y -= RAIL_LIFT;
+      return { id: String(i), progress, position };
+    });
+    camera.update(1 / 60, pack);
+    for (const p of pack) {
+      assert(camera.isVisible(p.position, 1));
+      const sightline = new Line3(camera.camera.position.clone().setY(0), p.position.clone().setY(0));
+      assert(sightline.closestPointToPoint(origin, true, new Vector3()).length() > 2.1, 'trunk at ' + s);
+    }
+  }
 });

@@ -10,9 +10,13 @@ export const TREE_RADIUS = 11.4;
 
 const START_RADIUS = 15;
 const TAPER = 0.0409;
+// Leave room around the trunk for a continuous turn into the summit.
+const TOP_RADIUS = 8;
+const TAPER_END = (START_RADIUS - TOP_RADIUS) / TAPER;
 
 export function pathAngle(distance: number) {
-  return START_ANGLE - Math.log(1 - distance * TAPER / START_RADIUS) / TAPER;
+  const tapered = Math.min(distance, TAPER_END);
+  return START_ANGLE - Math.log(1 - tapered * TAPER / START_RADIUS) / TAPER + (distance - tapered) / TOP_RADIUS;
 }
 
 export function polar(angle: number, radius: number, y: number) {
@@ -20,7 +24,7 @@ export function polar(angle: number, radius: number, y: number) {
 }
 
 export function pathPoint(distance: number, height: number, radialOffset = 0) {
-  return polar(pathAngle(distance), START_RADIUS - distance * TAPER + radialOffset, height);
+  return polar(pathAngle(distance), Math.max(TOP_RADIUS, START_RADIUS - distance * TAPER) + radialOffset, height);
 }
 
 export function yawBetween(from: THREE.Vector3, to: THREE.Vector3) {
@@ -33,20 +37,19 @@ export function pathYaw(distance: number) {
 
 /** Face height above the floor: the chase rail runs here so zoom-to-fit frames faces, not feet. */
 export const RAIL_LIFT = 0.9;
+export const climbView = {
+  offset: new THREE.Vector3(0, 10.5, 16), fov: 42, lead: 2.4, minZoom: 0.7, maxZoom: 2.4,
+};
 
 export function courseRail(summit: THREE.Vector3[], lift = RAIL_LIFT) {
-  // The last turns of the spiral are tight (radius 4 m) and the star disc sits right next to them, so a
-  // face-height rail would make core's nearest-point progress jump back a turn for runners at the summit.
-  // Bring the rail down to the floor there.
   const end = TIER_COUNT * TIER_LENGTH;
-  const liftAt = (d: number) => THREE.MathUtils.lerp(lift, 0.15, THREE.MathUtils.smoothstep(d, end - 40, end - 6));
   const points = [pathPoint(-2.8, lift)];
   for (let i = 0; i <= end; i += 2) {
-    points.push(pathPoint(i, i * TIER_RISE / TIER_LENGTH + liftAt(i)));
+    points.push(pathPoint(i, i * TIER_RISE / TIER_LENGTH + lift));
   }
   let previous = points[points.length - 1];
   for (const target of summit) {
-    const to = target.clone().setY(target.y + 0.15);
+    const to = target.clone().setY(target.y + lift);
     const steps = Math.max(1, Math.ceil(previous.distanceTo(to) / 1.5));
     for (let i = 1; i <= steps; i++) points.push(previous.clone().lerp(to, i / steps));
     previous = to;
@@ -92,9 +95,11 @@ export function summitPath() {
   const length = TIER_COUNT * TIER_LENGTH;
   const angle = pathAngle(length);
   const baseY = TIER_COUNT * TIER_RISE;
-  const p1 = polar(angle - 0.55, 5.35, baseY + 0.65);
-  const p2 = polar(angle - 1.35, 5.2, baseY + 1.35);
-  const rim = polar(angle - 1.35, 1.75, SUMMIT_Y);
+  // Keep turning the same way as the climb. The old backwards leg sent
+  // the camera through a hairpin before runners even reached the ramp.
+  const p1 = polar(angle + 0.62, TOP_RADIUS, baseY + 0.75);
+  const p2 = polar(angle + 1.08, 5.5, baseY + 1.55);
+  const rim = polar(angle + 1.08, 1.75, SUMMIT_Y);
   const center = new THREE.Vector3(0, SUMMIT_Y, 0);
   return [p1, p2, rim, center];
 }

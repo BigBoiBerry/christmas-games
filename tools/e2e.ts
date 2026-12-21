@@ -114,6 +114,12 @@ async function run(tv: Page) {
     await phone.tap('[data-emote=dance]');
     await tv.waitForFunction(() => (window as any).__game.lastEmote === 'dance');
     await start();
+    // Solo show gets the free family face. A late human takes that seat next round.
+    assert(await tv.evaluate(() => {
+      const g = (window as any).__game;
+      const bot = g.director.runtime.players[1];
+      return bot?.isBot && g.roster.localKind(bot) === 'bot' && bot.profile.avatar.faceUrl?.startsWith('/presets/');
+    }));
     await advance(6.7);
     await phone.waitForSelector('.pad');
     // First run is a controlled plugin/phone smoke test, separate from the
@@ -127,7 +133,8 @@ async function run(tv: Page) {
       const p = (window as any).__game.director.runtime.players[0];
       p.teleport(p.position.clone().setY(p.position.y + 4));
     });
-    await advance(1.5);
+    // Land before the pacing bot pulls the catch line over the spawn checkpoint.
+    await advance(0.9);
     await tv.evaluate(() => {
       const rt = (window as any).__game.director.runtime;
       const p = rt.players[0];
@@ -149,11 +156,38 @@ async function run(tv: Page) {
       if (await phase() === 'round-intro') {
         await advance(6.7);
         await late.waitForSelector('.pad');
+        assert(await tv.evaluate(() => {
+          const g = (window as any).__game;
+          return g.roster.players.length === 2 && g.director.runtime.players.every((p: any) => !p.isBot);
+        }));
         await tv.evaluate(() => {
           const rt = (window as any).__game.director.runtime;
           rt.eliminate(rt.players[1]);
         });
         await late.getByText('Eliminated', { exact: true }).waitFor();
+        if (!values.rounds) {
+          // Leave a reserved, disconnected profile in the roster. The replacement
+          // only plays from the next round, and yields the seat on reconnect.
+          const url = late.url();
+          await late.goto('about:blank');
+          await tv.waitForFunction(() => !(window as any).__game.roster.players[1].profile.connected);
+          assert(await tv.evaluate(() => (window as any).__game.director.runtime.players.every((p: any) => !p.isBot)));
+          await tv.keyboard.press('n');
+          await advance(9);
+          assert(await tv.evaluate(() => {
+            const rt = (window as any).__game.director.runtime;
+            return rt.players.length === 2 && rt.players[1].isBot;
+          }));
+          await late.goto(url);
+          await tv.waitForFunction(() => (window as any).__game.roster.players[1].profile.connected);
+          await advance(6.7);
+          await tv.keyboard.press('n');
+          await advance(9);
+          assert(await tv.evaluate(() => {
+            const g = (window as any).__game;
+            return g.roster.players.length === 2 && g.director.runtime.players.every((p: any) => !p.isBot);
+          }));
+        }
       }
     }
     const sounds: string[] = await tv.evaluate(() => [...(window as any).__game.sounds]);
@@ -188,9 +222,17 @@ async function run(tv: Page) {
     const info = await tv.evaluate(() => {
       const g = (window as any).__game;
       return { id: g.director.runtime.def.id, chase: !!g.director.runtime.chase, kind: g.director.runtime.def.kind, track: g.director.runtime.audio.debug.desiredTrack,
-        count: g.director.runtime.players.length, total: g.director.info?.total };
+        count: g.director.runtime.players.length, total: g.director.info?.total,
+        bots: g.director.runtime.players.filter((p: any) => p.isBot && g.roster.localKind(p) === 'bot').length,
+        botFace: g.director.runtime.players.find((p: any) => p.isBot)?.profile.avatar.faceUrl,
+        teamSizes: g.director.runtime.teams.map((team: any) => team.players.length) };
     });
-    assert.equal(info.count, n || 1);
+    const humans = n || 1;
+    const filler = expected === 'lobby' ? 0 : humans % 2;
+    assert.equal(info.count, humans + filler);
+    assert.equal(info.bots, filler);
+    if (n > 1 && filler) assert.equal(info.botFace, undefined, 'the only preset belongs to Snow');
+    if (info.kind === 'team') assert.deepEqual(info.teamSizes, [info.count / 2, info.count / 2]);
     const expectedTrack = { lobby: 'lobby', 'round-results': 'results', standings: 'results', 'final-podium': 'podium' }[expected as string] ?? info.kind;
     assert.equal(info.track, expectedTrack);
     if (phone) {

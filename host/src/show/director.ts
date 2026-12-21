@@ -340,6 +340,7 @@ export class ShowDirector {
     this.info = null;
     this.ending = false;
     this.disposeRuntime();
+    this.d.roster.balance([]);
     this.d.ui.hideHud();
     this.d.ui.clearScreen();
     this.d.ui.clearCaptions();
@@ -395,9 +396,13 @@ export class ShowDirector {
     const isFinal = def.kind === 'final' || (i === total - 1 && total > 1);
     // Participants (format decides), the rest spectate.
     for (const p of this.players) if (!this.standings.has(p.id)) this.standings.set(p.id, newStanding(p.id));
-    const available = this.players.filter(p => p.profile.connected).slice(0, 12);
+    const available = this.d.roster.entrants();
     if (!available.length && !this.d.params.round) return this.enterLobby();
-    const ids = this.d.format.participants(i, total, available.map((p) => p.id), this.standings);
+    this.disposeRuntime();
+    const selected = this.d.format.participants(i, total, available.map((p) => p.id), this.standings);
+    // ?round= is the single-round test harness and must preserve explicit bot counts.
+    const ids = this.d.params.round ? selected : this.d.roster.balance(selected);
+    for (const id of ids) if (!this.standings.has(id)) this.standings.set(id, newStanding(id));
     const participants = this.players.filter((p) => ids.includes(p.id));
     for (const p of this.players) {
       p.team = null;
@@ -408,7 +413,6 @@ export class ShowDirector {
       const n = def.teamCount?.(participants.length) ?? 2;
       teams = assignTeams(participants, n, this.standings, deriveRng(this.d.params.seed, `teams${i}`));
     }
-    this.disposeRuntime();
     this.d.ui.clearScreen();
     this.d.ui.hideHud();
     const rt = new RoundRuntime(def, participants, this.svc, { teams });
@@ -513,7 +517,10 @@ export class ShowDirector {
       this.winnerFx = 0;
       this.outroLen = this.D.finalOutro;
       rt.keepVisible(champ);
-      this.d.camera.spotlight(champ);
+      // Keep the climb's approach direction through the celebration. The
+      // rising cloud is below the disc, so there's no wall to shoot around.
+      this.d.camera.spotlight(champ, rt.def.id === 'star-on-top'
+        ? { offset: new THREE.Vector3(1.4, 2.6, 5.2) } : undefined);
       champ.visual.emote('celebrate');
       this.d.ui.announce(`${champ.profile.name} wins the star!`, this.outroLen - 0.6);
       return;

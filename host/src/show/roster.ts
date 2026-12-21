@@ -1,13 +1,14 @@
 // Everyone in the show: network phones, keyboard players and test bots, each with a persistent
 // PlayerController + character visual.
 import * as THREE from 'three';
-import { PLAYER_COLORS, type AvatarPreset, type PlayerProfile } from '../../../shared/protocol';
+import { MAX_PLAYERS, PLAYER_COLORS, type AvatarPreset, type PlayerProfile } from '../../../shared/protocol';
 import { createCharacterVisual } from '../character';
 import { PlayerController } from '../player/controller';
 import { BotBrain } from '../player/bot';
 import { KEYMAP_P1, KEYMAP_P2, KeyboardInput, NetInput } from '../player/input';
 import { deriveRng } from '../engine/rng';
 
+const FILLER_ID = 'bot-filler';
 const BOT_NAMES = ['Tinsel', 'Sprout', 'Nutmeg', 'Pudding', 'Jingles', 'Biscuit', 'Clove', 'Sprocket', 'Mistle', 'Pepper', 'Juniper', 'Fudge'];
 
 // The generator supplies a usable selfie cutout even on a failed model call.
@@ -124,7 +125,7 @@ export class Roster {
 
   // ---- local players --------------------------------------------------------------------
   private freeColor(): { color: string; index: number } {
-    const used = new Set(this.players.map((p) => p.profile.colorIndex));
+    const used = new Set(this.players.filter(p => p.profile.connected).map((p) => p.profile.colorIndex));
     for (let i = PLAYER_COLORS.length - 1; i >= 0; i--) if (!used.has(i)) return { color: PLAYER_COLORS[i], index: i };
     const i = this.players.length % PLAYER_COLORS.length;
     return { color: PLAYER_COLORS[i], index: i };
@@ -158,33 +159,53 @@ export class Roster {
     this.presets = presets;
     let changed = false;
     for (const p of this.players) {
-      if (!p.isBot || p.profile.avatar.faceUrl || p.profile.avatar.headModelUrl) continue;
+      if (!p.isBot) continue;
+      const face = p.profile.avatar.faceUrl;
+      // A phone may have claimed the bot's borrowed face since the last snapshot.
+      if (face && presets.some(preset => !preset.claimedBy && preset.avatar.faceUrl === face)) continue;
       const preset = this.nextBotPreset();
-      if (!preset) break;
+      if (!preset && !face) continue;
       // Replace the profile so an in-flight createCharacterVisual can detect the change too.
-      p.profile = { ...p.profile, avatar: { ...preset.avatar } };
+      p.profile = { ...p.profile, avatar: preset ? { ...preset.avatar } : { status: 'none' } };
       p.visual?.setAvatar(p.profile.avatar).catch(e => console.warn('setAvatar failed', e));
       changed = true;
     }
     if (changed) this.onChanged?.();
   }
 
+  private addBot(k: number, filler = false) {
+    const c = this.freeColor();
+    const preset = this.nextBotPreset();
+    const profile: PlayerProfile = {
+      id: filler ? FILLER_ID : `bot-${k + 1}`,
+      name: BOT_NAMES[k % BOT_NAMES.length] + (filler ? ' (Bot)' : ''),
+      color: c.color,
+      colorIndex: c.index,
+      avatar: preset ? { ...preset.avatar } : { status: 'none' },
+      connected: true,
+    };
+    const p = new PlayerController(profile, new BotBrain(deriveRng(this.seed, `bot${k}`)), true);
+    this.add(p, 'bot');
+    return p;
+  }
+
   addBots(n: number) {
-    const existing = this.players.filter((p) => this.local.get(p.id) === 'bot').length;
-    for (let i = 0; i < n && this.players.length < 12; i++) {
-      const k = existing + i;
-      const c = this.freeColor();
-      const preset = this.nextBotPreset();
-      const profile: PlayerProfile = {
-        id: `bot-${k + 1}`,
-        name: BOT_NAMES[k % BOT_NAMES.length],
-        color: c.color,
-        colorIndex: c.index,
-        avatar: preset ? { ...preset.avatar } : { status: 'none' },
-        connected: true,
-      };
-      const p = new PlayerController(profile, new BotBrain(deriveRng(this.seed, `bot${k}`)), true);
-      this.add(p, 'bot');
+    const existing = this.players.filter(p => p.isBot).length;
+    for (let i = 0; i < n && this.players.length < MAX_PLAYERS; i++) this.addBot(existing + i);
+  }
+
+  /** Reserve the full field for real entrants, including late joins and returning phones. */
+  entrants() {
+    return this.players.filter(p => p.id !== FILLER_ID && p.profile.connected).slice(0, MAX_PLAYERS);
+  }
+
+  /** Only at round boundaries. Keep the same bot (and its points) while needed. */
+  balance(ids: string[]) {
+    if (ids.length % 2 === 0) {
+      this.remove(FILLER_ID);
+      return ids;
     }
+    const filler = this.get(FILLER_ID) ?? this.addBot(this.players.filter(p => p.isBot).length, true);
+    return [...ids, filler.id];
   }
 }

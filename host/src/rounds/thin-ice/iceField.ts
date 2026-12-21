@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 16; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 19; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
@@ -26,7 +26,7 @@ const MIN_AREA = 0.75; // floes smaller than this (m^2) are left as open water
 const MIN_INR = 0.3; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
-export const FALL_DELAY = 1.0; // seconds from first touch until the floe gives way
+export const FALL_DELAY = 1.2; // seconds from first touch until the floe gives way
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
 const STAGE2 = 0.5; // second warning stage (louder creak)
@@ -353,8 +353,7 @@ export class IceField {
   private readonly iceMat: THREE.Material;
   private readonly colliders = new Map<number, RAPIER.Collider>();
   private readonly deps: IceFieldDeps;
-  /** Melt radius (tiles outside are going under for good). Infinity = no melting yet. */
-  private meltRadius = Infinity;
+  private squeezeBox: { cx: number; cz: number; rx: number; rz: number } | null = null;
   private readonly targetCache = new Map<string, { tile: number; until: number }>();
   private clock = 0;
   private frame = 0;
@@ -653,7 +652,7 @@ export class IceField {
     const pos = p.position;
     if (pos.y > TILE_TOP + 0.55 || pos.y < TILE_TOP - 0.8) return null;
     let main: Tile | null = null;
-    const hit = this.pickAll(pos.x, pos.z, 0.14);
+    const hit = this.pickAll(pos.x, pos.z, 0.08);
     for (const t of hit) {
       if (t.state !== 'solid') continue;
       t.occupants++;
@@ -700,11 +699,11 @@ export class IceField {
   step(dt: number, _time: number): TileEvent[] {
     this.clock += dt;
     const events: TileEvent[] = [];
-    const melt = this.meltRadius;
+    const melt = 0;
     for (const t of this.tiles) {
       switch (t.state) {
         case 'solid': {
-          if (!t.touched && t.dist > melt) {
+          if (!t.touched && this.outside(t, melt)) {
             // The melting rim cracks under the same warning as a touched floe.
             t.touched = true;
             t.fallTime = FALL_DELAY * (1.1 + t.seed * 0.5);
@@ -746,13 +745,21 @@ export class IceField {
     if (c) c.setEnabled(on);
   }
 
-  /** Start melting everything outside `radius`. */
-  meltTo(radius: number) {
-    this.meltRadius = radius;
+  /**
+   * Squeeze the lake around the pack: untouched floes outside an ellipse (half-width `rx`, half-depth
+   * `rz`) centred on (cx, cz) start to crack like touched ones. Keeps the survivors together so
+   * the TV camera can keep zooming in on their faces.
+   */
+  squeeze(cx: number, cz: number, rx: number, rz: number) {
+    this.squeezeBox = { cx, cz, rx, rz };
   }
 
-  get melting() {
-    return this.meltRadius !== Infinity;
+  private outside(t: Tile, _melt: number): boolean {
+    const b = this.squeezeBox;
+    if (!b) return false;
+    const dx = (t.cx - b.cx) / b.rx;
+    const dz = (t.cz - b.cz) / b.rz;
+    return dx * dx + dz * dz > 1;
   }
 
   /** Rewrite floe vertices, colours and crack decals. Cheap enough to run every frame. */
@@ -949,11 +956,11 @@ export class IceField {
       if (from && this.gapBetween(from, t) > 3.1) continue; // not jumpable
       let open = 0;
       for (const nb of t.neighbors) if (this.tiles[nb].state === 'solid' && !this.tiles[nb].touched) open++;
-      let score = -d * 0.35 + Math.min(open, 5) * 0.5 - t.occupants * 3 + t.seed * 0.5;
+      let score = -d * 0.55 + Math.min(open, 5) * 0.5 - t.occupants * 3 + t.seed * 0.5;
       // Work the middle of the lake first and keep off the rim: the pack stays together (faces
       // in frame) and nobody digs themselves into a corner.
       score -= Math.max(0, t.dist - 5) * 0.32;
-      if (t.dist > this.meltRadius - 1.5) score -= 20;
+      if (this.squeezeBox && this.outside(t, 0)) score -= 20;
       for (const [id, c] of this.targetCache) if (id !== p.id && c.tile === t.i && now < c.until) score -= 3.5;
       cands.push({ t, s: score });
     }

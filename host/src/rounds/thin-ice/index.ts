@@ -17,9 +17,10 @@ const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 const START_GRACE = 0.9; // seconds in which fresh touches get a longer fuse (everybody starts on a floe)
 const START_GRACE_MULT = 1.7;
-const MELT_START = 22;
-const MELT_RATE = 0.36; // metres of ice lost per second, inward from the shore
-const MELT_MIN_R = 4;
+const SQUEEZE_START = 20;
+const SQUEEZE_R0 = 25; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
+const SQUEEZE_RATE = 0.38; // ...shrinking by this many m/s...
+const SQUEEZE_MIN = 5.5; // ...down to this + 0.25 m per survivor
 
 function build(ctx: RoundContext): RoundInstance {
   const R = ctx.RAPIER;
@@ -238,9 +239,25 @@ function build(ctx: RoundContext): RoundInstance {
         }
       }
 
-      if (time > MELT_START) field.meltTo(Math.max(MELT_MIN_R, LAKE_R - (time - MELT_START) * MELT_RATE));
+      if (time > SQUEEZE_START) {
+        // The lake closes in around the survivors' centre (wider than deep: it is a TV).
+        let n = 0;
+        let cx = 0;
+        let cz = 0;
+        for (const p of ctx.players) {
+          if (p.status !== 'playing') continue;
+          n++;
+          cx += p.position.x;
+          cz += p.position.z;
+        }
+        if (n) {
+          const d = Math.max(SQUEEZE_MIN + 0.25 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
+          const flat = 1 - 0.3 * THREE.MathUtils.clamp((16 - d) / 8, 0, 1); // circle while big, wider than deep once small
+          field.squeeze(cx / n, cz / n, d, d * flat);
+        }
+      }
 
-      once('melt', MELT_START, 'THE RIM IS MELTING!', 2.4);
+      once('melt', SQUEEZE_START + 8, 'THE ICE FAR FROM YOU IS CRACKING!', 2.4);
       if (aliveAtStart > 1) once('late', 75, 'Last chance — keep hopping!', 2.2);
     },
     update(_dt: number, time: number) {

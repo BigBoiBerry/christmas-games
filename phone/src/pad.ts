@@ -1,8 +1,11 @@
 import { INPUT_SEND_HZ, NEUTRAL_INPUT, type InputState } from '../../shared/protocol';
 import { icon } from './icons';
 
-type Action = 'jump' | 'grab' | 'dive';
-const actions: Action[] = ['jump', 'dive', 'grab'];
+const actions = ['jump', 'dive', 'grab'] as const;
+type Action = typeof actions[number];
+const DEAD_ZONE = .24;
+const KEEPALIVE_MS = 150;
+
 export const pad = `<section class="pad" aria-label="Game controller">
   <header class="pad-status">
     <div class="identity"><span aria-hidden="true"></span><b></b></div>
@@ -34,87 +37,117 @@ export const pad = `<section class="pad" aria-label="Game controller">
 
 export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
   const area = root.querySelector<HTMLElement>('.movement')!;
-  const stick = root.querySelector<HTMLElement>('.stick')!;
+  const stick = area.querySelector<HTMLElement>('.stick')!;
   const thumb = stick.querySelector<HTMLElement>('div')!;
   const controls = root.querySelector<HTMLElement>('.pad-controls')!;
   const overlay = root.querySelector<HTMLElement>('.rotate-overlay')!;
   const portrait = matchMedia('(orientation: portrait)');
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const buttons = actions.map(key => ({ key, element: controls.querySelector<HTMLButtonElement>(`[data-key=${key}]`)! }));
+  const buttonPointers = new Map<number, Action | undefined>();
   let origin: { x: number; y: number; radius: number; id: number } | undefined;
   const input = { ...NEUTRAL_INPUT };
   let dirty = false;
   let last = 0;
+
   function flush() {
-    send(input);
+    send(portrait.matches ? NEUTRAL_INPUT : input);
     last = performance.now();
     dirty = false;
   }
   const timer = window.setInterval(() => {
     const held = input.moveX || input.moveY || input.jump || input.grab || input.dive;
-    if (dirty || ((held || portrait.matches) && performance.now() - last >= 150)) flush();
+    if (dirty || ((held || portrait.matches) && performance.now() - last >= KEEPALIVE_MS)) flush();
   }, Math.ceil(1000 / INPUT_SEND_HZ));
 
-  area.onpointerdown = event => {
-    if (portrait.matches || origin || event.button !== 0) return;
-    area.setPointerCapture(event.pointerId);
+  function beginStick(event: PointerEvent) {
     const bounds = area.getBoundingClientRect();
-    const x = event.clientX, y = event.clientY;
-    origin = { x, y, id: event.pointerId, radius: stick.offsetWidth * .39 };
+    const { clientX: x, clientY: y, pointerId: id } = event;
+    origin = { x, y, id, radius: stick.offsetWidth * .4 };
     stick.style.left = x - bounds.left + 'px';
     stick.style.top = y - bounds.top + 'px';
     area.classList.add('active');
-  };
-  area.onpointermove = event => {
-    if (event.pointerId !== origin?.id) return;
-    const dx = event.clientX - origin.x;
-    const dy = event.clientY - origin.y;
-    const distance = Math.hypot(dx, dy);
-    const strength = Math.min(1, distance / origin.radius);
-    const magnitude = Math.max(0, (strength - .12) / .88);
-    const x = dx / (distance || 1), y = dy / (distance || 1);
-    input.moveX = x * magnitude;
-    input.moveY = -y * magnitude;
-    thumb.style.transform = `translate(${strength * x * origin.radius}px,${strength * y * origin.radius}px)`;
+  }
+
+  function setMovement(x: number, y: number) {
+    if (input.moveX === x && input.moveY === y) return;
+    input.moveX = x;
+    input.moveY = y;
     dirty = true;
-  };
+  }
+
+  function moveStick(event: PointerEvent, start: { x: number; y: number; radius: number }) {
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    const distance = Math.hypot(dx, dy);
+    const strength = Math.min(1, distance / start.radius);
+    const magnitude = Math.max(0, (strength - DEAD_ZONE) / (1 - DEAD_ZONE));
+    const x = dx / (distance || 1), y = dy / (distance || 1);
+    setMovement(x * magnitude, -y * magnitude);
+    thumb.style.transform = `translate(${strength * x * start.radius}px,${strength * y * start.radius}px)`;
+  }
+
   function releaseStick() {
     origin = undefined;
     area.classList.remove('active');
     stick.removeAttribute('style');
     thumb.removeAttribute('style');
-    input.moveX = input.moveY = 0;
-    dirty = true;
+    setMovement(0, 0);
   }
-  area.onlostpointercapture = event => {
-    if (event.pointerId === origin?.id) releaseStick();
-  };
-  const buttons = actions.map(key => {
-    const button = root.querySelector<HTMLButtonElement>(`.${key}`)!;
-    const pointers = new Set<number>();
-    button.onpointerdown = event => {
-      if (portrait.matches || event.button !== 0) return;
-      button.setPointerCapture(event.pointerId);
-      pointers.add(event.pointerId);
-      if (input[key]) return;
-      input[key] = true;
-      flush();
-      navigator.vibrate?.(14);
-      button.classList.add('pressed');
-    };
-    const release = () => {
-      pointers.clear();
-      input[key] = false;
-      button.classList.remove('pressed');
-    };
-    button.onlostpointercapture = event => {
-      if (!pointers.delete(event.pointerId) || pointers.size) return;
-      release();
-      flush();
-    };
-    return release;
-  });
+
+  function updateButtons() {
+    const held = new Set(buttonPointers.values());
+    let changed = false;
+    let pressed = false;
+    for (const { key, element } of buttons) {
+      const down = held.has(key);
+      if (down === input[key]) continue;
+      input[key] = down;
+      element.classList.toggle('pressed', down);
+      changed = true;
+      pressed ||= down;
+    }
+    if (pressed) navigator.vibrate?.(14);
+    return changed;
+  }
+
+  function aimButton(event: PointerEvent) {
+    // Capture keeps receiving moves in the gaps. Hit-test the actual finger position.
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const key = buttons.find(({ element }) => element.contains(target))?.key;
+    if (buttonPointers.has(event.pointerId) && buttonPointers.get(event.pointerId) === key) return;
+    buttonPointers.set(event.pointerId, key);
+    if (updateButtons()) flush();
+  }
+
+  controls.addEventListener('pointerdown', event => {
+    if (portrait.matches || event.button !== 0) return;
+    if (area.contains(event.target as Node)) {
+      if (origin) return;
+      beginStick(event);
+    } else {
+      aimButton(event);
+    }
+    controls.setPointerCapture(event.pointerId);
+  }, { signal });
+  controls.addEventListener('pointermove', event => {
+    if (portrait.matches) return;
+    if (origin?.id === event.pointerId) moveStick(event, origin);
+    else if (buttonPointers.has(event.pointerId)) aimButton(event);
+  }, { signal });
+  function releasePointer(event: PointerEvent) {
+    if (origin?.id === event.pointerId) releaseStick();
+    if (buttonPointers.delete(event.pointerId) && updateButtons()) flush();
+  }
+  controls.addEventListener('pointerup', releasePointer, { signal });
+  controls.addEventListener('pointercancel', releasePointer, { signal });
+  controls.addEventListener('lostpointercapture', releasePointer, { signal });
+
   function reset() {
     releaseStick();
-    buttons.forEach(release => release());
+    buttonPointers.clear();
+    updateButtons();
     flush();
   }
   function orient() {
@@ -123,16 +156,13 @@ export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
     reset();
   }
   orient();
-  portrait.addEventListener('change', orient);
-  window.addEventListener('blur', reset);
-  window.addEventListener('resize', reset);
-  document.addEventListener('visibilitychange', reset);
+  portrait.addEventListener('change', orient, { signal });
+  window.addEventListener('blur', reset, { signal });
+  window.addEventListener('resize', reset, { signal });
+  document.addEventListener('visibilitychange', reset, { signal });
   return () => {
     clearInterval(timer);
+    listeners.abort();
     reset();
-    portrait.removeEventListener('change', orient);
-    window.removeEventListener('blur', reset);
-    window.removeEventListener('resize', reset);
-    document.removeEventListener('visibilitychange', reset);
   };
 }

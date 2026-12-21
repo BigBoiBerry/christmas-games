@@ -191,7 +191,7 @@ body.playing #app { display: block; padding: 0 }
 .pad-round { min-width: 0; display: grid }
 .pad-round strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650 }
 .pad-round small { color: var(--pale); font-size: 11px; font-weight: 550 }
-.team { padding: 2px 7px; background: var(--navy); color: white; border-radius: 7px; font-size: 11px; text-shadow: 0 1px 2px #001338 }
+.team { padding: 2px 7px; background: var(--navy); border: 1px solid var(--pale); border-radius: 7px; font-size: 11px }
 
 .pad-controls { position: relative }
 .movement, .actions { position: absolute; inset-block: 0; width: 50% }

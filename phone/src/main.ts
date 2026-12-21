@@ -58,7 +58,7 @@ async function tryLandscape() {
 function leaveLandscape() {
   if (!landscapeRequested) return;
   landscapeRequested = false;
-  screen.orientation.unlock();
+  screen.orientation.unlock?.();
   if (padFullscreen && document.fullscreenElement === document.documentElement) {
     void document.exitFullscreen().catch(() => {});
   }
@@ -131,7 +131,7 @@ function render() {
     const team = root.querySelector<HTMLElement>('.team')!;
     team.hidden = !status?.team;
     team.textContent = status?.team?.name ?? '';
-    team.style.backgroundColor = status?.team?.color || '';
+    team.style.borderColor = status?.team?.color || '';
     return;
   }
   cleanup?.();

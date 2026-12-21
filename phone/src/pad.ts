@@ -5,6 +5,7 @@ const actions = ['jump', 'dive', 'grab'] as const;
 type Action = typeof actions[number];
 const DEAD_ZONE = .24;
 const KEEPALIVE_MS = 150;
+const SLOP = 12;
 
 export const pad = `<section class="pad" aria-label="Game controller">
   <header class="pad-status">
@@ -64,10 +65,14 @@ export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
   function beginStick(event: PointerEvent) {
     const bounds = area.getBoundingClientRect();
     const { clientX: x, clientY: y, pointerId: id } = event;
-    origin = { x, y, id, radius: stick.offsetWidth * .4 };
-    stick.style.left = x - bounds.left + 'px';
-    stick.style.top = y - bounds.top + 'px';
+    const half = stick.offsetWidth / 2;
+    const cx = Math.min(Math.max(x, bounds.left + half + 4), bounds.right - half);
+    const cy = Math.min(Math.max(y, bounds.top + half), bounds.bottom - half - 4);
+    origin = { x: cx, y: cy, id, radius: stick.offsetWidth * .4 };
+    stick.style.left = cx - bounds.left + 'px';
+    stick.style.top = cy - bounds.top + 'px';
     area.classList.add('active');
+    moveStick(event, origin);
   }
 
   function setMovement(x: number, y: number) {
@@ -113,11 +118,20 @@ export function bindPad(root: HTMLElement, send: (input: InputState) => void) {
   }
 
   function aimButton(event: PointerEvent) {
-    // Capture keeps receiving moves in the gaps. Hit-test the actual finger position.
-    const target = document.elementFromPoint(event.clientX, event.clientY);
-    const key = buttons.find(({ element }) => element.contains(target))?.key;
-    if (buttonPointers.has(event.pointerId) && buttonPointers.get(event.pointerId) === key) return;
-    buttonPointers.set(event.pointerId, key);
+    // Pointer capture keeps delivering moves in the gaps between buttons, so hit-test the
+    // finger against the round buttons with some slop, and stick to the current button a bit longer.
+    const { clientX: x, clientY: y, pointerId: id } = event;
+    const current = buttonPointers.get(id);
+    let best: Action | undefined;
+    let bestGap = Infinity;
+    for (const { key, element } of buttons) {
+      const r = element.getBoundingClientRect();
+      const gap = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) - r.width / 2;
+      const reach = key === current ? SLOP * 2 : SLOP;
+      if (gap <= reach && gap < bestGap) { best = key; bestGap = gap; }
+    }
+    if (buttonPointers.has(id) && current === best) return;
+    buttonPointers.set(id, best);
     if (updateButtons()) flush();
   }
 

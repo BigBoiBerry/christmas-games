@@ -108,7 +108,7 @@ try {
   await landscape(667, 375);
   const { jump, dive, grab } = await landscape(844, 390, 44);
   const movement = await box('.movement');
-  const left = { x: movement.x + 71, y: movement.y + 132, id: 1 };
+  const left = { x: movement.x + 90, y: movement.y + 132, id: 1 };
   const right = button => ({ x: button.x + button.width / 2, y: button.y + button.height / 2, id: 2 });
   let from = messages.length;
   await touch('touchStart', left, right(jump));
@@ -124,6 +124,14 @@ try {
   await inputAfter(from, input => input.jump && input.moveX > .2 && input.moveY > .2 && Math.hypot(input.moveX, input.moveY) < .8);
   await shot('multitouch-844x390');
 
+  from = messages.length;
+  const a = right(jump), b = right(dive);
+  const gap = { ...a, x: (a.x + b.x) / 2 + (dive.width - jump.width) / 4, y: (a.y + b.y) / 2 };
+  await touch('touchMove', analog, gap);
+  await touch('touchMove', analog, right(dive));
+  await inputAfter(from, input => !input.jump && input.dive && input.moveY > .2);
+  // Sliding across the gap must never drop to "no button held" in between.
+  assert(messages.slice(from).filter(m => m.t === 'input').every(m => m.input.jump || m.input.dive));
   from = messages.length;
   await touch('touchMove', analog, right(dive));
   await inputAfter(from, input => !input.jump && input.dive && input.moveY > .2);

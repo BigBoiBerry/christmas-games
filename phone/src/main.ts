@@ -307,6 +307,9 @@ async function upload() {
   }
 }
 
+// Fullscreen/orientation lock need a user activation; touch gets one on pointerup.
+root.addEventListener('pointerup', () => { if (document.body.classList.contains('playing')) void tryLandscape(); });
+
 root.onclick = event => {
   if (document.body.classList.contains('playing')) void tryLandscape();
   const button = (event.target as Element).closest('button');

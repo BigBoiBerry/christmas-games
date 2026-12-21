@@ -645,10 +645,11 @@ export class IceField {
 
   /**
    * Touch-to-fall: every untouched floe under a grounded player's feet (or within a hair of its
-   * edge, since the capsule is round) is doomed. `grace` > 1 stretches its fuse (start of round).
+   * edge, since the capsule is round) is doomed with a fuse of `fuse` seconds (longer early in the
+   * round). A floe that is already doomed is never touched again: its fuse never restarts.
    * Returns the floe the player stands on, or null.
    */
-  contact(p: PlayerHandle, grace = 1): Tile | null {
+  contact(p: PlayerHandle, fuse = FALL_DELAY): Tile | null {
     if (!p.grounded) return null;
     const pos = p.position;
     if (pos.y > TILE_TOP + 0.55 || pos.y < TILE_TOP - 0.8) return null;
@@ -660,7 +661,7 @@ export class IceField {
       main ??= t;
       if (!t.touched) {
         t.touched = true;
-        t.fallTime = FALL_DELAY * grace;
+        t.fallTime = fuse;
       }
     }
     return main;
@@ -707,7 +708,7 @@ export class IceField {
           if (!t.touched && this.outside(t, melt)) {
             // The melting rim cracks under the same warning as a touched floe.
             t.touched = true;
-            t.fallTime = FALL_DELAY * (1.1 + t.seed * 0.5);
+            t.fallTime = FALL_DELAY * (1.3 + t.seed * 0.6);
           }
           if (!t.touched) break;
           const before = t.damage;

@@ -15,11 +15,13 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
-const GRACE_SECS = 30; // early on the fuse is longer (up to +65%), easing to the full ~1.1 s by here
-const SQUEEZE_START = 10;
-const SQUEEZE_R0 = 17.5; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
-const SQUEEZE_RATE = 0.32; // ...shrinking by this many m/s...
-const SQUEEZE_MIN = 7; // ...down to this + 0.25 m per survivor
+const FUSE_START = 2.0; // fuse (s) of a floe touched at the start of the round...
+const FUSE_END = 1.2; // ...tightening to this (the user's "a second or so")...
+const FUSE_RAMP = 55; // ...by this many seconds in
+const SQUEEZE_START = 30;
+const SQUEEZE_R0 = 26; // half-width (m) of the ice kept around the pack at SQUEEZE_START (26 = whole lake)...
+const SQUEEZE_RATE = 0.4; // ...shrinking by this many m/s...
+const SQUEEZE_MIN = 7; // ...down to this + 0.3 m per survivor
 
 function build(ctx: RoundContext): RoundInstance {
   const R = ctx.RAPIER;
@@ -161,6 +163,7 @@ function build(ctx: RoundContext): RoundInstance {
   };
 
   const instance: RoundInstance = {
+    ...({ __field: field } as object),
     getSpawnPoints(count: number): SpawnPoint[] {
       aliveAtStart = count;
       return field.spawnPoints(count);
@@ -195,10 +198,10 @@ function build(ctx: RoundContext): RoundInstance {
       now = time;
       if (started) {
         field.clearOccupancy();
-        const grace = 1 + 0.65 * THREE.MathUtils.clamp(1 - time / GRACE_SECS, 0, 1);
+        const fuse = FUSE_END + (FUSE_START - FUSE_END) * THREE.MathUtils.clamp(1 - time / FUSE_RAMP, 0, 1);
         for (const p of ctx.players) {
           if (p.status !== 'playing') continue;
-          const t = field.contact(p, grace);
+          const t = field.contact(p, fuse);
           if (!t) continue;
           // Little buzz on the phone while you stand on a floe that is already going.
           if (t.touched && t.damage < 0.8) {
@@ -245,7 +248,7 @@ function build(ctx: RoundContext): RoundInstance {
         // The lake closes in around the survivors' centre (wider than deep: it is a TV).
         if (n && time > SQUEEZE_START) {
           let d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
-          if (n <= 5) d = Math.min(d, 6 + 1.5 * n); // few left: pull them together so faces fill the screen
+          if (n <= 4) d = Math.min(d, 6 + 1.8 * n); // few left: pull them together so faces fill the screen
           const flat = 0.62; // wider than deep: it is a TV
           field.squeeze(cx / n, cz / n, d, d * flat);
         }

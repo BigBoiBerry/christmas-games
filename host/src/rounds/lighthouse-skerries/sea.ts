@@ -15,6 +15,7 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
       uBeam: { value: new THREE.Vector4(0, 0, 3, 0) },
       uSwell: { value: new THREE.Vector4(0, 1, 0, 0) },
       uLighthouse: { value: new THREE.Vector3(lighthouse.x, lighthouse.z, lighthouse.r) },
+      uShake: { value: new Array(MAX_ROCKS).fill(0) },
     },
   ]);
   (uniforms as Record<string, THREE.IUniform>).uRocks = { value: rocks };
@@ -40,6 +41,7 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
       uniform vec4 uBeam;
       uniform vec4 uSwell;
       uniform vec3 uLighthouse;
+      uniform float uShake[${MAX_ROCKS}];
 
       float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vnoise(vec2 p) {
@@ -71,9 +73,11 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
           float n = vnoise(p * 2.3 + float(i) * 7.0 + t * 0.6);
           if (top > 0.15) {
             // Standing: foam collar where the rock meets the sea.
-            float edge = r.z + 0.5 + 0.12 * sin(t * 1.7 + float(i));
-            float band = 1.0 - smoothstep(0.0, 0.55 + 0.25 * n, abs(d - edge) + 0.15 * n);
-            foam = max(foam, band * (0.55 + 0.45 * n));
+            float sh = uShake[i];
+            float edge = r.z + 0.5 + 0.12 * sin(t * 1.7 + float(i)) + sh * 0.5;
+            float n2 = vnoise(p * 4.0 - t * 3.0 + float(i) * 3.0);
+            float band = 1.0 - smoothstep(0.0, 0.55 + 0.25 * n + sh * 1.1, abs(d - edge) + 0.15 * n);
+            foam = max(foam, band * mix(0.55 + 0.45 * n, 0.4 + 0.6 * smoothstep(0.3, 0.7, n2), sh));
           } else if (top > -2.4) {
             // Sinking / just under: churning foam disc.
             float k = 1.0 - clamp(-top / 2.4, 0.0, 1.0);
@@ -82,7 +86,7 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
           }
           if (top < 0.0) {
             // Pale shoal of the drowned rock.
-            float k = 1.0 - clamp(-top / 3.2, 0.0, 1.0);
+            float k = 1.0 - clamp(-top / 3.6, 0.0, 1.0);
             shoal = max(shoal, (1.0 - smoothstep(r.z - 0.4, r.z + 0.8, d)) * (0.35 + 0.65 * k));
           }
         }

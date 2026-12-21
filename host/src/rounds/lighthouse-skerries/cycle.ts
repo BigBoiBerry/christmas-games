@@ -2,8 +2,8 @@
 // others sink and rise again. Pure logic (no THREE scene) so it can be unit-tested.
 //
 // One cycle k:
-//   start ─ beam swings (maybe via a fake-out rock) ─ settle: flag up, countdown T(k) ─ wobble ─
-//   sink ─ down (everyone on the safe rock; maybe a swell) ─ rise (next cycle's rocks come up) ─
+//   start ─ beam swings (maybe via a fake-out rock) ─ settle: flag up, countdown T(k) (the doomed
+//   rocks wobble in its last moments) ─ sink at zero ─ down (everyone on the safe rock; maybe a swell) ─ rise (next cycle's rocks come up) ─
 //   breather ─ start of cycle k+1
 import {
   BREATHER, countdownFor, dist, FAKE_HOLD, FIRST_SIGNAL, gap, HOLD, RISE, SINK, SKERRIES, SUNK, SWING, TOP,
@@ -68,8 +68,9 @@ export class SignalSchedule {
 
   private retime(c: Cycle) {
     c.settle = c.start + SWING + (c.fake >= 0 ? FAKE_HOLD + SWING * 0.7 : 0);
-    c.wobble = c.settle + c.countdown;
-    c.sink = c.wobble + WOBBLE;
+    // The doomed rocks start to shudder during the last WOBBLE seconds; at zero they sink.
+    c.sink = c.settle + c.countdown;
+    c.wobble = c.sink - WOBBLE;
     c.down = c.sink + SINK;
     c.rise = c.down + HOLD;
     c.end = c.rise + RISE + BREATHER;
@@ -84,18 +85,45 @@ export class SignalSchedule {
     return out;
   }
 
+  /** Jump-count from rock `from` to every standing rock (−1 = unreachable). */
+  hops(from: number, up: boolean[]): number[] {
+    const out = this.rocks.map(() => -1);
+    if (from < 0) return out;
+    out[from] = 0;
+    const queue = [from];
+    while (queue.length) {
+      const i = queue.shift()!;
+      for (const j of this.neighbours(i, up)) {
+        if (out[j] >= 0) continue;
+        out[j] = out[i] + 1;
+        queue.push(j);
+      }
+    }
+    return out;
+  }
+
   /** Pick the safe rock (and maybe a fake-out) for cycle c, given where the field is now. */
   private chooseSafe(c: Cycle, from: { x: number; z: number }) {
     const prevSafe = this.prev?.safe ?? -1;
-    const reach = 6 + 2.2 * c.countdown; // centre-to-centre metres a prompt player covers
+    // Hops from where everybody is (the last safe rock). Early cycles: any rock one or two jumps
+    // away. Later: mostly two jumps (a double hop against a short clock), never more than the
+    // clock allows a prompt player.
+    const hops = this.hops(prevSafe, c.up);
+    const maxHops = c.countdown >= 4.5 ? 3 : 2;
+    const weightFor = (h: number) => {
+      if (c.index < 2) return 1;
+      if (c.index < 4) return h === 1 ? 1 : 1.4;
+      return h === 1 ? 0.45 : h === 2 ? 2 : 0.6;
+    };
     const cands: { i: number; w: number }[] = [];
     this.rocks.forEach((r, i) => {
       if (!c.up[i] || i === prevSafe) return;
-      const d = dist(from, r);
-      if (d > reach) return;
-      // Early: anything goes. Later: favour rocks that make people travel.
-      const w = 1 + (c.index >= 2 ? Math.min(d, 14) / 7 : 0) + this.rng() * 1.2;
-      cands.push({ i, w });
+      if (prevSafe >= 0) {
+        if (hops[i] < 1 || hops[i] > maxHops) return;
+        cands.push({ i, w: weightFor(hops[i]) * (0.6 + this.rng() * 0.8) });
+      } else {
+        cands.push({ i, w: 1 / (1 + dist(from, r) / 10) + this.rng() * 0.3 });
+      }
     });
     if (!cands.length) {
       // Fallback: the closest standing rock that is not the previous safe one.

@@ -52,6 +52,7 @@ test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
     let lastIndex = -1;
     let fakes = 0;
     let swells = 0;
+    let twoHops = 0;
     const dt = 1 / 60;
     for (let t = 0; t <= TIME_LIMIT; t += dt) {
       const ev = s.step(t, { x: 0, z: 0 });
@@ -66,6 +67,9 @@ test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
           const stack = [lastSafe];
           while (stack.length) for (const j of s.neighbours(stack.pop()!, c.up)) if (!seen.has(j)) { seen.add(j); stack.push(j); }
           assert.ok(seen.has(c.safe), `seed ${seed}: safe rock unreachable`);
+          const h = s.hops(lastSafe, c.up)[c.safe];
+          assert.ok(h >= 1 && h <= (c.countdown >= 4.5 ? 3 : 2), `seed ${seed}: ${h} hops`);
+          if (h === 2) twoHops++;
         }
         if (c.fake >= 0) {
           fakes++;
@@ -87,6 +91,7 @@ test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
     }
     assert.ok(lastIndex >= 7 && lastIndex <= 11, `seed ${seed}: ${lastIndex + 1} cycles in 90 s`);
     assert.ok(fakes <= 5);
+    void twoHops;
     assert.ok(swells <= 8);
   }
 });

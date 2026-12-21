@@ -15,6 +15,7 @@ interface BotState {
   fixAfter: number;
   angle: number;
   radius: number;
+  lastRock: number;
 }
 
 function hashId(id: string) {
@@ -51,10 +52,34 @@ export function makeBots(
     return best;
   };
 
-  const point = (i: number, s: BotState) => {
-    const r = rocks[i];
-    const rad = s.radius * r.r;
-    out.set(r.x + Math.cos(s.angle) * rad, tops()[i], r.z + Math.sin(s.angle) * rad);
+  /** Next rock to hop to on the way from `from` to `to` over standing rocks (BFS, fewest hops). */
+  const nextHop = (from: number, to: number) => {
+    if (from === to || from < 0) return to;
+    const prev = new Map<number, number>([[from, -1]]);
+    const queue = [from];
+    while (queue.length) {
+      const i = queue.shift()!;
+      if (i === to) break;
+      for (const j of sched.neighbours(i)) {
+        if (prev.has(j) || !standing(j)) continue;
+        prev.set(j, i);
+        queue.push(j);
+      }
+    }
+    if (!prev.has(to)) return to;
+    let step = to;
+    while (prev.get(step) !== from) step = prev.get(step)!;
+    return step;
+  };
+
+  const point = (dest: number, s: BotState, p: PlayerHandle) => {
+    const cur = p.grounded ? rockUnder(p) : s.lastRock;
+    if (p.grounded) s.lastRock = cur;
+    const hop = nextHop(cur, dest);
+    const r = rocks[hop];
+    // On the way: aim at the next rock's centre (shortest gap). Arrived: own spot on the rock.
+    const rad = hop === dest ? s.radius * r.r : 0;
+    out.set(r.x + Math.cos(s.angle) * rad, tops()[hop], r.z + Math.sin(s.angle) * rad);
     return out;
   };
 
@@ -64,10 +89,10 @@ export function makeBots(
     const skill = hashId(p.id as string); // 0 = sharp, 1 = dozy
     let s = states.get(p.id as string);
     if (!s) {
-      s = { cycle: -1, home: -1, react: 0, followsFake: false, mistake: -1, fixAfter: 0, angle: 0, radius: 0.3 };
+      s = { cycle: -1, home: -1, react: 0, followsFake: false, mistake: -1, fixAfter: 0, angle: 0, radius: 0.3, lastRock: -1 };
       states.set(p.id as string, s);
     }
-    if (!c) return point(nearestStanding(p), s);
+    if (!c) return point(nearestStanding(p), s, p);
 
     if (s.cycle !== c.index) {
       // New cycle: choose where to loiter, how fast to react, and whether to blunder.
@@ -80,30 +105,31 @@ export function makeBots(
       const crowd = cur >= 0 ? players().filter((o) => o.status === 'playing' && dist(o.position, rocks[cur]) < rocks[cur].r).length : 0;
       const wantMove = cur === sched.prev?.safe ? 0.6 : crowd > 3 ? 0.5 : 0.15;
       s.home = nb.length && rng() < wantMove ? nb[Math.floor(rng() * nb.length)] : from;
-      s.react = 0.3 + skill * 0.45 + rng() * 0.35;
-      s.followsFake = rng() < 0.25 + skill * 0.3;
-      const pMiss = Math.min(0.4, 0.04 + 0.035 * c.index + skill * 0.08);
+      s.react = 0.35 + skill * 0.6 + rng() * 0.45;
+      s.followsFake = rng() < 0.35 + skill * 0.35;
+      const pMiss = Math.min(0.5, 0.07 + 0.05 * c.index + skill * 0.1);
       s.mistake = -1;
       if (rng() < pMiss) {
         const wrong = c.up.map((u, i) => (u ? i : -1)).filter((i) => i >= 0);
         s.mistake = wrong[Math.floor(rng() * wrong.length)] ?? -1;
       }
-      s.fixAfter = 0.9 + rng() * 0.9;
+      // A misreading bot only notices late, somewhere in the last ~1.6 s of the countdown.
+      s.fixAfter = 0.2 + rng() * 1.4;
       s.angle = rng() * Math.PI * 2;
       s.radius = 0.15 + rng() * 0.4;
     }
 
-    if (c.safe < 0 || t < c.start) return point(standing(s.home) ? s.home : nearestStanding(p), s);
+    if (c.safe < 0 || t < c.start) return point(standing(s.home) ? s.home : nearestStanding(p), s, p);
 
     if (t < c.settle) {
       // The beam is swinging: some bots chase it when it lingers (the fake-out).
       const b = sched.beam(t);
       if (s.followsFake && b && c.fake >= 0 && b.from === c.fake && b.to === c.fake) s.home = c.fake;
-      return point(standing(s.home) ? s.home : nearestStanding(p), s);
+      return point(standing(s.home) ? s.home : nearestStanding(p), s, p);
     }
     const since = t - c.settle;
-    if (since < s.react) return point(standing(s.home) ? s.home : nearestStanding(p), s);
-    if (s.mistake >= 0 && s.mistake !== c.safe && since < s.react + s.fixAfter && standing(s.mistake)) return point(s.mistake, s);
-    return point(c.safe, s);
+    if (since < s.react) return point(standing(s.home) ? s.home : nearestStanding(p), s, p);
+    if (s.mistake >= 0 && s.mistake !== c.safe && t < c.sink - s.fixAfter && standing(s.mistake)) return point(s.mistake, s, p);
+    return point(c.safe, s, p);
   };
 }

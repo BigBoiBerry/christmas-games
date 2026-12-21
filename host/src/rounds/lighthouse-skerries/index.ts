@@ -21,7 +21,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const SWELL_SPEED = 10; // m/s across the field
 const SWELL_FROM = 19; // starts this far off-centre (off-screen side)
-const SWELL_PUSH = 3.4; // sideways shove (m/s)
+const SWELL_PUSH = 4.6; // sideways shove (m/s)
 
 const CAMERA_POS = V(0, 12.5, 22);
 const CAMERA_LOOK = V(0, 1.6, -2.5);
@@ -199,8 +199,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 
       // Countdown ticks.
       const c = sched.cycle;
-      if (c && c.safe >= 0 && time >= c.settle && time < c.wobble) {
-        const n = Math.ceil(c.wobble - time);
+      if (c && c.safe >= 0 && time >= c.settle && time < c.sink) {
+        const n = Math.ceil(c.sink - time);
         if (n !== lastTick && n >= 1) {
           lastTick = n;
           ctx.audio.play('countdown-tick', { volume: n <= 2 ? 0.55 : 0.35, rate: n <= 2 ? 1.2 : 1 });
@@ -254,7 +254,11 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       rig.aim(aim, 1);
       sea.material.uniforms.uBeam.value.set(aim.x, aim.z, 3.2, 1);
       sea.material.uniforms.uTime.value = time;
-      skerries.forEach((s, i) => (sea.rocks[i].w = s.topY));
+      const shakes = sea.material.uniforms.uShake.value as number[];
+      skerries.forEach((s, i) => {
+        sea.rocks[i].w = s.topY;
+        shakes[i] = s.shake;
+      });
       const sw = sea.material.uniforms.uSwell.value as THREE.Vector4;
       sw.set(swellX, swellDir, swellOn ? 1 : 0, 0);
 
@@ -266,9 +270,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       rig.update(dt, time);
 
       // Countdown over the safe rock.
-      if (c && c.safe >= 0 && time >= c.settle && time < c.wobble) {
+      if (c && c.safe >= 0 && time >= c.settle && time < c.sink) {
         const s = skerries[c.safe];
-        const left = c.wobble - time;
+        const left = c.sink - time;
         countdown.sprite.visible = true;
         countdown.sprite.position.set(s.def.x, TOP + 1.85 + Math.sin(time * 3) * 0.05, s.def.z);
         countdown.draw(s.marking, left, c.countdown);
@@ -294,6 +298,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       for (const o of owned) o.dispose();
     },
   };
+
+  // Debug handle for tools (probe/shot --eval): runtime.instance.__lighthouse.sched.
+  Object.defineProperty(instance, '__lighthouse', { value: { sched, skerries }, enumerable: false });
 
   const _aim = new THREE.Vector3();
   const _idle = new THREE.Vector3();

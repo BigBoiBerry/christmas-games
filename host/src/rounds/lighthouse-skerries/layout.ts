@@ -8,7 +8,7 @@ export const WATER_Y = 0;
 /** Skerry top (standing surface) when risen. */
 export const TOP = 0.8;
 /** Skerry top when fully sunk (well below the kill plane). */
-export const SUNK = -2.6;
+export const SUNK = -3.4; // deep enough that the sea-mark pole and pennant vanish too
 /** Feet below this = in the sea = out. Half a metre under the surface: fair, and quick. */
 export const KILL_Y = -0.5;
 

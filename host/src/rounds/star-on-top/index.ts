@@ -155,15 +155,15 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   }
 
   /** A mid-tier save point on the fixed floor: two lantern posts and a glowing line across the path. */
-  function waypoint(at: THREE.Vector3, toward: THREE.Vector3) {
+  function waypoint(at: THREE.Vector3, toward: THREE.Vector3, width: number) {
     const delta = toward.clone().sub(at);
     const along = delta.normalize();
     const across = UP.clone().cross(along).normalize();
     const normal = along.clone().cross(across);
     const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, normal, along));
-    visuals.shape(root, 'box', 'glow-cold', at.clone().addScaledVector(normal, 0.02), v(PATH_WIDTH * 0.92, 0.03, 0.2), rotation);
+    visuals.shape(root, 'box', 'glow-cold', at.clone().addScaledVector(normal, 0.02), v(width * 0.92, 0.03, 0.2), rotation);
     for (const side of [-1, 1]) {
-      const foot = at.clone().addScaledVector(across, side * (PATH_WIDTH / 2 - 0.2));
+      const foot = at.clone().addScaledVector(across, side * (width / 2 - 0.2));
       visuals.rod(root, 'candy-stripe', foot, foot.clone().add(v(0, 1.1, 0)), 0.07);
       visuals.shape(root, 'bulb', 'glow-cold', foot.clone().add(v(0, 1.18, 0)), v(0.15, 0.18, 0.15));
     }
@@ -226,7 +226,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     });
   }
 
-  function drawbridge(near: THREE.Vector3, far: THREE.Vector3, phase: number) {
+  function drawbridge(near: THREE.Vector3, far: THREE.Vector3, phase: number, width: number) {
     const delta = far.clone().sub(near);
     const length = delta.length();
     const along = delta.clone().normalize();
@@ -238,7 +238,6 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     pivot.position.copy(near);
     pivot.quaternion.copy(rotation);
     root.add(pivot);
-    const width = PATH_WIDTH;
     const depth = 0.34;
     const half = length / 2;
     visuals.shape(pivot, 'box', 'gingerbread', v(0, -depth / 2, half), v(width, depth, length));
@@ -364,7 +363,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   visuals.shape(root, 'cylinder', 'pine', padBase, v(4.5, 3.58, 4.5));
   visuals.shape(root, 'cylinder', 'gold', padBase.clone().add(v(0, 0.95, 0)), v(4.56, 0.16, 4.56));
 
-  const bridgeTiers = new Set([4, 6, 8, 11, 14, 16]);
+  // The last ladder stays down. Don't queue the whole field behind a
+  // drawbridge just before two jumps.
+  const bridgeTiers = new Set([4, 6, 8, 11, 14]);
   const soldierTiers = new Set([5, 9, 12, 15]);
   const gustTiers = new Set([7, 10, 13]);
   const ladderTiers = new Set([2, 5, 8, 11, 14, 16]);
@@ -377,8 +378,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     group.name = `Rotating branches ${tier + 1}`;
     root.add(group);
 
+    const width = tier >= 13 ? 5.8 : PATH_WIDTH;
     const branch = [point(1.15, 0), point(3.8, 0.19), point(6.08, 0.71), point(8.18, 1.26)];
-    const movingFloor = branch.slice(1).map((to, i) => floor(branch[i], to, PATH_WIDTH, 'branch', group));
+    const movingFloor = branch.slice(1).map((to, i) => floor(branch[i], to, width, 'branch', group));
     physics.addKinematic(group, movingFloor);
     const direction = tier % 2 === 0 ? -1 : 1;
     const middle = point(5, 0);
@@ -394,7 +396,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       bridge.name = 'Sagging tinsel bridge';
       root.add(bridge);
       const route = [point(7.68, 1.17), point(9.45, 1.34), firstFixed];
-      const movingBridge = route.slice(1).map((to, i) => floor(route[i], to, PATH_WIDTH - 0.25, 'tinsel', bridge));
+      const movingBridge = route.slice(1).map((to, i) => floor(route[i], to, width - 0.25, 'tinsel', bridge));
       physics.addKinematic(bridge, movingBridge);
       let sag = 0;
       const bridgeMiddle = route[1];
@@ -415,14 +417,14 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     if (bridgeTiers.has(tier)) {
       const near = point(11.75, 2.48);
       const far = point(14.85, 3.46);
-      fixedFloor(firstFixed, near, PATH_WIDTH, ladder ? 'ladder' : 'branch', 0.2);
-      drawbridge(near, far, ctx.rng() * BRIDGE_PERIOD);
-      fixedFloor(far, station, PATH_WIDTH, 'landing', 0.2);
+      fixedFloor(firstFixed, near, width, ladder ? 'ladder' : 'branch', 0.2);
+      drawbridge(near, far, ctx.rng() * BRIDGE_PERIOD, width);
+      fixedFloor(far, station, width, 'landing', 0.2);
       bots.push(near, far, station);
     } else {
       const landing = [firstFixed, point(12.15, 2.66), point(14.05, 3.56), point(15.7, TIER_RISE)];
       for (let i = 1; i < landing.length; i++) {
-        fixedFloor(landing[i - 1], landing[i], PATH_WIDTH, ladder ? 'ladder' : 'branch');
+        fixedFloor(landing[i - 1], landing[i], width, ladder ? 'ladder' : 'branch');
       }
       bots.push(landing[1], landing[2], station);
     }
@@ -430,24 +432,26 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     if (soldierTiers.has(tier)) march(point(13.0, 3.06), pathYaw(s + 13.0), ctx.rng() * Math.PI * 2, tier % 2 ? -1 : 1);
     if (gustTiers.has(tier)) gust(point(13.2, 3.1), y, ctx.rng() * GUST_PERIOD);
     if ((tier === 1 || tier === 4 || tier === 10)) giftPad(point(8.35, 1.21, -3.35), pathYaw(s + 8.35));
-    waypoint(firstFixed, bridgeTiers.has(tier) ? point(11.75, 2.48) : point(12.15, 2.66));
+    waypoint(firstFixed, bridgeTiers.has(tier) ? point(11.75, 2.48) : point(12.15, 2.66), width);
     checkpoint(station, pathYaw(s + TIER_LENGTH));
   }
 
-  // Ornament gauntlet: launch ramp, a small island over a gap, then the star disc.
+  // The island faces halfway between the incoming jump and the turn to the star.
   const last = checkpoints[checkpoints.length - 1];
   const [p1, p2, rim] = summit;
   const summitS = railDistance(p1) - 1;
-  fixedFloor(last.at, p1, 4.0, 'landing', 0.1);
+  fixedFloor(last.at, p1, 5.6, 'landing', 0.1);
   const yawP1 = yawBetween(p1, p2);
-  deck(p1, yawP1, 3.4, 1.9);
+  deck(p1, yawP1, 5.4, 3);
   markDirection(p1.clone().add(v(0, 0.05, 0)), yawP1, 0.75);
   const yawP2 = yawBetween(p2, rim);
-  deck(p2, yawP2, 2.9, 2.2);
+  deck(p2, yawBetween(p1, rim), 4.8, 3.1);
   // The ornament islands save progress too, so a miss on the last jump costs a retry, not the round.
   checkpoints.push({ at: p1.clone(), yaw: yawP1, s: railDistance(p1) }, { at: p2.clone(), yaw: yawP2, s: railDistance(p2) });
   markDirection(p2.clone().add(v(0, 0.05, 0)), yawP2, 0.65);
-  swing(p1, yawP1, 0.6, { speed: 1.9, amplitude: 0.68, radius: 0.95 });
+  // The bauble sweeps the outer lane. The inside lane is always passable.
+  const outside = v(1.6, 0, 0).applyAxisAngle(UP, yawP1);
+  swing(p1.clone().add(outside), yawP1, 0.6, { speed: 1.6, amplitude: 0.36, radius: 0.65 });
   const summitYaw = yawBetween(summit[summit.length - 2], summit[summit.length - 1]);
   physics.addStatic(R.ColliderDesc.cylinder(0.31, 2.55), { position: v(0, SUMMIT_Y - 0.31, 0) });
   visuals.shape(root, 'cylinder', 'dark-wood', v(0, SUMMIT_Y - 0.34, 0), v(2.65, 0.58, 2.65));
@@ -541,8 +545,12 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
     camera: {
       mode: 'chase', rail, ...climbView,
       chase: {
-        // The cloud eases off on the last stretch: the ornament islands need a few calm seconds to cross.
-        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.15, THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)), graceSec: 5, catchDistance: 7, maxLead: 9 },
+        // Allow a missed jump and a retry. The leader still pulls the cloud
+        // along, so easing the clock alone wouldn't protect the back row.
+        speed: (t) => scrollSpeed(t) * THREE.MathUtils.lerp(1, 0.25,
+          THREE.MathUtils.smoothstep(ctx.chase?.progress ?? 0, summitS - 16, summitS - 6)),
+        graceSec: 5, catchDistance: 8, maxLead: 11,
+      },
     },
     introFlyover: flyover(),
     botPath: bots,
@@ -621,8 +629,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
         }
         // Up on the ornament islands a miss goes straight back to the last island, before the fall can carry the
         // runner down to the ramp (behind the catch line). Only a real fall counts, so walking down the ramp is fine.
-        const islandFall = saved && saved.s >= summitS && p.velocity.y < -3 && p.position.y < saved.at.y - 0.9
-          && p.position.x * p.position.x + p.position.z * p.position.z < 100;
+        const islandFall = saved && saved.s >= summitS && p.velocity.y < -3 && p.position.y < saved.at.y - 0.9;
         if (saved && (p.position.y < saved.at.y - 2.45 || islandFall)) {
           // A checkpoint at or behind the catch line is no way back: the cloud has it.
           if (ctx.chase && saved.s < ctx.chase.catchLine + 2) {

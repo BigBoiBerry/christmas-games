@@ -1,9 +1,10 @@
 // Village square backdrop for Present Panic: floor, border walls, lamp posts + fairy lights,
-// houses, a big Christmas tree, pines, and the central snowman. Everything is merged or
+// Norwegian cabins + stabbur, a big Christmas tree, pines, and the central snowman. Everything is merged or
 // instanced (a handful of draw calls). Colliders live here too (floor, boundary, snowman).
 import * as THREE from 'three';
+import type { PropName } from '../../art/types';
 import type { RoundContext } from '../types';
-import { MeshBatch, instanced, matrix, V } from './util';
+import { MeshBatch, bakeProps, instanced, matrix, V } from './util';
 
 export const HX = 13.5; // playfield half extents (x, z)
 export const HZ = 9;
@@ -13,7 +14,7 @@ export interface Scenery {
   dispose(): void;
 }
 
-export function buildScenery(ctx: RoundContext): Scenery {
+export async function buildScenery(ctx: RoundContext): Promise<Scenery> {
   const { art, root, physics } = ctx;
   const R = ctx.RAPIER;
   const owned: THREE.Material[] = [];
@@ -74,7 +75,10 @@ export function buildScenery(ctx: RoundContext): Scenery {
     wallM.push(matrix([x, 0.28, z], [0, yaw, 0]));
     capM.push(matrix([x, 0.62, z], [0, yaw, 0]));
   };
-  for (let x = -HX + 1; x <= HX - 0.5; x += 2) seg(x, HZ + 0.25, 0);
+  for (let x = -HX + 1; x <= HX - 0.5; x += 2) {
+    seg(x, HZ + 0.25, 0);
+    seg(x, -HZ - 0.25, 0);
+  }
   for (let z = -HZ + 1; z <= HZ - 0.5; z += 2) {
     seg(-HX - 0.25, z, Math.PI / 2);
     seg(HX + 0.25, z, Math.PI / 2);
@@ -115,70 +119,88 @@ export function buildScenery(ctx: RoundContext): Scenery {
   const left = lamps.filter(([x]) => x < -HX).sort((p, q) => p[1] - q[1]);
   const right = lamps.filter(([x]) => x > HX).sort((p, q) => p[1] - q[1]);
   const back = lamps.filter(([, z]) => z < -HZ).sort((p, q) => p[0] - q[0]);
-  for (let i = 0; i < left.length - 1; i++) string(left[i], left[i + 1]);
-  for (let i = 0; i < right.length - 1; i++) string(right[i], right[i + 1]);
-  for (let i = 0; i < back.length - 1; i++) string(back[i], back[i + 1]);
+  // Alternate fairy-light strings and Norwegian flag garlands between the lamp posts.
+  const flagM: THREE.Matrix4[] = [];
+  const flagString = (a: [number, number], b: [number, number]) => {
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    const n = Math.max(1, Math.round(len / 4));
+    const sub = len / n;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      flagM.push(matrix([a[0] + dx * t, 3.2, a[1] + dz * t], [0, Math.atan2(-dz, dx), 0], [sub / 4, 1, 1]));
+    }
+  };
+  const run = (pts: [number, number][]) => {
+    for (let i = 0; i < pts.length - 1; i++) (i % 2 === 1 ? flagString : string)(pts[i], pts[i + 1]);
+  };
+  run(left);
+  run(right);
+  run(back);
   string(back[0], left[0]);
   string(back[back.length - 1], right[0]);
   const bulbs = instanced(root, new THREE.SphereGeometry(0.1, 6, 5), bulbMat, bulbM, { colors: bulbC });
   const bulbBase = bulbC.map((c) => c.clone());
 
-  // ---- houses ----------------------------------------------------------------------------
-  interface House { x: number; z: number; yaw: number; w: number; d: number; h: number; wall: string; roof: string }
-  const wallCols = ['#e8d3a8', '#c98f6a', '#a7c4d9', '#d9a3b0', '#bcd3a0', '#e0c27a'];
-  const roofCols = ['#b3261e', '#3b5b8c', '#2f6f4f', '#7b3f2a', '#8a3b6b'];
-  const houses: House[] = [];
-  const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
-  let hx = -30;
-  while (hx < 30) {
-    const w = 5 + rnd() * 2.5;
-    if (Math.abs(hx + w / 2) > 3.8) houses.push({ x: hx + w / 2, z: -HZ - 7 - rnd() * 2, yaw: 0, w, d: 5, h: 3.4 + rnd() * 2.4, wall: pick(wallCols), roof: pick(roofCols) });
-    hx += w + 0.8;
-  }
-  for (const sgn of [-1, 1]) {
-    let hz = -HZ - 1;
-    while (hz < HZ + 1) {
-      const w = 5 + rnd() * 2;
-      houses.push({ x: sgn * (HX + 7.5 + rnd() * 1.5), z: hz + w / 2, yaw: -sgn * (Math.PI / 2), w, d: 5, h: 3.2 + rnd() * 2.2, wall: pick(wallCols), roof: pick(roofCols) });
-      hz += w + 0.8;
+  // ---- Norwegian village: falu-red cabins + stabbur storehouses (instanced art props) -----------
+  const cabinM: THREE.Matrix4[] = [];
+  const stabburM: THREE.Matrix4[] = [];
+  const starM: THREE.Matrix4[] = [];
+  const birchM: THREE.Matrix4[] = [];
+  const lanternM: THREE.Matrix4[] = [];
+  const julenekM: THREE.Matrix4[] = [];
+  const nisseM: THREE.Matrix4[] = [];
+  const hm = new THREE.Matrix4();
+  const rotQ = new THREE.Quaternion();
+  const building = (kind: 'cabin' | 'stabbur', x: number, z: number, yaw: number, s: number) => {
+    hm.compose(V(x, 0, z), rotQ.setFromEuler(new THREE.Euler(0, yaw, 0)), V(s, s, s));
+    (kind === 'cabin' ? cabinM : stabburM).push(hm.clone());
+    if (kind !== 'cabin') return;
+    // Paper advent stars in the front windows (cabin front = local +Z, windows at x = ±1.85, y = 1.85).
+    for (const wx of [-1.85, 1.85]) {
+      starM.push(hm.clone().multiply(matrix([wx, 1.85 - 0.27, 2.2 + 0.2], undefined, 0.9)));
     }
-  }
-  const hBody: THREE.Matrix4[] = [];
-  const hBodyC: string[] = [];
-  const hRoof: THREE.Matrix4[] = [];
-  const hRoofC: string[] = [];
-  const hSnow: THREE.Matrix4[] = [];
-  const hWin: THREE.Matrix4[] = [];
-  const hChim: THREE.Matrix4[] = [];
-  const houseM = new THREE.Matrix4();
-  const local = (h: House, lx: number, ly: number, lz: number, sx = 1, sy = 1, sz = 1, ry = 0) => {
-    houseM.compose(V(h.x, 0, h.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h.yaw, 0)), V(1, 1, 1));
-    return houseM.clone().multiply(matrix([lx, ly, lz], [0, ry, 0], [sx, sy, sz]));
   };
-  for (const h of houses) {
-    hBody.push(local(h, 0, h.h / 2, 0, h.w, h.h, h.d));
-    hBodyC.push(h.wall);
-    const roofH = 2.2 + h.w * 0.12;
-    hRoof.push(local(h, 0, h.h + roofH / 2, 0, (h.w * 0.78) / 1, roofH, (h.d * 0.78) / 1, Math.PI / 4));
-    hRoofC.push(h.roof);
-    hSnow.push(local(h, 0, h.h + roofH - roofH * 0.25 + 0.12, 0, h.w * 0.78 * 0.62, roofH * 0.5, h.d * 0.78 * 0.62, Math.PI / 4));
-    hChim.push(local(h, h.w * 0.22, h.h + roofH * 0.45, h.d * 0.1, 0.7, 1.9, 0.7));
-    const cols = Math.max(2, Math.floor(h.w / 2.2));
-    for (let i = 0; i < cols; i++) {
-      const lx = (i - (cols - 1) / 2) * (h.w / cols);
-      hWin.push(local(h, lx, h.h * 0.55, h.d / 2 + 0.03, 0.9, 1.2, 1));
-      if (h.h > 4.4) hWin.push(local(h, lx, h.h * 0.88 - 0.2, h.d / 2 + 0.03, 0.9, 1.0, 1));
+  const kinds = ['cabin', 'stabbur', 'cabin', 'cabin', 'stabbur'] as const;
+  // back row (fronts face the square, +Z)
+  {
+    let i = 0;
+    for (let x = -29; x <= 29; x += 7.3) {
+      if (Math.abs(x) < 4.6) continue;
+      const k = kinds[i++ % kinds.length];
+      building(k, x + (rnd() - 0.5) * 0.6, -HZ - 8.6 - rnd() * 0.8, (rnd() - 0.5) * 0.12, k === 'cabin' ? 1.0 + rnd() * 0.1 : 1.2 + rnd() * 0.2);
     }
   }
-  const wallMat2 = art.material('gingerbread', { color: '#ffffff' });
-  instanced(root, new THREE.BoxGeometry(1, 1, 1), wallMat2, hBody, { colors: hBodyC });
-  // Pyramid roof: 4-sided cone, base diagonal radius sqrt(2)/2·side → unit square when scaled by √2/… handled by scale.
-  const roofGeo = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4);
-  instanced(root, roofGeo, art.material('felt-red', { color: '#ffffff' }), hRoof, { colors: hRoofC });
-  instanced(root, roofGeo, capMat, hSnow);
-  instanced(root, new THREE.BoxGeometry(1, 1, 1), art.material('gingerbread', { color: '#7a4a3a' }), hChim);
-  const winMat = art.material('glow-warm');
-  instanced(root, new THREE.PlaneGeometry(1, 1), winMat, hWin);
+  // side rows (fronts face the square)
+  for (const sgn of [-1, 1]) {
+    let i = sgn < 0 ? 1 : 3;
+    for (let z = -8.5; z <= 12; z += 7.3) {
+      const k = kinds[i++ % kinds.length];
+      building(k, sgn * (HX + 8.6 + rnd() * 0.8), z + (rnd() - 0.5) * 0.6, sgn * (Math.PI / 2) + (rnd() - 0.5) * 0.12, k === 'cabin' ? 1.0 + rnd() * 0.1 : 1.2 + rnd() * 0.2);
+    }
+  }
+  // birches filling the gaps
+  const birch = (x: number, z: number, s: number) => birchM.push(matrix([x, 0, z], [0, rnd() * 6, 0], s));
+  for (let x = -26; x <= 26; x += 7.3) if (Math.abs(x) > 5) birch(x + 3.65 + (rnd() - 0.5) * 1.5, -HZ - 6.2 - rnd() * 1.4, 0.9 + rnd() * 0.35);
+  for (const sgn of [-1, 1]) for (let z = -5; z <= 12; z += 7.3) birch(sgn * (HX + 5.4 + rnd()), z + 3.4, 0.9 + rnd() * 0.35);
+  // lanterns glowing along the low wall (back + sides), julenek and nisse just outside it
+  for (let x = -HX + 3; x < HX - 1; x += 4) lanternM.push(matrix([x, 0.69, -HZ - 0.25], [0, rnd() * 6, 0], 1.25));
+  for (const sgn of [-1, 1]) for (let z = -HZ + 2; z < HZ; z += 4.5) lanternM.push(matrix([sgn * (HX + 0.25), 0.69, z], [0, rnd() * 6, 0], 1.25));
+  for (const sgn of [-1, 1]) {
+    for (const z of [-4.65, 4.65]) julenekM.push(matrix([sgn * (HX + 1.9), 0, z], [0, rnd() * 6, 0], 1.15));
+    julenekM.push(matrix([sgn * 6.35, 0, -HZ - 1.9], [0, rnd() * 6, 0], 1.15));
+    nisseM.push(matrix([sgn * (HX + 1.7), 0, 0], [0, -sgn * (Math.PI / 2), 0], 1.7));
+    nisseM.push(matrix([sgn * (HX + 1.7), 0, 8.2], [0, -sgn * (Math.PI / 2), 0], 1.7));
+    nisseM.push(matrix([sgn * 11.5, 0, -HZ - 1.7], [0, rnd() * 0.5, 0], 1.7));
+  }
+  const propSets: [PropName, THREE.Matrix4[]][] = [
+    ['red-cabin', cabinM], ['stabbur', stabburM], ['paper-star', starM], ['birch-tree', birchM],
+    ['lantern', lanternM], ['julenek', julenekM], ['nisse', nisseM], ['flag-garland', flagM],
+  ];
+  const built = await Promise.all(propSets.filter(([, m]) => m.length).map(([n, m]) => art.propInstanced(n, m)));
+  // 40 art-kit materials → ~12 draw calls: colours within 0.2 of each other share one material.
+  bakeProps(root, built, { colorTol: 0.2 });
 
   // ---- big Christmas tree (behind the square) ---------------------------------------------
   const pineMat = art.material('pine', { color: '#1f6b43' });

@@ -124,39 +124,10 @@ function build(ctx: RoundContext): RoundInstance {
   place('red-cabin', BACK + 0.95, 6.5, 1.15);
   place('stabbur', BACK - 1.35, 5.2, 1.1);
   place('red-cabin', BACK + 1.75, 7.0, 1.0); // right flank
-  // Birches and pines break up the skyline and soften the flanks.
-  const trees: [string, number, number, number][] = [
-    ['birch-tree', BACK - 0.05, 5.0, 1.1],
-    ['birch-tree', BACK - 0.95, 3.8, 1.0],
-    ['birch-tree', BACK + 0.65, 3.4, 1.15],
-    ['pine-tree-snowy', BACK - 1.9, 4.0, 1.7],
-    ['pine-tree-snowy', BACK - 2.35, 6.5, 1.9],
-    ['pine-tree-snowy', BACK + 2.3, 4.5, 1.7],
-    ['pine-tree-snowy', BACK + 2.75, 7.0, 1.9],
-    ['pine-tree-snowy', BACK + 1.35, 8.5, 1.8],
-    ['birch-tree', BACK - 2.7, 3.2, 1.0],
-    ['birch-tree', BACK + 3.0, 3.0, 1.05],
-    ['pine-tree-snowy', BACK - 3.2, 5.8, 1.7],
-    ['pine-tree-snowy', BACK + 3.4, 6.2, 1.7],
-  ];
-  for (const [n, a, r, s] of trees) place(n as Prop, a, r, s);
-  // Julenek (oat sheaves for the birds), lanterns, nisser and a kick-sled along the shore.
-  place('julenek', BACK - 0.2, 1.8, 1.0);
-  place('julenek', BACK + 0.55, 1.6, 0.95);
-  place('nisse', BACK + 0.12, 1.5, 1.7);
-  place('nisse', BACK - 0.85, 1.4, 1.6);
-  place('kicksled', BACK + 1.35, 1.2, 1.5, false);
-  place('rock-snowy', BACK - 1.7, 1.8, 1.2, false);
-  place('rock-snowy', BACK + 2.2, 1.6, 1.1, false);
+  // Lanterns along the shore. (Props are batched one InstancedMesh per material and prop type, and
+  // every type costs draw calls in both the main and shadow pass, so the shore stays at 3 types.)
   const lamps = [BACK - 1.1, BACK - 0.25, BACK + 0.6, BACK + 1.45, Math.PI / 2 - 0.95, Math.PI / 2 + 0.95, 0.2, Math.PI - 0.2];
   for (const a of lamps) place('lantern', a, 0.4, 2.0, false);
-  // Flag garlands strung between lamp posts on the far shore.
-  for (const a of [BACK - 0.7, BACK + 1.0]) {
-    const [cx, cz] = polar(a, BANK_R + 0.9);
-    batch('lamp-post', cx - 2.2, SHORE_Y, cz, 1, false);
-    batch('lamp-post', cx + 2.2, SHORE_Y, cz, 1, false);
-    addSingle('flag-garland', cx, SHORE_Y + 3.3, cz, 1);
-  }
   for (const [name, transforms] of batches) {
     art
       .propInstanced(name, transforms)
@@ -307,15 +278,7 @@ const thinIce: RoundDefinition = {
   props: [
     'red-cabin',
     'stabbur',
-    'julenek',
-    'nisse',
-    'kicksled',
-    'birch-tree',
-    'pine-tree-snowy',
     'lantern',
-    'flag-garland',
-    'lamp-post',
-    'rock-snowy',
   ],
   timeLimitSec: 100,
   survivorsToWin: () => 1,

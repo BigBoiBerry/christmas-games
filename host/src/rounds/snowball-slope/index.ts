@@ -3,7 +3,6 @@ import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance } from 
 import { at, bridgeLane, buildCourse, finish, gaps, gates, grade, half, scenery, span } from './mountain';
 import { avalanche } from './avalanche';
 import { hazards } from './hazards';
-import { lodge } from './lodge';
 import { farms, village, villageProps } from './village';
 
 async function build(ctx: RoundContext): Promise<RoundInstance> {
@@ -24,7 +23,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       const x = side * (edge + 2.2 + ctx.rng() * 4.3);
       const size = 0.8 + ctx.rng() * 1.3;
       if (farms.some((u, i) => side === (i % 2 ? 1 : -1) && Math.abs(s - u) < 5)) continue;
-      if (ravine || (side === -1 && Math.abs(s - (finish - 6)) < 5)) continue;
+      if (ravine) continue;
       const base = 0;
       put('rod', 'wood', x, s, base, size * 0.18, size * 2, size * 0.18);
       for (let layer = 0; layer < 2; layer++) {
@@ -46,9 +45,6 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
   put('box', 'snow', 0, -20, -1.04, 35, 2, 26);
-  lodge(put, 0, -26, 0);
-  lodge(put, -11, finish - 6, 1.4);
-  put('box', 'snow', -11, finish - 6, -0.65, 8.6, 4.1, 7.5);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 13; i++) {
       const x = side * (0.25 + 0.5 * i);
@@ -59,7 +55,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
 
-  await village(ctx, put);
+  const disposeVillage = await village(ctx, put);
   for (const s of gates) {
     put('box', 'felt-green', 0, s, 0.012, 13, 0.02, 0.65);
     put('box', 'glow-cold', 0, s, 0.025, 13, 0.02, 0.13);
@@ -143,6 +139,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       view.flush();
     },
     dispose() {
+      disposeVillage();
       view.dispose();
     },
   };

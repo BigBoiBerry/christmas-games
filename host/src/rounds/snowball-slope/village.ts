@@ -1,4 +1,4 @@
-import { Matrix4 } from 'three';
+import { InstancedMesh, Matrix4 } from 'three';
 import type { PropName } from '../../art/types';
 import type { RoundContext } from '../types';
 import { at, finish, gates, half, type Put } from './mountain';
@@ -10,17 +10,21 @@ export const villageProps = [
 export const farms = [29, 69, 119, 163, 203, 249, 283, 359, 385];
 
 export async function village(ctx: RoundContext, put: Put) {
-  const placements = new Map<PropName, Matrix4[]>();
+  // Batch nearby props together so the camera can cull the rest of the mountain.
+  const placements = new Map<string, { name: PropName; transforms: Matrix4[] }>();
   function place(name: typeof villageProps[number], x: number, s: number, y: number, yaw = 0) {
-    const transforms = placements.get(name) ?? [];
-    transforms.push(new Matrix4().makeRotationY(yaw).setPosition(at(x, s, y)));
-    placements.set(name, transforms);
+    const key = name + Math.floor(s / 32);
+    const batch = placements.get(key) ?? { name, transforms: [] };
+    batch.transforms.push(new Matrix4().makeRotationY(yaw).setPosition(at(x, s, y)));
+    placements.set(key, batch);
   }
+  place('red-cabin', 0, -26, -0.1, Math.PI);
+  place('red-cabin', 0, finish + 10, -0.08);
   for (const [i, s] of farms.entries()) {
     const side = i % 2 ? 1 : -1;
     // A level shelf at each farm keeps the stilts and sled runners out of the snowbanks.
     put('box', 'snow', side * 11, s, -0.3, 8, 3.5, 8);
-    place(i % 3 === 1 ? 'stabbur' : 'red-cabin', side * 11.3, s, 1.4, -side * 0.65);
+    place(i % 3 === 1 ? 'stabbur' : 'red-cabin', side * 11.6, s, 1.35, -side * 0.65);
     place(i % 2 ? 'kicksled' : 'julenek', side * 8.1, s - 2, 1.46, -side * 0.55);
     place('birch-tree', side * 13, s - 3.4, 1.45);
   }
@@ -32,7 +36,7 @@ export async function village(ctx: RoundContext, put: Put) {
         put('rod', 'wood', side * 6.85, s + end, 1.1, 0.075, 2.2, 0.075);
         place('lantern', side * 6.85, s + end, 2.2);
       }
-      place('flag-garland', side * 6.85, s, 2.12, Math.PI / 2);
+      place('flag-garland', side * 6.85, s, 1.73, Math.PI / 2);
     }
     // Norwegian cross flags at the start and the valley finish.
     for (const s of [1.5, finish - 1]) {
@@ -46,7 +50,12 @@ export async function village(ctx: RoundContext, put: Put) {
       }
     }
   }
-  await Promise.all([...placements].map(async ([name, transforms]) => {
-    ctx.root.add(await ctx.art.propInstanced(name, transforms));
-  }));
+  const batches = await Promise.all([...placements.values()].map(({ name, transforms }) =>
+    ctx.art.propInstanced(name, transforms)));
+  ctx.root.add(...batches);
+  return function dispose() {
+    for (const batch of batches) batch.traverse(o => {
+      if (o instanceof InstancedMesh) o.dispose();
+    });
+  };
 }

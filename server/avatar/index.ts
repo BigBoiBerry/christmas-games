@@ -17,6 +17,7 @@ export async function saveAssets(dir: string, assets: AvatarAssets) {
     writeFile(path.join(dir, 'portrait.png'), assets.portraitPng),
     // Sidecar read by the character (hair length/volume, glasses). Optional for the client.
     assets.meta && writeFile(path.join(dir, 'face.json'), JSON.stringify(assets.meta)),
+    assets.cartoonPng && writeFile(path.join(dir, 'cartoon.png'), assets.cartoonPng),
   ]);
 }
 
@@ -36,6 +37,7 @@ export async function draw(photo: Buffer, env: NodeJS.ProcessEnv, deadline: numb
     const image = await cartoonize(input, env, deadline, progress, avatarPrompt(notes && notesPrompt(notes)));
     progress('Adding holiday sparkle…');
     const assets = await renderAvatar(image);
+    assets.cartoonPng = image;
     if (notes) assets.meta = { hair: { length: notes.hair.length, volume: notes.hair.volume }, glasses: !/^(none|no)\b/i.test(notes.glasses) };
     return assets;
   } finally {

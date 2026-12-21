@@ -446,26 +446,32 @@ export class CameraDirector {
     const chase = this.chase!;
     const setup = this.setup!;
     const rail = chase.rail;
-    let tail = Infinity;
-    for (const p of players) tail = Math.min(tail, p.progress ?? rail.project(p.position).s);
+    let tail = Infinity, front = 0;
+    for (const p of players) {
+      const s = p.progress ?? rail.project(p.position).s;
+      tail = Math.min(tail, s);
+      front = Math.max(front, s);
+    }
     // On a straight descent the threat is a wall across the track. Anchor the
     // shot to its visible edge, even before it starts moving. On the spiral
     // the rising sea fills the background so follow the last live runner.
     const lead = setup.lead ?? 3.5;
     const downhill = rail.pts.length === 2 && rail.pts[1].y < rail.pts[0].y;
+    const spread = players.length && rail.pts.length > 2 ? Math.max(0, front - tail - 6) : 0;
     if (downhill) {
       this.chaseAim = Math.max(chase.progress, chase.setup.catchDistance ?? 8) + lead;
     } else if (players.length) {
-      // A checkpoint retry can put the last runner several metres back on a
-      // bend. Follow them back around it without rewinding the catch clock.
-      const aim = Math.min(rail.total, tail + lead);
+      // As runners spread around a bend, aim nearer the middle of their
+      // arc. Otherwise the trunk and the next tier can hide the leaders.
+      const aim = Math.min(rail.total, tail + lead + spread * 0.5);
       // Cut with a teleport rather than leaving the respawn off screen while easing.
       if (this.chaseAim - aim > 2) this.snapNext = true;
       this.chaseAim = aim;
     }
     rail.at(this.chaseAim, this.focus);
     // Anticipate bends so the camera stays outside the spiral as the shot eases in.
-    this.yaw += wrap(rail.yawAt(Math.min(rail.total, this.chaseAim + lead)) - this.yaw) * (this.snapNext ? 1 : smooth(5));
+    const heading = rail.yawAt(Math.min(rail.total, this.chaseAim + lead + spread * 0.15));
+    this.yaw += wrap(heading - this.yaw) * (this.snapNext ? 1 : smooth(5));
     const offset = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
     const min = setup.minZoom ?? 0.8, max = setup.maxZoom ?? 2.3;
     this.smoothZoom(this.fitZoom(this.focus, offset, players, min, max, 1.4), dt);

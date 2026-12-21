@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { CameraDirector } from '../host/src/engine/camera';
 import { slopeCamera } from '../host/src/rounds/snowball-slope';
 import { at, stretch } from '../host/src/rounds/snowball-slope/mountain';
@@ -225,4 +225,25 @@ test('cutting the inside of the ornament turn does not lock progress on the laun
   let progress = chase.rail.total - 13;
   for (let frame = 0; frame < 15; frame++) progress = chase.track(inside, progress);
   assert(Math.abs(progress - chase.rail.project(inside).s) < 0.01);
+});
+
+test('a spread pack has sightlines past the trunk on the upper turns', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound({ mode: 'chase', ...climbView, rail: courseRail(summitPath()), chase: { speed: () => 4 } });
+  const chase = camera.chase!;
+  const origin = new Vector3();
+  for (let s = 200; s < 260; s += 0.1) {
+    const pack = Array.from({ length: 12 }, (_, i) => {
+      const progress = s + i * 18 / 11;
+      const position = chase.railPoint(progress);
+      position.y -= RAIL_LIFT;
+      return { id: String(i), progress, position };
+    });
+    camera.update(1 / 60, pack);
+    for (const p of pack) {
+      assert(camera.isVisible(p.position, 1));
+      const sightline = new Line3(camera.camera.position.clone().setY(0), p.position.clone().setY(0));
+      assert(sightline.closestPointToPoint(origin, true, new Vector3()).length() > 2.1, 'trunk at ' + s);
+    }
+  }
 });

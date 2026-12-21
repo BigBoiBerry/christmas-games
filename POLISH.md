@@ -27,5 +27,5 @@ Items found while reviewing merged work. The polish wave (after art + integratio
       document in CameraSetup that `window` is rail-only.
 - [ ] core bots: reachability-aware jumps so bots stop dying on narrow leads (thin-ice) and gaps.
 - [ ] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.
-- [ ] server/host: a NEW TV tab gets "Room code required" (shows offline) when the server still holds an old room
+- [x] server/host: a NEW TV tab gets "Room code required" (shows offline) when the server still holds an old room
       whose host is gone. If the room's host is offline, let a fresh host-hello take over (keep players/scores).

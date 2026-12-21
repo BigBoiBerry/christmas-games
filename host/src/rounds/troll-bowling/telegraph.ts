@@ -41,7 +41,7 @@ export function makeBowlModels(kit: ModelKit, material: THREE.Material) {
   return models;
 }
 
-export function makeWarning(shots: readonly Shot[], material: THREE.Material) {
+export function warningGeometry(shots: readonly Shot[]) {
   const positions: number[] = [];
   const colors: number[] = [];
   const color = new THREE.Color();
@@ -79,7 +79,7 @@ export function makeWarning(shots: readonly Shot[], material: THREE.Material) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
-  return new THREE.Mesh(geometry, material);
+  return geometry;
 }
 
 export function poseBowl(mesh: THREE.Mesh, shot: Shot, time: number, from: THREE.Vector3) {

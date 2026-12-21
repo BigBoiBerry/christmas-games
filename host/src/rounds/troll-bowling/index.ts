@@ -3,14 +3,12 @@ import type { RoundContext, RoundDefinition, RoundInstance } from '../types';
 import { addDock, camera, ENTRY_Z, EXIT_Z, spawnPoints, WATER_Y } from './arena';
 import { addFjord, fjordProps } from './fjord';
 import { modelKit } from './models';
-import { makeBowlModels, makeWarning, poseBowl } from './telegraph';
+import { makeBowlModels, poseBowl, warningGeometry } from './telegraph';
 import { makeTroll } from './troll';
-import { applyHits, BowlingWaves, FLIGHT, makeDodgeBots, type Shot } from './waves';
+import { applyHits, BowlingWaves, FLIGHT, makeDodgeBots, WIND_UP, type Shot } from './waves';
 
 interface Volley {
-  started: number;
   shots: Shot[];
-  warning: THREE.Mesh;
   release: THREE.Vector3;
 }
 
@@ -19,6 +17,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
   const warningMaterial = new THREE.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
   });
+  const warning = new THREE.Mesh(warningGeometry([]), warningMaterial);
+  warning.visible = false;
+  ctx.root.add(warning);
   const kit = modelKit();
   const models = makeBowlModels(kit, material);
   const troll = makeTroll(kit, material);
@@ -52,17 +53,17 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       ctx.art.effects.puff(ctx.scene, player.position.clone().setY(WATER_Y + 0.12), { color: '#c9efff', size: 1.15 });
       return 'eliminate';
     },
-    fixedUpdate(_dt, time) {
+    fixedUpdate(dt, time) {
       if (!started) return;
       const shots = waves.advance(ctx, time);
       if (shots) {
-        const warning = makeWarning(shots, warningMaterial);
         const release = new THREE.Vector3();
-        troll.pose(time + 1.05, 1, 0, shots[0].lane);
+        troll.pose(time + WIND_UP, 1, 0, shots[0].lane);
         troll.grips(release);
-        volley?.warning.removeFromParent();
-        volley = { started: time, shots, warning, release };
-        ctx.root.add(warning);
+        volley = { shots, release };
+        warning.geometry.dispose();
+        warning.geometry = warningGeometry(shots);
+        warning.visible = true;
         ctx.audio.play('whoosh', { volume: 0.24, rate: 0.6 });
         for (const shot of shots) {
           const mesh = models[shot.kind].clone();
@@ -71,14 +72,16 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
           visuals.set(shot, { mesh, volley });
         }
       }
-      if (volley?.warning.parent && time > volley.shots[0].launch + 0.14) {
-        volley.warning.removeFromParent();
-        volley.warning.geometry.dispose();
-      }
-      for (const [shot, { mesh }] of visuals) {
+      for (const [shot, { mesh, volley: batch }] of visuals) {
         const z = ENTRY_Z + (time - shot.launch) * shot.speed;
-        if (time - _dt < shot.launch - FLIGHT && time >= shot.launch - FLIGHT && volley?.shots[0] === shot) {
-          ctx.audio.play('whoosh', { volume: 0.66, rate: 0.83 });
+        if (batch.shots[0] === shot) {
+          const release = shot.launch - FLIGHT;
+          if (time - dt < release && time >= release) {
+            ctx.audio.play('whoosh', { volume: 0.66, rate: 0.83 });
+          }
+          if (time - dt < shot.launch && time >= shot.launch) {
+            ctx.audio.play('land', { volume: 0.48, rate: shot.kind === 'cheese' ? 0.60 : 0.78 });
+          }
         }
         if (z < ENTRY_Z) continue;
         if (z > EXIT_Z) {
@@ -93,7 +96,7 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       water.uniforms.clock.value = time;
       const lead = volley?.shots[0];
       const sinceRelease = lead ? time - (lead.launch - FLIGHT) : Infinity;
-      const windUp = 1.05 + sinceRelease;
+      const windUp = WIND_UP + sinceRelease;
       const raise = sinceRelease < 0
         ? THREE.MathUtils.smoothstep(windUp, 0, 0.88)
         : 1 - THREE.MathUtils.smoothstep(sinceRelease, 0, 0.30);
@@ -101,9 +104,9 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       troll.pose(time, raise, follow, lead?.lane ?? 0);
       troll.grips(grip);
 
-      if (volley?.warning.parent) {
-        const age = time - volley.started;
-        warningMaterial.opacity = (0.65 + 0.35 * Math.sin(age * 15) ** 2) *
+      warning.visible = !!lead && sinceRelease < FLIGHT + 0.14;
+      if (warning.visible) {
+        warningMaterial.opacity = (0.65 + 0.35 * Math.sin(windUp * 15) ** 2) *
           (1 - THREE.MathUtils.smoothstep(sinceRelease, FLIGHT, FLIGHT + 0.14));
       }
       for (const [shot, { mesh, volley: batch }] of visuals) {
@@ -119,7 +122,6 @@ async function create(ctx: RoundContext): Promise<RoundInstance> {
       }
     },
     dispose() {
-      if (volley?.warning.parent) volley.warning.geometry.dispose();
       for (const model of Object.values(models)) model.geometry.dispose();
       for (const resource of owned) resource.dispose();
     },

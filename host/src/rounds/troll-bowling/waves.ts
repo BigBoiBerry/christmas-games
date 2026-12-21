@@ -10,7 +10,7 @@ export const BOWLS = {
 } as const;
 export type BowlKind = keyof typeof BOWLS;
 
-const WARNING = 1.05;
+export const WIND_UP = 1.05;
 export const FLIGHT = 0.46;
 const LANES = [-4.65, -2.33, 0, 2.33, 4.65];
 
@@ -50,7 +50,7 @@ export class BowlingWaves {
     const volley: Shot[] = [];
     const add = (kind: BowlKind, lane: number, delay = 0, sway = 0) => {
       const speed = BOWLS[kind].speed * (0.95 + ramp * 0.18);
-      volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, launch: time + WARNING + FLIGHT + delay, hit: new Set() });
+      volley.push({ kind, lane: lane * turn, sway: sway * turn, speed, launch: time + WIND_UP + FLIGHT + delay, hit: new Set() });
     };
 
     switch (this.index) {
@@ -59,8 +59,8 @@ export class BowlingWaves {
         add('snow', -4.65);
         break;
       case 1:
-        add('cheese', 3.8);
-        add('snow', 0);
+        add('cheese', 3.75);
+        add('snow', 1.15, 0.38);
         break;
       case 2:
         add('flurry', -4.65);

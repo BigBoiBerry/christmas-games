@@ -19,13 +19,13 @@ export function hazards(ctx: RoundContext, put: Put) {
   }
   // Faster snowballs overtake runners from behind on the long straight.
   for (const x of [-4, 0, 4]) {
-    balls.push({ x, start: 218, length: 60, r: 1.14, speed: 12, offset: 16 + x * 5 });
+    balls.push({ x, start: 218, length: 60, r: 1.14, speed: 12, offset: 76 + x * 5 });
   }
   // The final wave alternates its openings. The same lanes stay open for a whole row.
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 5; i++) {
       if ([[1, 3], [0, 2], [2, 4]][row].includes(i)) continue;
-      balls.push({ x: 2.5 * (i - 2), start: 352, length: finish - 356, r: i % 2 ? 1.03 : 1.22, speed: 11.5, offset: row * 15 });
+      balls.push({ x: 2.5 * (i - 2), start: 358, length: finish - 362, r: i % 2 ? 1.03 : 1.22, speed: 10, offset: row * 13 });
     }
   }
   const hammers = Array.from({ length: 5 }, (_, i) => {

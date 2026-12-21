@@ -12,7 +12,7 @@ export const finish = 400;
 export const half = 6.5;
 export const gaps = [292, 313, 334];
 export const span = 11;
-export const gates = [74, 143, 212, 281, 351];
+export const gates = [74, 143, 212, 281, 355];
 export const ice = [151, 166, 181, 196];
 export const cannons = ice.map(s => s + 6);
 
@@ -212,7 +212,7 @@ export function buildCourse(ctx: RoundContext, put: Put) {
   // The garland parts like a curtain before it would cross the camera's line of sight.
   let openAt = Infinity;
   return function drawArch(time: number) {
-    if (openAt === Infinity && ctx.players.some(p => -p.position.z > finish - 27)) openAt = time;
+    if (openAt === Infinity && ctx.players.some(p => -p.position.z > finish - 6)) openAt = time;
     const open = THREE.MathUtils.smoothstep(time - openAt, 0, 1.25);
     for (const side of [-1, 1]) {
       for (let i = 0; i <= 11; i++) {

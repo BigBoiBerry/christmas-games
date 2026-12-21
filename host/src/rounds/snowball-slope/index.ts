@@ -43,7 +43,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     }
   }
   put('box', 'snow', 0, -20, -1.04, 35, 2, 26);
-  lodge(put, 0, -12, 0);
+  lodge(put, 0, -26, 0);
   lodge(put, -11, finish - 6, 1.4);
   put('box', 'snow', -11, finish - 6, -0.65, 8.6, 4.1, 7.5);
   for (const side of [-1, 1]) {
@@ -81,7 +81,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   // Save on solid snow either side of each bridge, never in a shortcut gap.
   const saves: number[] = [];
   let previous = 0;
-  for (const end of [...gates.slice(0, 4), ...gaps.flatMap(s => [s - 0.5, s + span + 0.5]), finish]) {
+  const bridgeEnds = gaps.flatMap(s => [s - 0.5, s + span + 0.5]);
+  for (const end of [...gates, ...bridgeEnds, finish].sort((a, b) => a - b)) {
     const steps = Math.max(1, Math.round((end - previous) / 10));
     for (let i = 1; i < steps; i++) saves.push(previous + i * (end - previous) / steps);
     saves.push(end);
@@ -103,11 +104,11 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     },
     camera: {
       mode: 'chase', rail,
-      chase: { speed: t => Math.min(5.9, 4.5 + t * 0.035), graceSec: 1.2, catchDistance: 8, maxLead: 8 },
-      offset: new THREE.Vector3(0, 4.6, -12), fov: 32, lead: 3.5, minZoom: 1.25, maxZoom: 3.2,
+      chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 13 },
+      offset: new THREE.Vector3(0, 6.8, 11), fov: 33, lead: 4, minZoom: 1.45, maxZoom: 2.7,
     },
     introFlyover: [at(-6, finish + 20, 14), at(0, finish + 4, 10), at(6, 290, 12), at(-5, 225, 10),
-      at(5, 160, 10), at(-4, 85, 8), at(0, 28, 13), at(0, 10, 7.5)],
+      at(5, 160, 10), at(-4, 85, 8), at(-10, 8, 10), at(-4, -18, 11), at(0, -14, 10)],
     botPath: line.map(([x, s]) => at(x, s)),
     killY: grade * finish - 3,
     fixedUpdate(_dt, time) {
@@ -154,7 +155,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 const round: RoundDefinition = {
   id: 'snowball-slope', title: 'Snowball Slope', kind: 'race', environment: 'snowy-day', props: ['cabin'],
   tagline: 'Outrun the avalanche to the valley lodge!',
-  howTo: 'Hold DOWN to run downhill. Dodge red lanes, JUMP the hammers and cross on the logs.',
+  howTo: 'Hold UP to run downhill. Dodge red lanes, JUMP the hammers and cross on the logs.',
   timeLimitSec: 90, create: build,
 };
 export default round;

@@ -21,11 +21,20 @@ async function place(ctx: RoundContext, name: PropName, x: number, z: number, op
   return o;
 }
 
-/** Cosy village square shared by lobby and podium. Returns the walkable radius. */
-async function buildSquare(ctx: RoundContext): Promise<number> {
+/** Cosy village square shared by lobby and podium. */
+async function buildSquare(ctx: RoundContext) {
   const R = ctx.RAPIER;
   const radius = 12;
-  await ctx.art.preload(['pine-tree-snowy', 'pine-tree', 'lamp-post', 'cabin', 'present-stack', 'snowman', 'star', 'fence', 'present']).catch(() => {});
+  await ctx.art.preload([
+    'pine-tree-snowy', 'pine-tree', 'lamp-post', 'red-cabin', 'present-stack', 'snowman', 'star', 'present',
+    'julenek', 'flag-garland', 'paper-star', 'kicksled', 'lantern',
+  ]);
+  const placements = new Map<PropName, THREE.Matrix4[]>();
+  function batch(name: PropName, x: number, z: number, yaw = 0, scale = 1, y = 0.04) {
+    const transforms = placements.get(name) ?? [];
+    transforms.push(new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, y, z));
+    placements.set(name, transforms);
+  }
 
   // Ground: a big snowy disc with a packed-snow plaza in the middle.
   const ground = new THREE.Mesh(new THREE.CylinderGeometry(60, 60, 1, 48), ctx.art.material('snow', { tileSize: 4 }));
@@ -56,34 +65,52 @@ async function buildSquare(ctx: RoundContext): Promise<number> {
   const star = await place(ctx, 'star', 0, -7.5, { y: 8.6, scale: 2 });
   star.name = 'square-star';
 
-  await Promise.all([
-    place(ctx, 'cabin', -11, -11, { rotY: 0.6 }),
-    place(ctx, 'cabin', 11.5, -10.5, { rotY: -0.6 }),
-    place(ctx, 'lamp-post', -6.5, -3.5),
-    place(ctx, 'lamp-post', 6.5, -3.5),
-    place(ctx, 'lamp-post', -10, 3.5),
-    place(ctx, 'lamp-post', 10, 3.5),
-    place(ctx, 'present-stack', -2.2, -6),
-    place(ctx, 'present-stack', 2.4, -5.8, { rotY: 1 }),
-    place(ctx, 'present', 1.2, -5.2, { rotY: 0.4 }),
-    place(ctx, 'snowman', -8.5, -1, { rotY: 0.5 }),
-    place(ctx, 'snowman', 8.8, -2.5, { rotY: -0.5 }),
-  ]);
-  for (const [x, z] of [[-6.5, -3.5], [6.5, -3.5], [-10, 3.5], [10, 3.5]]) {
-    ctx.physics.addStatic(R.ColliderDesc.cylinder(1.5, 0.15), { position: new THREE.Vector3(x, 1.5, z) });
+  for (const side of [-1, 1]) {
+    batch('red-cabin', side * 11, -11, -side * 0.55, 1.12, 0);
+    batch('present-stack', side * 2.35, -5.9, -side * 0.45);
+    batch('lantern', side * 3.2, -5.35, -side * 0.3, 1.45);
+    batch('julenek', side * 7.7, -3, -side * 0.45, 1.2);
+    batch('lamp-post', side * 6.5, -3.5, 0, 1.4);
+    batch('lamp-post', side * 10, 3.5);
+    // Run two strings from the tall lamps into the boughs, with a paper star at each dip.
+    batch('flag-garland', side * 3.65, -4.5, -side * 0.34, 1.51, 2.75);
+    batch('paper-star', side * 3.65, -4.5, -side * 0.2, 1.45, 2.11);
+    for (const [x, z] of [[6.5, -3.5], [10, 3.5], [7.7, -3]]) {
+      ctx.physics.addStatic(R.ColliderDesc.cylinder(1.5, 0.15), { position: new THREE.Vector3(side * x, 1.5, z) });
+    }
   }
-  for (const [x, z] of [[-8.5, -1], [8.8, -2.5]]) ctx.physics.addStatic(R.ColliderDesc.cylinder(0.8, 0.6), { position: new THREE.Vector3(x, 0.8, z) });
+  await Promise.all([
+    place(ctx, 'present', 1.2, -5.2, { rotY: 0.4 }),
+    place(ctx, 'snowman', 8.8, -2.5, { rotY: -0.5 }),
+    place(ctx, 'kicksled', -8.3, -0.2, { rotY: 1.08, scale: 1.4, y: 0.04 }),
+  ]);
+  ctx.physics.addStatic(R.ColliderDesc.cylinder(0.8, 0.6), { position: new THREE.Vector3(8.8, 0.8, -2.5) });
+  ctx.physics.addStatic(R.ColliderDesc.cuboid(0.4, 0.55, 1.15), {
+    position: new THREE.Vector3(-8.3, 0.55, -0.2),
+    quaternion: new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, 1.08),
+  });
 
   // Forest ring outside the square.
-  const trees: Promise<unknown>[] = [];
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2 + Math.sin(i * 7.1) * 0.08;
     if (Math.sin(a) > 0.55) continue; // keep the front (camera side) open
     const r = 17 + ((i * 37) % 7);
-    trees.push(place(ctx, i % 3 ? 'pine-tree-snowy' : 'pine-tree', Math.cos(a) * r, Math.sin(a) * r, { scale: 1.4 + ((i * 13) % 5) * 0.15, rotY: i }));
+    batch(i % 3 ? 'pine-tree-snowy' : 'pine-tree', Math.cos(a) * r, Math.sin(a) * r, i, 1.4 + ((i * 13) % 5) * 0.15, 0);
   }
-  await Promise.all(trees);
-  return radius;
+  const batches = await Promise.all([...placements].map(async ([name, transforms]) => {
+    const group = await ctx.art.propInstanced(name, transforms);
+    // Distant backdrops and hanging decorations don't need a second pass.
+    if (name !== 'lamp-post' && name !== 'present-stack' && name !== 'julenek') {
+      group.traverse(o => { o.castShadow = false; });
+    }
+    return group;
+  }));
+  ctx.root.add(...batches);
+  return () => {
+    for (const group of batches) group.traverse(o => {
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+    });
+  };
 }
 
 function rowSpawns(count: number, z0: number, spacing = 1.5, perRow = 6): SpawnPoint[] {
@@ -110,7 +137,7 @@ export const lobbyStage: RoundDefinition = {
   environment: 'lobby',
   timeLimitSec: 1e9,
   async create(ctx): Promise<RoundInstance> {
-    await buildSquare(ctx);
+    const dispose = await buildSquare(ctx);
     const star = ctx.root.getObjectByName('square-star');
     return {
       getSpawnPoints: (count) => rowSpawns(count, 1.4, 1.8),
@@ -121,7 +148,7 @@ export const lobbyStage: RoundDefinition = {
       update(_dt, t) {
         if (star) star.rotation.y = t * 0.6;
       },
-      dispose() {},
+      dispose,
     };
   },
 };
@@ -137,7 +164,7 @@ export function podiumStage(): RoundDefinition {
     environment: 'lobby',
     timeLimitSec: 1e9,
     async create(ctx): Promise<RoundInstance> {
-      await buildSquare(ctx);
+      const dispose = await buildSquare(ctx);
       const R = ctx.RAPIER;
       const blocks: { x: number; h: number; mat: 'gold' | 'metal' | 'gingerbread'; label: string }[] = [
         { x: 0, h: 1.3, mat: 'gold', label: '1' },
@@ -187,7 +214,7 @@ export function podiumStage(): RoundDefinition {
         camera: { mode: 'fixed', position: PODIUM_CAMERA.position, lookAt: PODIUM_CAMERA.lookAt, fov: 45 },
         killY: -10,
         fixedUpdate() {},
-        dispose() {},
+        dispose,
       };
     },
   };

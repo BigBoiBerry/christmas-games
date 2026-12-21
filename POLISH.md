@@ -34,7 +34,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [x] goat-stampede: heads ~40 px — tighten arena camera.
 - [ ] goat-stampede: cliff looks segmented.
 - [ ] present-panic: add Norwegian props (red-cabin, lantern, julenek, nisse) — gingerbread buildings fill the frame.
-- [ ] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
+- [x] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
 - [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
 - [ ] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
 - [ ] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).

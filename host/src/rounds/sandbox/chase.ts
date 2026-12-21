@@ -60,7 +60,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   return {
     camera: {
       mode: 'chase', rail: [at(0, 0.9), at(finish + 3, 0.9)],
-      offset: at(12, 5), fov: 30, lead: 4, minZoom: 1.25, maxZoom: 3.2,
+      offset: new THREE.Vector3(0, 6, 9), fov: 45, lead: 4, minZoom: 0.8, maxZoom: 2.2, // BEHIND camera
       chase: { speed: t => Math.min(6, 4.5 + t * 0.06) },
     },
     killY: -4,

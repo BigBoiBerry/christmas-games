@@ -16,10 +16,10 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 const GRACE_SECS = 14; // early on the fuse is longer (up to +55%), easing to the full ~1.2 s by here
-const SQUEEZE_START = 12;
-const SQUEEZE_R0 = 24; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
-const SQUEEZE_RATE = 0.34; // ...shrinking by this many m/s...
-const SQUEEZE_MIN = 6; // ...down to this + 0.25 m per survivor
+const SQUEEZE_START = 8;
+const SQUEEZE_R0 = 28; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
+const SQUEEZE_RATE = 0.3; // ...shrinking by this many m/s...
+const SQUEEZE_MIN = 7; // ...down to this + 0.25 m per survivor
 
 function build(ctx: RoundContext): RoundInstance {
   const R = ctx.RAPIER;
@@ -238,8 +238,7 @@ function build(ctx: RoundContext): RoundInstance {
         }
       }
 
-      if (time > SQUEEZE_START) {
-        // The lake closes in around the survivors' centre (wider than deep: it is a TV).
+      {
         let n = 0;
         let cx = 0;
         let cz = 0;
@@ -249,9 +248,11 @@ function build(ctx: RoundContext): RoundInstance {
           cx += p.position.x;
           cz += p.position.z;
         }
-        if (n) {
-          const d = Math.max(SQUEEZE_MIN + 0.25 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
-          const flat = 0.66 + 0.34 * THREE.MathUtils.clamp((d - 8) / 10, 0, 1); // wider than deep: it is a TV
+        if (n) field.setGroup(cx / n, cz / n);
+        // The lake closes in around the survivors' centre (wider than deep: it is a TV).
+        if (n && time > SQUEEZE_START) {
+          const d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
+          const flat = 0.74; // wider than deep: it is a TV
           field.squeeze(cx / n, cz / n, d, d * flat);
         }
       }

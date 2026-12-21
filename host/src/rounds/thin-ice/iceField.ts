@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 19; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 22; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
@@ -357,6 +357,7 @@ export class IceField {
   private readonly targetCache = new Map<string, { tile: number; until: number }>();
   private clock = 0;
   private frame = 0;
+  private group = { x: 0, z: 0 };
 
   constructor(deps: IceFieldDeps) {
     this.deps = deps;
@@ -754,6 +755,12 @@ export class IceField {
     this.squeezeBox = { cx, cz, rx, rz };
   }
 
+  /** Where the living players are centred (bots stay near it so the camera keeps faces big). */
+  setGroup(x: number, z: number) {
+    this.group.x = x;
+    this.group.z = z;
+  }
+
   private outside(t: Tile, _melt: number): boolean {
     const b = this.squeezeBox;
     if (!b) return false;
@@ -959,7 +966,7 @@ export class IceField {
       let score = -d * 0.55 + Math.min(open, 5) * 0.5 - t.occupants * 3 + t.seed * 0.5;
       // Work the middle of the lake first and keep off the rim: the pack stays together (faces
       // in frame) and nobody digs themselves into a corner.
-      score -= Math.max(0, t.dist - 5) * 0.32;
+      score -= Math.max(0, Math.hypot(t.cx - this.group.x, t.cz - this.group.z) - 3.5) * 0.3;
       if (this.squeezeBox && this.outside(t, 0)) score -= 20;
       for (const [id, c] of this.targetCache) if (id !== p.id && c.tile === t.i && now < c.until) score -= 3.5;
       cands.push({ t, s: score });

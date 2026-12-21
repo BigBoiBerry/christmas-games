@@ -297,7 +297,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       }
     }
     p.respawnAt(this.findFreeSpot(cp, p), yaw);
-    if (this.chase) p.progress = this.camera.railProgress(p.position);
+    if (this.chase && this.phase === 'playing') p.progress = this.camera.railProgress(p.position);
   }
 
   findFreeSpot(around: THREE.Vector3, self: PlayerController): THREE.Vector3 {

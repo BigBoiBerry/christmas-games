@@ -5,6 +5,8 @@ import { Scene, Vector3 } from 'three';
 import { CameraDirector } from '../host/src/engine/camera';
 import { RoundRuntime, type RuntimeServices } from '../host/src/engine/runtime';
 import { PlayerController } from '../host/src/player/controller';
+import { computeResults, finalWinner } from '../host/src/show/results';
+import { applyAwards, newStanding, pointsFormat } from '../host/src/show/format';
 import { NetInput } from '../host/src/player/input';
 
 await RAPIER.init();
@@ -79,4 +81,43 @@ test('unattended chase scrolls without renders, ends on the last catch and stops
   assert.equal(rt.elimOrder.length, 1);
   assert(Math.abs(rt.elapsed - 1.4) < 0.02);
   assert(Math.abs(rt.chase!.progress - 5 * rt.elapsed) < 1e-6);
+});
+
+const final = { index: 1, total: 1, isFinal: true };
+test('finish order beats distance and score, then runners, then last caught first', async t => {
+  const { rt, players: [a, b, c, d, e, f] } = await load('final', 6);
+  t.after(() => rt.dispose());
+  rt.eliminate(d);
+  rt.finish(b);
+  rt.finish(a);
+  rt.eliminate(c);
+  rt.addScore(d, 100);
+  rt.addScore(e, 50);
+  f.teleport(at(8, 5));
+  rt.fixedStep(1 / 60);
+  rt.endRound();
+  const result = computeResults(rt, final);
+  assert.deepEqual(result.placements.map(p => p.playerId), [b, a, f, e, c, d].map(p => p.id));
+  assert.deepEqual(result.placements.map(p => p.outcome), ['finished', 'finished', 'dnf', 'dnf', 'eliminated', 'eliminated']);
+  assert.equal(pointsFormat.crown(result), b.id);
+  assert.equal(finalWinner(rt), b);
+});
+
+for (const timeout of [false, true]) test('last caught wins a finisherless final ' + (timeout ? 'at timeout' : 'after a wipeout'), async t => {
+  const { rt, players: [a, b, c] } = await load('final', 3);
+  t.after(() => rt.dispose());
+  rt.eliminate(b);
+  if (!timeout) rt.eliminate(c);
+  rt.eliminate(a);
+  if (timeout) rt.def.timeLimitSec = 0.01;
+  rt.fixedStep(1 / 60);
+  assert.equal(rt.endReason, timeout ? 'time' : 'done');
+  const result = computeResults(rt, final);
+  assert.equal(result.placements[0].playerId, timeout ? c.id : a.id);
+  assert.equal(finalWinner(rt), a);
+  const standings = new Map(rt.players.map(p => [p.id, newStanding(p.id)]));
+  const awards = applyAwards(pointsFormat, standings, result);
+  assert.equal(standings.get(a.id)?.crown, true);
+  assert.equal(standings.get(a.id)?.wins, 1);
+  assert.equal(awards.get(a.id)?.note, 'Crown bonus');
 });

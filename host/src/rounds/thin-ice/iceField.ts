@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 22; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 14; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
@@ -26,7 +26,7 @@ const MIN_AREA = 0.75; // floes smaller than this (m^2) are left as open water
 const MIN_INR = 0.3; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
-export const FALL_DELAY = 1.2; // seconds from first touch until the floe gives way
+export const FALL_DELAY = 1.1; // seconds from first touch until the floe gives way
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
 const STAGE2 = 0.5; // second warning stage (louder creak)
@@ -922,9 +922,9 @@ export class IceField {
     const from = this.tileAt(pos.x, pos.z, 0.3);
     // Careful-human dwell: stand on a fresh floe for a beat, hop on while the fuse still has room.
     if (from && from.state === 'solid' && p.grounded) {
-      const dwell = 0.3 + (hash(p.id as string) % 100) / 100 * 0.25;
+      const dwell = 0.38 + (hash(p.id as string) % 100) / 100 * 0.2; // fraction of the fuse
       const left = (1 - from.damage) * from.fallTime;
-      if (from.touched && from.damage < dwell / from.fallTime && left > 0.6) {
+      if (from.touched && from.damage < dwell && left > 0.6) {
         const c = this.targetCache.get(p.id as string);
         if (!c || c.tile === from.i || now >= c.until) return mk(from);
       }

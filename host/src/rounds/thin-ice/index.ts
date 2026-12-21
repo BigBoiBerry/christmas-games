@@ -15,10 +15,10 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
-const GRACE_SECS = 14; // early on the fuse is longer (up to +55%), easing to the full ~1.2 s by here
-const SQUEEZE_START = 8;
-const SQUEEZE_R0 = 28; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
-const SQUEEZE_RATE = 0.3; // ...shrinking by this many m/s...
+const GRACE_SECS = 30; // early on the fuse is longer (up to +65%), easing to the full ~1.1 s by here
+const SQUEEZE_START = 14;
+const SQUEEZE_R0 = 17; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
+const SQUEEZE_RATE = 0.26; // ...shrinking by this many m/s...
 const SQUEEZE_MIN = 7; // ...down to this + 0.25 m per survivor
 
 function build(ctx: RoundContext): RoundInstance {
@@ -208,7 +208,7 @@ function build(ctx: RoundContext): RoundInstance {
       now = time;
       if (started) {
         field.clearOccupancy();
-        const grace = 1 + 0.55 * THREE.MathUtils.clamp(1 - time / GRACE_SECS, 0, 1);
+        const grace = 1 + 0.65 * THREE.MathUtils.clamp(1 - time / GRACE_SECS, 0, 1);
         for (const p of ctx.players) {
           if (p.status !== 'playing') continue;
           const t = field.contact(p, grace);

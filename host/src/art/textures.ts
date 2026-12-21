@@ -123,7 +123,10 @@ export type TexName =
   | 'gift-dots'
   | 'gift-stripes'
   | 'gift-stars'
-  | 'gift-flakes';
+  | 'gift-flakes'
+  | 'planks'
+  | 'straw'
+  | 'bark';
 
 const recipes: Record<TexName, () => THREE.DataTexture> = {
   snow: () =>
@@ -197,6 +200,39 @@ const recipes: Record<TexName, () => THREE.DataTexture> = {
       c = [c[0] * tone, c[1] * tone, c[2] * tone];
       c = mixc(c, hex('#4a2a14'), seam * 0.8);
       return [Math.min(255, c[0]), Math.min(255, c[1]), Math.min(255, c[2]), 0.6 + grain * 0.08 - seam * 0.55];
+    }),
+  // painted vertical board cladding (greyscale, tinted by the material colour): 4 boards per
+  // tile across U, each with a thin batten edge + faint brush grain along V
+  planks: () =>
+    build(256, (u, v) => {
+      const plank = Math.floor(u * 4);
+      const pu = u * 4 - plank;
+      const off = hash2(plank, 0, 151);
+      const grain = vnoise(pu * 0.5 + off * 3, v, 48, 153 + plank) * 0.6 + fbm(pu, v, 3, 3, 157) * 0.4;
+      const seam = smooth(0.05, 0.0, Math.min(pu, 1 - pu));
+      let c = mixc(hex('#e2e2e2'), hex('#ffffff'), grain * 0.7 + off * 0.3);
+      c = mixc(c, hex('#5a5a5a'), seam * 0.75);
+      return [c[0], c[1], c[2], 0.65 + grain * 0.1 - seam * 0.6];
+    }),
+  // golden straw: dense fibres along V
+  straw: () =>
+    build(256, (u, v) => {
+      const f = vnoise(u, v * 0.06, 96, 171) * 0.6 + vnoise(u, v * 0.1, 48, 173) * 0.4;
+      const dark = smooth(0.62, 0.8, vnoise(u, v * 0.05, 64, 177));
+      let c = mixc(hex('#c9902e'), hex('#ffe08a'), f);
+      c = mixc(c, hex('#8a5a1a'), dark * 0.5);
+      return [c[0], c[1], c[2], f * 0.8 - dark * 0.3 + 0.2];
+    }),
+  // birch bark: chalk white with dark horizontal lenticels/patches
+  bark: () =>
+    build(256, (u, v) => {
+      const n = fbm(u, v, 4, 3, 181);
+      const band = vnoise(u * 0.35, v * 4, 18, 183);
+      const mark = smooth(0.7, 0.78, band) * smooth(0.3, 0.6, vnoise(u, v, 6, 187));
+      const dash = smooth(0.82, 0.9, vnoise(u * 0.25, v * 6, 40, 189)) * 0.8;
+      let c = mixc(hex('#e6e1d6'), hex('#fbfaf5'), n);
+      c = mixc(c, hex('#2a2420'), Math.max(mark, dash));
+      return [c[0], c[1], c[2], 0.6 + n * 0.2 - Math.max(mark, dash) * 0.5];
     }),
   metal: () =>
     build(256, (u, v) => {

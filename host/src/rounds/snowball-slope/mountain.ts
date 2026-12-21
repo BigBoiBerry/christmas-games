@@ -39,6 +39,8 @@ export function scenery(ctx: RoundContext) {
   // No triplanar bump or sparkle on the overlapping banks, spray and distant forest.
   const powder = new THREE.MeshLambertMaterial({ color: '#f0f9ff' });
   const needles = new THREE.MeshLambertMaterial({ color: '#227761' });
+  // Granite domes and knobs are big on screen: plain Lambert, tinted per instance.
+  const rock = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   const paints = new Map<Paint, THREE.Material>();
   const batches = new Map<string, Batch>();
   const stamp = new THREE.Object3D();
@@ -59,8 +61,9 @@ export function scenery(ctx: RoundContext) {
       const capacity = shape === 'box' ? 768 : shape === 'ball' || shape === 'disc' ? 24 : 512;
       if (shape === 'cone' && paint === 'pine') material = needles;
       if (paint === 'snow' && (shape === 'orb' || shape === 'cone')) material = powder;
+      if (paint === 'packed-snow' && shape === 'orb') material = rock;
       const mesh = new THREE.InstancedMesh(geometries[shape], material, capacity);
-      mesh.receiveShadow = material !== powder && material !== needles;
+      mesh.receiveShadow = material !== powder && material !== needles && material !== rock;
       // Draw the distant ground and ice cliff faces after the banks and track.
       if (key === 'boxfrost') mesh.renderOrder = 2;
       mesh.frustumCulled = false;
@@ -105,6 +108,7 @@ export function scenery(ctx: RoundContext) {
   function dispose() {
     powder.dispose();
     needles.dispose();
+    rock.dispose();
     for (const { mesh } of batches.values()) mesh.dispose();
   }
   return { put, seal, flush, dispose };

@@ -26,17 +26,17 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] core camera: arena zoom-to-fit zooms out hard when the pack spreads — add an arena fit margin / zoom-out cap;
       document in CameraSetup that `window` is rail-only.
 - [ ] core bots: reachability-aware jumps so bots stop dying on narrow leads (thin-ice) and gaps.
-- [ ] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.
+- [x] thin-ice: campfire island is a permanent safe spot — consider pressure (e.g. fire flares / island ice) before 60 s.
 - [x] server/host: a NEW TV tab gets "Room code required" (shows offline) when the server still holds an old room
       whose host is gone. If the room's host is offline, let a fresh host-hello take over (keep players/scores).
 - [ ] PERF pass (after art merge): goat-stampede 48 fps / 170 draw calls at 12 bots (target ≥55 fps, ≤150) — instance cliff
       segments/goats/dust; re-bench every round on a quiet machine.
-- [ ] goat-stampede: cliff looks segmented; heads ~40 px — tighten arena camera.
+- [x] goat-stampede: cliff looks segmented; heads ~40 px — tighten arena camera.
 - [ ] present-panic: add Norwegian props (red-cabin, lantern, julenek, nisse) — gingerbread buildings fill the frame.
-- [ ] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
+- [x] core lobby: julenek, flag-garland, paper-star, kicksled in the village square.
 - [ ] goat-stampede: swap any leftover placeholder use; verify mountain-farm look after art merge.
-- [ ] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
-- [ ] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).
+- [x] art: stave-church dragon heads read as horns from afar; church can sit close in small arenas.
+- [x] goat-stampede: use new sfx 'goat-bells' (telegraph), 'goat-bleat', 'stampede' (charge).
 - [ ] troll-bowling: wide cheese wheel covers players while passing — fade/transparent when overlapping players; bot sims + bench not reported (agent hit limit).
 - [ ] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
 - [ ] character: head is egg-shaped from the side; long hair cut at chin; hats cover hair.

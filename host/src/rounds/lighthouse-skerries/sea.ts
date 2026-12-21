@@ -65,37 +65,52 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
 
         float foam = 0.0;
         float shoal = 0.0;
+        // Nearest rock only needs the foam noise: find the closest rock edge first (cheap), then
+        // evaluate the noise once per pixel instead of once per rock.
+        float bestEdge = 1e5;
+        int best = -1;
         for (int i = 0; i < ${MAX_ROCKS}; i++) {
           vec4 r = uRocks[i];
           if (r.z <= 0.0) continue;
-          float d = length(p - r.xy);
+          float e = length(p - r.xy) - r.z;
+          if (e < bestEdge) { bestEdge = e; best = i; }
+        }
+        if (best >= 0 && bestEdge < 2.2) {
+          vec4 r = uRocks[best];
+          float d = bestEdge + r.z;
           float top = r.w;
-          float n = 0.65 * vnoise(p * 2.3 + float(i) * 7.0 + t * 0.6) + 0.35 * vnoise(p * 5.1 - t * 0.9);
+          float n = 0.65 * vnoise(p * 2.3 + t * 0.6) + 0.35 * vnoise(p * 5.1 - t * 0.9);
           if (top > 0.15) {
-            // Standing: foam collar where the rock meets the sea.
-            float sh = uShake[i];
-            float edge = r.z + 0.5 + 0.12 * sin(t * 1.7 + float(i)) + sh * 0.25;
-            float n2 = 0.6 * vnoise(p * 3.0 - t * 3.0 + float(i) * 3.0) + 0.4 * vnoise(p * 6.5 + t * 2.0);
+            // Standing: foam collar where the rock meets the sea; churning while doomed.
+            float sh = uShake[best];
+            float edge = r.z + 0.5 + 0.12 * sin(t * 1.7 + float(best)) + sh * 0.25;
             float band = 1.0 - smoothstep(0.0, 0.55 + 0.25 * n + sh * 0.45, abs(d - edge) + 0.15 * n);
-            foam = max(foam, band * mix(0.55 + 0.45 * n, 0.45 + 0.55 * n2, sh));
+            float amt = 0.55 + 0.45 * n;
+            if (sh > 0.0) {
+              float n2 = 0.6 * vnoise(p * 3.0 - t * 3.0) + 0.4 * vnoise(p * 6.5 + t * 2.0);
+              amt = mix(amt, 0.45 + 0.55 * n2, sh);
+            }
+            foam = band * amt;
           } else if (top > -2.4) {
             // Sinking / just under: churning foam disc.
             float k = 1.0 - clamp(-top / 2.4, 0.0, 1.0);
             float disc = 1.0 - smoothstep(r.z * 0.6, r.z + 1.0, d);
-            foam = max(foam, disc * k * (0.35 + 0.65 * smoothstep(0.35, 0.75, n)));
+            foam = disc * k * (0.35 + 0.65 * smoothstep(0.35, 0.75, n));
           }
           if (top < 0.0) {
             // Pale shoal of the drowned rock.
             float k = 1.0 - clamp(-top / 3.6, 0.0, 1.0);
-            shoal = max(shoal, (1.0 - smoothstep(r.z - 0.4, r.z + 0.8, d)) * (0.35 + 0.65 * k));
+            shoal = (1.0 - smoothstep(r.z - 0.4, r.z + 0.8, d)) * (0.35 + 0.65 * k);
           }
         }
         // Lighthouse rock collar.
         {
-          float d = length(p - uLighthouse.xy);
-          float n = vnoise(p * 1.7 + t * 0.4);
-          float band = 1.0 - smoothstep(0.0, 0.9 + 0.4 * n, abs(d - uLighthouse.z - 0.8));
-          foam = max(foam, band * 0.6 * n);
+          float d = abs(length(p - uLighthouse.xy) - uLighthouse.z - 0.8);
+          if (d < 1.5) {
+            float n = vnoise(p * 1.7 + t * 0.4);
+            float band = 1.0 - smoothstep(0.0, 0.9 + 0.4 * n, d);
+            foam = max(foam, band * 0.6 * n);
+          }
         }
         color = mix(color, vec3(0.09, 0.23, 0.24), shoal * 0.75);
 

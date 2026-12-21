@@ -77,6 +77,14 @@ vis.update(dt, sample);
   - The alpha bbox is detected automatically.
   - A neck or shoulders below the chin are detected and clipped (`?faces=neck`).
   - Fully opaque images are assumed to be a centred head at 80%.
+- **Head shape (`headshape.ts`):** the head mesh is a sphere pushed in or out by angle so its
+  front outline matches the face PNG's silhouette (hair volume, jaw, ears). The face is projected
+  along +Z right up to that outline. The average radius is 1.1 × the old head. Hat, crown, carry
+  socket and carry arms follow the taller head. One mesh per face URL and quality, disposed with
+  the face.
+- **`face.json` (optional, next to `face.png`):** `{ hair: { length, volume }, glasses }`. Medium
+  or long hair adds a hair drape at the back and turns the back/sides of the head to hair.
+  Without it, short hair is assumed.
 - **Head colours:** the sides and back take colours from just inside the face silhouette, blended
   with `palette.hair` (30%) and `palette.skin` (20%). The palette should describe the cartoon,
   not the photo.
@@ -89,7 +97,8 @@ are URL query params:
 - `anim`: `cycle` (default), `idle`, `walk`, `run`, `circle`, `jump`, `fall`, `dive`, `tumble`,
   `getup`, `grab`, `carry`, `finished`, `eliminated`
 - `emote`: `wave`, `dance`, `laugh`, `cry`, `celebrate`, `sad`, `taunt`
-- `faces`: `mixed`, `test`, `fallback`, `glb`, `neck`
+- `faces`: `mixed`, `test`, `fallback`, `glb`, `neck`, `urls` (with `urls=/presets/a/1/face.png,…`
+  through the dev proxy; start the server on the matching `PORT`)
 - `cam`: `front`, `three`, `side`, `back`, `top`, `close`, `hero`, `tv`
 - `deco`: `crown`, `team`, `ghost`, `all`
 - `n`: character count
@@ -117,6 +126,7 @@ Other dev scripts:
 | `anim.ts` | procedural animator: 38 pose channels, cross-faded state layers, emotes |
 | `geometry.ts` | skeleton constants and the merged skinned body / outfit / hat / crown / head geometry |
 | `materials.ts` | knit shader (stitch bump, motif texture), face-projection head shader, crown |
-| `face.ts` | face PNG analysis (bbox, neck crop, edge colours), loading cache, procedural fallback face |
+| `face.ts` | face PNG analysis (bbox, neck crop, edge colours, polar silhouette), `face.json`, loading cache, procedural fallback face |
+| `headshape.ts` | per-face head mesh shaped to the face silhouette (+ long-hair drape) |
 | `fx.ts` | per-character particle sprites (sparkles, stars, tears, notes, puffs, confetti) |
 | `util.ts` | hashing, springs, outfit colour derivation |

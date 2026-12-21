@@ -258,7 +258,8 @@ function build(ctx: RoundContext): RoundInstance {
         if (n) field.setGroup(cx / n, cz / n);
         // The lake closes in around the survivors' centre (wider than deep: it is a TV).
         if (n && time > SQUEEZE_START) {
-          const d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
+          let d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
+          if (n <= 5) d = Math.min(d, 6 + 1.5 * n); // few left: pull them together so faces fill the screen
           const flat = 0.74; // wider than deep: it is a TV
           field.squeeze(cx / n, cz / n, d, d * flat);
         }

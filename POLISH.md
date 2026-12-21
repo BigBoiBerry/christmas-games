@@ -22,7 +22,7 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [ ] present-panic: sacks get cropped when action clusters mid-arena — keep goal sacks in frame.
 - [x] Respawn pressure: tighter camera window respawns slow humans earlier — retune rubber-band thresholds.
 - [ ] character: expose `visual.warm()` so core can pre-compile character shaders before the intro.
-- [ ] Re-bench all rounds `--bench --gpu` on a quiet machine before freeze (40–70 ms spikes remain in a few rounds).
+- [x] Re-bench all rounds `--bench --gpu` on a quiet machine before freeze (40–70 ms spikes remain in a few rounds).
 - [x] core camera: arena zoom-to-fit zooms out hard when the pack spreads — add an arena fit margin / zoom-out cap;
       document in CameraSetup that `window` is rail-only.
 - [ ] core bots: reachability-aware jumps so bots stop dying on narrow leads (thin-ice) and gaps.
@@ -43,4 +43,8 @@ Items found while reviewing merged work. The polish wave (after art + integratio
 - [x] core: ?bots=N bots in online mode are created before presets arrive — re-apply presets to bots on 'presets'/'room' message.
 - [ ] character: head is egg-shaped from the side; long hair cut at chin; hats cover hair.
 - [x] core bot.ts: random jump overshoots small floes — skip when botTarget is within ~2 m.
-- [ ] PERF: thin-ice bench read 30 fps under heavy machine load (old code same) — re-bench on a quiet machine.
+- [x] PERF: thin-ice bench read 30 fps under heavy machine load (old code same) — re-bench on a quiet machine.
+
+Bench 2026-12-21 17:35 (quiet machine, Iris Xe, 12 bots, --gpu): p95 frame / worst frame / draw calls —
+snowball-slope 18.6/24.2 ms/136 · troll-bowling 23.6/23.9/123 · thin-ice 20.1/27.2/128 ·
+present-panic 23.0/26.2/189 · goat-stampede 23.2/26.9/104 · star-on-top 19.9/20.1/196. No spikes >28 ms.

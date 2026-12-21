@@ -118,10 +118,10 @@ function build(ctx: RoundContext): RoundInstance {
     number++;
     const axis = number % 2 ? 'x' : 'z';
     waves.push(createWave(axis, time + 1.15, time >= 35, time >= 47 && number % 3 === 0));
-    if (time >= 18 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
+    if (time >= 35 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
     ctx.audio.play('jingle', { volume: 0.7, rate: 1.25 });
     ctx.fx.announce(time < 10 ? 'WATCH THE HERD — FIND THE GAP!' : 'INCOMING HERD!', 1.3);
-    nextWave = time + (time < 25 ? 6.5 : time < 50 ? 6 : 5.5);
+    nextWave = time + (time < 25 ? 8 : time < 50 ? 7.5 : 7);
   };
   function renderGoats(time: number) {
     const goats = waves.flatMap(w => w.start <= time ? w.goats : []).slice(0, MAX_GOATS);

@@ -5,6 +5,7 @@ import { at, grade, stretch, type Put } from './mountain';
 export function avalanche(ctx: RoundContext, put: Put) {
   const point = new Vector3();
   const swallowed = new Set<PlayerHandle>();
+  let warnAt = 0;
   let rumbleAt = 0;
   let shakeAt = 0;
   const spray = Array.from({ length: 85 }, () => ({
@@ -18,8 +19,13 @@ export function avalanche(ctx: RoundContext, put: Put) {
     // The rail runs 0.9 m above the snow along the piste normal.
     const front = -point.z + 0.9 * grade / stretch;
     let nearest = Infinity;
+    let last: PlayerHandle | undefined;
     for (const p of ctx.players) {
-      if (p.status === 'playing') nearest = Math.min(nearest, -p.position.z - front);
+      const gap = -p.position.z - front;
+      if (p.status === 'playing' && gap < nearest) {
+        nearest = gap;
+        last = p;
+      }
       if (p.status !== 'eliminated' || swallowed.has(p)) continue;
       swallowed.add(p);
       ctx.art.effects.puff(ctx.scene, at(p.position.x, front, 0.7), { size: 2.3 });
@@ -28,7 +34,13 @@ export function avalanche(ctx: RoundContext, put: Put) {
       ctx.fx.shake(0.27, 0.25);
       ctx.audio.play('crack', { volume: 0.52, rate: 0.45 });
     }
-    const danger = 1 - MathUtils.smoothstep(nearest, 0, 5);
+    // Warn the runner at risk without covering the rest of the pack.
+    const danger = chase.catchLine < 0 ? 0 : 1 - MathUtils.smoothstep(nearest, 0, 9);
+    if (last && danger > 0.1 && time >= warnAt) {
+      warnAt = time + 2.6;
+      ctx.fx.floatText(last, 'Avalanche!', '#ff9a9a');
+      ctx.fx.haptic(last, [60, 40, 60]);
+    }
     // The avalanche sample lasts three seconds and allows one voice.
     if (time > rumbleAt && Number.isFinite(nearest)) {
       rumbleAt = time + 3.15;
@@ -51,10 +63,10 @@ export function avalanche(ctx: RoundContext, put: Put) {
         const phase = time * (2.8 + row * 0.6) + i * 1.3 + row * 4;
         const r = 0.55 + row * 0.49 + 0.12 * Math.sin(phase);
         const x = i * 0.86 + 0.26 * Math.cos(phase * 0.7);
-        const s = front - r - 0.92 - row * 0.88 + 0.12 * Math.cos(phase);
-        const h = 0.13 + row * 0.28 + 0.12 * Math.cos(phase);
-        put('orb', 'snow', x, s, h, r * 1.35, r * 0.85, r, row === 0 ? '#96d0f8' : '#b0daf7', -phase);
-        put('orb', 'snow', x, s - 0.13, h + 0.24 * r, r * 1.14, r * 0.69, r * 0.98, '#ffffff', -phase);
+        const s = front - r - 1.29 - row * 1.18 + 0.12 * Math.cos(phase);
+        const h = 0.09 + row * 0.23 + 0.12 * Math.cos(phase);
+        put('orb', 'snow', x, s, h, r * 1.35, r * 0.85, r, row === 0 ? '#5aa9ef' : '#8fc6fb', -phase);
+        put('orb', 'snow', x, s - 0.13, h + 0.14 * r, r * 1.10, r * 0.64, r * 0.98, '#ffffff', -phase);
       }
     }
     for (const flake of spray) {

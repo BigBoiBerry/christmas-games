@@ -2,6 +2,8 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
 import { CameraDirector } from '../host/src/engine/camera';
+import { slopeCamera } from '../host/src/rounds/snowball-slope';
+import { at, stretch } from '../host/src/rounds/snowball-slope/mountain';
 
 function frontCamera() {
   const camera = new CameraDirector(16 / 9);
@@ -168,4 +170,21 @@ test('fixed survival shot keeps the front rim and back row readable', () => {
   assert(camera.isVisible(new Vector3(9, 0, 9), 1));
   const back = new Vector3(0.7, 1.45, -4.2).project(camera.camera);
   assert(back.x * 960 >= 45);
+});
+
+test('downhill chase keeps the avalanche stripe below the runners at maximum separation', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound(slopeCamera());
+  const chase = camera.chase!;
+  for (let i = 0; i < 300; i++) {
+    const lead = 40 + i * 7 / 60;
+    chase.advance(1 / 60, 6 + i / 60, lead);
+    const front = chase.catchLine / stretch - 5;
+    const runner = at(0, front + 18 / stretch);
+    camera.update(1 / 60, [{ id: 'lead', position: runner }]);
+    const stripe = at(0, front, 0.1).project(camera.camera);
+    assert(stripe.y > -0.93 && stripe.y < -0.65, 'stripe at ' + stripe.y);
+    const head = runner.clone().setY(runner.y + 1.45);
+    assert(head.setX(0.7).project(camera.camera).x * 960 >= 49);
+  }
 });

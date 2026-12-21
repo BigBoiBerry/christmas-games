@@ -444,10 +444,13 @@ export class CameraDirector {
     const rail = chase.rail;
     let tail = Infinity;
     for (const p of players) tail = Math.min(tail, p.progress ?? rail.project(p.position).s);
-    // Frame from the last live runner. Empty track back to the catch line can
-    // slip below the screen, while the clock still sets the minimum scroll.
+    // On a straight descent the threat is a wall across the track. Anchor the
+    // shot to its visible edge, even before it starts moving. On the spiral
+    // the rising sea fills the background so follow the last live runner.
     const lead = setup.lead ?? 3.5;
-    const ahead = Math.max(chase.progress, players.length ? tail : 0);
+    const downhill = rail.pts.length === 2 && rail.pts[1].y < rail.pts[0].y;
+    const ahead = downhill ? Math.max(chase.progress, chase.setup.catchDistance ?? 8)
+      : Math.max(chase.progress, players.length ? tail : 0);
     this.chaseAim = Math.min(rail.total, Math.max(this.chaseAim, ahead + lead));
     rail.at(this.chaseAim, this.focus);
     // Anticipate bends so the camera stays outside the spiral as the shot eases in.

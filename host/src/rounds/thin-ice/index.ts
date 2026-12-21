@@ -16,9 +16,9 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
 const GRACE_SECS = 30; // early on the fuse is longer (up to +65%), easing to the full ~1.1 s by here
-const SQUEEZE_START = 16;
-const SQUEEZE_R0 = 19; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
-const SQUEEZE_RATE = 0.26; // ...shrinking by this many m/s...
+const SQUEEZE_START = 8;
+const SQUEEZE_R0 = 17; // half-width (m) of the ice kept around the pack at SQUEEZE_START...
+const SQUEEZE_RATE = 0.34; // ...shrinking by this many m/s...
 const SQUEEZE_MIN = 7; // ...down to this + 0.25 m per survivor
 
 function build(ctx: RoundContext): RoundInstance {
@@ -170,7 +170,7 @@ function build(ctx: RoundContext): RoundInstance {
       center: V(0, 0, 0.8),
       // Low, front-ish arena shot from the side the players face: faces read at the start, and
       // zoom-to-fit pushes in as the field (and the player count) shrinks.
-      offset: V(0, 7.6, 11.6),
+      offset: V(0, 5.6, 12.8),
       fov: 44,
       minZoom: 0.55,
       maxZoom: 2.3,
@@ -179,7 +179,7 @@ function build(ctx: RoundContext): RoundInstance {
     botTarget: (p: PlayerHandle) => field.botTarget(p),
     // The flyover looks a few metres ahead along its path, so aim it steeply down at the lake:
     // descend from high above the front-right shore and settle on the arena pose.
-    introFlyover: [V(18, 30, 44), V(9, 22, 33), V(3, 14, 22), V(0, 6.6, 13.5)],
+    introFlyover: [V(18, 30, 44), V(9, 22, 33), V(3, 14, 22), V(0, 6.0, 14)],
     start() {
       started = true;
       say('Every floe you touch falls! Keep moving!', 3, true);
@@ -246,7 +246,7 @@ function build(ctx: RoundContext): RoundInstance {
         if (n && time > SQUEEZE_START) {
           let d = Math.max(SQUEEZE_MIN + 0.3 * n, SQUEEZE_R0 - (time - SQUEEZE_START) * SQUEEZE_RATE);
           if (n <= 5) d = Math.min(d, 6 + 1.5 * n); // few left: pull them together so faces fill the screen
-          const flat = 0.74; // wider than deep: it is a TV
+          const flat = 0.62; // wider than deep: it is a TV
           field.squeeze(cx / n, cz / n, d, d * flat);
         }
       }

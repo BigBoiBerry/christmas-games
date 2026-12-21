@@ -1,5 +1,6 @@
-// The ice field: a frozen lake broken into organic, irregular ice floes around the campfire
-// island. Floe sites are blue-noise scattered (spacing drifts slowly across the lake so floe
+// The ice field: a big frozen lake broken into organic, irregular ice floes. TOUCH-TO-FALL: a
+// floe a player stands on starts to give way and goes under FALL_DELAY seconds after first
+// contact; it never refreezes, so the field only shrinks. Floe sites are blue-noise scattered (spacing drifts slowly across the lake so floe
 // sizes vary ~1.5-3 m), each site's Voronoi cell is inset by a thin, uneven water seam and has
 // its corners chamfered, and a few isolated sites are left out as open-water leads.
 //
@@ -12,30 +13,25 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsHelpers, PlayerHandle } from '../types';
 
-export const LAKE_R = 9.2; // nominal lake radius (shore ring starts at LAKE_R + 1)
+export const LAKE_R = 17; // nominal lake radius (shore ring starts at LAKE_R + 1)
 export const WATER_Y = -2.6;
 export const TILE_TOP = 0;
 export const TILE_THICK = 0.34;
 
 const OUTER_R = LAKE_R - 0.05; // floes stay inside this radius
-const ISLAND_CLEAR = 2.36; // floes stay outside this radius (they tuck against the island's foot)
-const SEP_MIN = 1.5; // site separation range: small (tight) .. large (roomy) regions of the lake
-const SEP_MAX = 2.3;
+const SEP_MIN = 1.3; // site separation range: small (tight) .. large (roomy) regions of the lake
+const SEP_MAX = 2.0;
 const SITE_DROP = 0.07; // sites removed so some cells stay open-water leads
-const MIN_AREA = 1.5; // floes smaller than this (m^2) are left as open water
-const MIN_INR = 0.5; // ...or narrower than this (inradius, m)
+const MIN_AREA = 1.1; // floes smaller than this (m^2) are left as open water
+const MIN_INR = 0.42; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
-const SINK_TIME = 1.05; // seconds to drop under the water
+export const FALL_DELAY = 1.0; // seconds from first touch until the floe gives way
+const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
-const REFREEZE_DELAY = 10; // seconds sunk before it starts to freeze again
-const REFREEZE_TIME = 1.35;
-const MELT_TIME = 2.2; // melting floes go under more slowly
-const HEAL_RATE = 0.065; // damage a floe recovers per second while nobody stands on it
-const STAGE1 = 0.3;
-const STAGE2 = 0.68;
+const STAGE2 = 0.5; // second warning stage (louder creak)
 
-export type TileState = 'solid' | 'sinking' | 'gone' | 'refreezing' | 'melting';
+export type TileState = 'solid' | 'sinking' | 'gone';
 
 export interface Tile {
   readonly i: number;
@@ -61,12 +57,16 @@ export interface Tile {
   /** Indices of floes whose outlines are within ADJ_GAP (jump neighbours). */
   readonly neighbors: number[];
   state: TileState;
-  /** 0..1 accumulated contact damage. */
+  /** 0 = untouched. Once touched it runs 0..1 over FALL_DELAY seconds, then the floe sinks. */
   damage: number;
+  /** Has anybody touched it yet? (a touched floe is doomed) */
+  touched: boolean;
+  /** Seconds-to-fall multiplier chosen at first touch (>1 = a short start grace). */
+  fallTime: number;
   /** State timer in seconds. */
   t: number;
-  /** Seconds since it went under (refreeze countdown). */
-  sunkFor: number;
+  /** Vertices already rewritten in their final (sunk) pose. */
+  settled: boolean;
   /** Visual vertical offset of the tile top face. */
   y: number;
   /** Players currently standing on it (refreshed every step). */
@@ -76,7 +76,7 @@ export interface Tile {
 }
 
 export interface TileEvent {
-  type: 'crack' | 'sink' | 'refreeze' | 'melt';
+  type: 'crack' | 'sink';
   tile: Tile;
 }
 
@@ -88,8 +88,6 @@ export interface IceFieldDeps {
   /** Ice material from the art kit (tinted per instance). */
   iceMaterial: THREE.Material;
   crackTexture: THREE.Texture;
-  /** Seconds of total contact needed to sink a tile. */
-  crackSeconds: number;
 }
 
 interface P {
@@ -104,6 +102,11 @@ const _s = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _e = new THREE.Euler();
 
+const hash = (s: string) => {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+};
 const easeIn = (t: number) => t * t;
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
 
@@ -350,15 +353,13 @@ export class IceField {
   private readonly iceMat: THREE.Material;
   private readonly colliders = new Map<number, RAPIER.Collider>();
   private readonly deps: IceFieldDeps;
-  private readonly crackSeconds: number;
   /** Melt radius (tiles outside are going under for good). Infinity = no melting yet. */
   private meltRadius = Infinity;
-  private readonly targetCache = new Map<string, { x: number; z: number; until: number }>();
+  private readonly targetCache = new Map<string, { tile: number; until: number }>();
   private clock = 0;
 
   constructor(deps: IceFieldDeps) {
     this.deps = deps;
-    this.crackSeconds = Math.max(0.35, deps.crackSeconds);
     const { rng } = deps;
 
     // ---- 1. Scatter floe sites (blue-noise dart throwing, size varies slowly over the lake) --
@@ -369,7 +370,7 @@ export class IceField {
       return SEP_MIN + (SEP_MAX - SEP_MIN) * n;
     };
     const accepted: P[] = [];
-    const rMinSite = ISLAND_CLEAR + 0.35;
+    const rMinSite = 0;
     const rMaxSite = OUTER_R - 0.15;
     for (let attempt = 0; attempt < 7000; attempt++) {
       const r = Math.sqrt(rMinSite * rMinSite + rng() * (rMaxSite * rMaxSite - rMinSite * rMinSite));
@@ -436,7 +437,7 @@ export class IceField {
       if (isLead[si]) continue;
       const cell = voronoiCell(accepted, si);
       if (cell.length < 3) continue;
-      const foot = clipFootprint(cell, OUTER_R, ISLAND_CLEAR);
+      const foot = clipFootprint(cell, OUTER_R, 0);
       if (foot.length < 3 || Math.abs(signedArea(foot)) < MIN_AREA * 1.1) continue;
       if (signedArea(foot) < 0) foot.reverse();
 
@@ -516,8 +517,10 @@ export class IceField {
         neighbors: [],
         state: 'solid',
         damage: 0,
+        touched: false,
+        fallTime: FALL_DELAY,
         t: 0,
-        sunkFor: 0,
+        settled: false,
         y: 0,
         occupants: 0,
         stage: 0,
@@ -639,23 +642,60 @@ export class IceField {
     return best;
   }
 
-  /** Add a player's weight to the visible floe they stand on (cracking at most one floe). */
-  contact(p: PlayerHandle, dt: number): Tile | null {
+  /**
+   * Touch-to-fall: every untouched floe under a grounded player's feet (or within a hair of its
+   * edge, since the capsule is round) is doomed. `grace` > 1 stretches its fuse (start of round).
+   * Returns the floe the player stands on, or null.
+   */
+  contact(p: PlayerHandle, grace = 1): Tile | null {
     if (!p.grounded) return null;
     const pos = p.position;
     if (pos.y > TILE_TOP + 0.55 || pos.y < TILE_TOP - 0.8) return null;
-    const t = this.floeAt(pos.x, pos.z, 0.16);
-    if (!t || t.state !== 'solid') return null;
-    t.occupants++;
-    t.damage += dt / this.crackSeconds;
-    return t;
+    let main: Tile | null = null;
+    const hit = this.pickAll(pos.x, pos.z, 0.14);
+    for (const t of hit) {
+      if (t.state !== 'solid') continue;
+      t.occupants++;
+      main ??= t;
+      if (!t.touched) {
+        t.touched = true;
+        t.fallTime = FALL_DELAY * grace;
+      }
+    }
+    return main;
+  }
+
+  /** All floes whose walkable footprint contains the point (expanded by margin). */
+  private pickAll(x: number, z: number, margin: number): Tile[] {
+    const out: Tile[] = [];
+    for (const t of this.tiles) {
+      if (t.state !== 'solid') continue;
+      if (Math.abs(t.cx - x) > t.radius + 1.6 || Math.abs(t.cz - z) > t.radius + 1.6) continue;
+      const poly = t.footprint;
+      const n = poly.length >> 1;
+      let minIn = Infinity;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const ax = poly[i * 2];
+        const az = poly[i * 2 + 1];
+        const ex = poly[j * 2] - ax;
+        const ez = poly[j * 2 + 1] - az;
+        const d = (ex * (z - az) - ez * (x - ax)) / (Math.hypot(ex, ez) || 1);
+        if (d < minIn) {
+          minIn = d;
+          if (minIn < -margin) break;
+        }
+      }
+      if (minIn >= -margin) out.push(t);
+    }
+    return out;
   }
 
   clearOccupancy() {
     for (const t of this.tiles) t.occupants = 0;
   }
 
-  /** Advance crack/sink/refreeze/melt animations. Returns the events that fired this step. */
+  /** Advance fuse/sink/melt animations. Returns the events that fired this step. */
   step(dt: number, _time: number): TileEvent[] {
     this.clock += dt;
     const events: TileEvent[] = [];
@@ -663,22 +703,19 @@ export class IceField {
     for (const t of this.tiles) {
       switch (t.state) {
         case 'solid': {
-          if (t.dist > melt) {
-            t.state = 'melting';
-            t.t = 0;
-            this.setCollider(t, false);
-            events.push({ type: 'melt', tile: t });
-            break;
+          if (!t.touched && t.dist > melt) {
+            // The melting rim cracks under the same warning as a touched floe.
+            t.touched = true;
+            t.fallTime = FALL_DELAY * (1.1 + t.seed * 0.5);
           }
-          if (t.occupants === 0 && t.damage > 0) {
-            // Unused floes slowly knit back together, so only lingering is punished.
-            t.damage = Math.max(0, t.damage - dt * HEAL_RATE);
-            if (t.damage < STAGE1 * 0.6) t.stage = 0;
-            else if (t.damage < STAGE2 * 0.7) t.stage = Math.min(t.stage, 1);
-          }
-          const stage = t.damage >= STAGE2 ? 2 : t.damage >= STAGE1 ? 1 : 0;
-          if (stage > t.stage) {
-            t.stage = stage;
+          if (!t.touched) break;
+          const before = t.damage;
+          t.damage = Math.min(1, t.damage + dt / t.fallTime);
+          if (before === 0) {
+            t.stage = 1;
+            events.push({ type: 'crack', tile: t }); // first creak at the moment of touch
+          } else if (t.stage < 2 && t.damage >= STAGE2) {
+            t.stage = 2;
             events.push({ type: 'crack', tile: t });
           }
           if (t.damage >= 1) {
@@ -693,41 +730,11 @@ export class IceField {
           t.t += dt;
           const k = Math.min(1, t.t / SINK_TIME);
           t.y = -SINK_DEPTH * easeIn(k);
-          if (k >= 1) {
-            t.state = 'gone';
-            t.t = 0;
-            t.sunkFor = 0;
-          }
+          if (k >= 1) t.state = 'gone';
           break;
         }
-        case 'gone': {
-          t.sunkFor += dt;
-          if (t.sunkFor >= REFREEZE_DELAY) {
-            t.state = 'refreezing';
-            t.t = 0;
-          }
+        case 'gone':
           break;
-        }
-        case 'refreezing': {
-          t.t += dt;
-          const k = Math.min(1, t.t / REFREEZE_TIME);
-          t.y = -SINK_DEPTH * (1 - easeOut(k));
-          if (k > 0.86) this.setCollider(t, true);
-          if (k >= 1) {
-            t.state = 'solid';
-            t.damage = 0;
-            t.stage = 0;
-            t.y = 0;
-            events.push({ type: 'refreeze', tile: t });
-          }
-          break;
-        }
-        case 'melting': {
-          t.t += dt;
-          const k = Math.min(1, t.t / MELT_TIME);
-          t.y = -SINK_DEPTH * easeIn(k);
-          break;
-        }
       }
     }
     return events;
@@ -747,12 +754,6 @@ export class IceField {
     return this.meltRadius !== Infinity;
   }
 
-  /** Solid, uncracked floe here? Used by bots and the snowball AI. */
-  isSafe(x: number, z: number, minHealth = 0.25): boolean {
-    const t = this.floeAt(x, z, 0.05);
-    return !!t && t.state === 'solid' && 1 - t.damage > minHealth;
-  }
-
   /** Rewrite floe vertices, colours and crack decals. Cheap enough to run every frame. */
   sync() {
     const t0 = this.clock;
@@ -761,29 +762,32 @@ export class IceField {
     const base = this.basePos;
     const me = _m.elements;
     for (const t of this.tiles) {
-      const sunk = t.state === 'sinking' || t.state === 'gone' || t.state === 'melting';
-      const shrink = t.state === 'melting' ? 1 - Math.min(0.35, t.t * 0.16) : 1;
+      if (t.settled) continue; // gone for good: pose already written, decal hidden
+      const sunk = t.state === 'sinking' || t.state === 'gone';
+      const shrink = 1;
+      const k = Math.min(1, t.damage);
 
-      // Gentle buoyancy; floes bob and rock more the more cracked they are.
+      // Gentle buoyancy. A doomed floe shudders harder and harder, then lurches just before it
+      // goes (a clear read on the TV that this one is about to drop).
       let bob = Math.sin(t0 * 1.15 + t.seed * 6.283) * 0.012;
       let tiltX = 0;
       let tiltZ = 0;
       let wobX = 0;
       let wobZ = 0;
-      if (t.state === 'solid' && t.damage > 0.02) {
-        const k = Math.min(1, t.damage);
-        const ramp = Math.min(1, t.damage / 0.22);
+      if (t.state === 'solid' && t.touched) {
         const ph = t.seed * 47;
-        bob += Math.sin(t0 * (5.2 + t.seed * 2.1) + ph) * (0.01 + 0.03 * k) * ramp;
-        tiltX = Math.sin(t0 * (4.1 + t.seed * 1.3) + ph * 0.7) * 0.024 * k * ramp;
-        tiltZ = Math.cos(t0 * (3.4 + t.seed * 1.7) + ph * 1.3) * 0.02 * k * ramp;
-        wobX = Math.sin(t0 * (3.7 + t.seed) + ph) * 0.016 * k * ramp;
-        wobZ = Math.cos(t0 * (3.1 + t.seed * 0.8) + ph) * 0.014 * k * ramp;
+        const f = 9 + k * 14; // shiver frequency rises with the fuse
+        const a = 0.35 + 0.65 * k;
+        bob += Math.sin(t0 * f + ph) * (0.018 + 0.05 * k) - 0.09 * k * k;
+        tiltX = Math.sin(t0 * (f * 0.8) + ph * 0.7) * 0.05 * a;
+        tiltZ = Math.cos(t0 * (f * 0.7) + ph * 1.3) * 0.045 * a;
+        wobX = Math.sin(t0 * (f * 1.1) + ph) * 0.03 * a;
+        wobZ = Math.cos(t0 * (f * 0.9) + ph) * 0.028 * a;
       }
-      if (t.state === 'sinking' || t.state === 'melting') {
-        const k = Math.min(1, t.t / (t.state === 'sinking' ? SINK_TIME : MELT_TIME));
-        tiltX = Math.sin(t.seed * 41) * 0.07 * k;
-        tiltZ = Math.cos(t.seed * 37) * 0.06 * k;
+      if (t.state === 'sinking') {
+        const kk = Math.min(1, t.t / SINK_TIME);
+        tiltX = Math.sin(t.seed * 41) * 0.12 * kk;
+        tiltZ = Math.cos(t.seed * 37) * 0.1 * kk;
       }
 
       const y = t.y + bob;
@@ -793,53 +797,51 @@ export class IceField {
       _s.set(shrink, shrink, shrink);
       _m.compose(_p, _q, _s);
 
-      // Colour: pristine bright ice -> dull grey-blue as it cracks -> dark as it goes under.
-      // A small per-floe tint keeps the field from looking stamped out.
-      const dmg = Math.min(1, t.damage);
+      // Colour: pristine bright ice -> touched: milky white, then an urgent warm flush that
+      // pulses faster as the fuse runs out -> dark water-blue once it is under.
       const tint = 0.9 + t.seed * 0.16;
       let cr: number;
       let cg: number;
       let cb: number;
-      if (t.state === 'melting') {
-        cr = 0.3; cg = 0.46; cb = 0.64;
-      } else if (sunk) {
+      if (sunk) {
         cr = 0.2; cg = 0.34; cb = 0.5;
-      } else if (t.state === 'refreezing') {
-        cr = 0.55; cg = 0.8; cb = 1.0;
-      } else if (t.damage > 0.02) {
-        cr = (0.4 - dmg * 0.1) * tint; cg = (0.68 - dmg * 0.12) * tint; cb = (1.0 - dmg * 0.08) * tint;
+      } else if (t.touched) {
+        const warm = Math.min(1, k * 1.25);
+        const pulse = k > 0.35 ? 0.5 + 0.5 * Math.sin(t0 * (14 + k * 30)) : 0;
+        cr = (0.62 + 0.55 * warm + 0.18 * pulse) * 0.92;
+        cg = (0.82 - 0.34 * warm + 0.1 * pulse) * 0.92;
+        cb = (1.0 - 0.52 * warm) * 0.92;
       } else {
         cr = 0.4 * tint; cg = 0.68 * tint; cb = 1.0 * tint;
       }
 
       const end = (t.vStart + t.vCount) * 3;
-      for (let k = t.vStart * 3; k < end; k += 3) {
-        const x = base[k];
-        const yy = base[k + 1];
-        const z = base[k + 2];
-        posArr[k] = me[0] * x + me[4] * yy + me[8] * z + me[12];
-        posArr[k + 1] = me[1] * x + me[5] * yy + me[9] * z + me[13];
-        posArr[k + 2] = me[2] * x + me[6] * yy + me[10] * z + me[14];
-        colArr[k] = cr;
-        colArr[k + 1] = cg;
-        colArr[k + 2] = cb;
+      for (let q = t.vStart * 3; q < end; q += 3) {
+        const x = base[q];
+        const yy = base[q + 1];
+        const z = base[q + 2];
+        posArr[q] = me[0] * x + me[4] * yy + me[8] * z + me[12];
+        posArr[q + 1] = me[1] * x + me[5] * yy + me[9] * z + me[13];
+        posArr[q + 2] = me[2] * x + me[6] * yy + me[10] * z + me[14];
+        colArr[q] = cr;
+        colArr[q + 1] = cg;
+        colArr[q + 2] = cb;
       }
 
-      // Crack decal: invisible until the first hairline, then grows to the full web.
-      const visible = (t.state === 'solid' || t.state === 'sinking') && dmg > 0.02;
+      // Crack decal: a hairline at the moment of touch, spreading to the full web by the end.
+      const visible = (t.state === 'solid' || t.state === 'sinking') && t.touched;
       let decalScale = 0;
-      if (visible) {
-        const grow = dmg < STAGE2 ? 0.36 + (dmg / STAGE2) * 0.3 : 0.66 + Math.min(0.28, (dmg - STAGE2) * 1.6);
-        decalScale = t.inradius * 0.95 * grow;
-      }
+      if (visible) decalScale = t.inradius * 0.95 * (0.3 + 0.7 * Math.min(1, k * 1.15));
       _p.set(t.cx + wobX, y + 0.02, t.cz + wobZ);
       _e.set(tiltX, t.yaw, tiltZ);
       _q.setFromEuler(_e);
       _s.set(decalScale, 1, decalScale);
       _m.compose(_p, _q, _s);
       this.cracks.setMatrixAt(t.i, _m);
-      const shade = dmg < STAGE2 ? 0.62 : 1.0;
+      const shade = k < STAGE2 ? 0.7 : 1.0;
       this.cracks.setColorAt(t.i, _c.setRGB(shade, shade, shade));
+
+      if (t.state === 'gone') t.settled = true;
     }
 
     (this.iceGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -848,15 +850,23 @@ export class IceField {
     if (this.cracks.instanceColor) this.cracks.instanceColor.needsUpdate = true;
   }
 
-  /** Spawn ring: pick distinct solid floes near an even spread of angles. */
+  /**
+   * Spawn spread: two staggered rows facing the TV, wide rather than deep, so the camera can sit
+   * close enough for every face to read. Each point snaps to a distinct floe.
+   */
   spawnPoints(count: number): { position: THREE.Vector3; yaw: number }[] {
     const out: { position: THREE.Vector3; yaw: number }[] = [];
     const used = new Set<number>();
-    const ring = LAKE_R * 0.52;
+    const rows = count > 4 ? 2 : 1;
+    const front = Math.ceil(count / rows);
+    const spacing = count > 8 ? 3.15 : 3.4;
     for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + 0.35;
-      const tx = Math.cos(a) * ring;
-      const tz = Math.sin(a) * ring;
+      const row = rows === 1 ? 0 : i % 2;
+      const idx = rows === 1 ? i : Math.floor(i / 2);
+      const m = row === 0 ? front : count - front;
+      const stagger = row === 1 ? 0.5 * spacing * 0.5 : 0;
+      const tx = (idx - (m - 1) / 2) * spacing + stagger * (m < front ? 0 : 0);
+      const tz = rows === 1 ? 0.5 : row === 0 ? 2.3 : -1.6;
       let best: Tile | null = null;
       let bestD = Infinity;
       for (const t of this.tiles) {
@@ -867,141 +877,115 @@ export class IceField {
           best = t;
         }
       }
-      if (!best) {
-        for (const t of this.tiles) {
-          if (t.state !== 'solid') continue;
-          const d = (t.cx - tx) ** 2 + (t.cz - tz) ** 2;
-          if (d < bestD) {
-            bestD = d;
-            best = t;
-          }
-        }
-      }
       if (best) used.add(best.i);
       const p = best ? new THREE.Vector3(best.cx, TILE_TOP + 0.03, best.cz) : new THREE.Vector3(tx, TILE_TOP + 0.03, tz);
-      // Faces point at the TV (+Z), so everyone can see everyone.
-      out.push({ position: p, yaw: Math.PI });
+      out.push({ position: p, yaw: Math.PI }); // faces point at the TV (+Z)
     }
     return out;
   }
 
-  /** Floes reachable from `from` by walking/jumping across jump neighbours, within `budget` m. */
-  private reachableFrom(from: Tile, budget: number): Map<number, number> {
-    const dist = new Map<number, number>();
-    dist.set(from.i, 0);
-    let frontier = [from.i];
-    for (let hop = 0; hop < 3 && frontier.length; hop++) {
-      const next: number[] = [];
-      for (const id of frontier) {
-        const base = dist.get(id)!;
-        for (const nb of this.tiles[id].neighbors) {
-          if (dist.has(nb)) continue;
-          const a = this.tiles[id];
-          const b = this.tiles[nb];
-          const d = base + Math.hypot(a.cx - b.cx, a.cz - b.cz);
-          if (d > budget) continue;
-          dist.set(nb, d);
-          next.push(nb);
-        }
-      }
-      frontier = next;
-    }
-    return dist;
+  /** Gap (m) between two floes' outlines. */
+  private gapBetween(a: Tile, b: Tile): number {
+    return polyDistance(a.poly, b.poly);
   }
 
   /**
-   * Bot steering: pick a reachable solid floe that is close, barely cracked, not crowded, inside
-   * the melting ring. Bots keep their pick for a moment so they do not dither.
+   * Bot steering for touch-to-fall: get off the floe you are on NOW and head for an untouched
+   * floe that is a jumpable gap away, near, not crowded, and with more untouched ice around it
+   * (so we do not walk into a dead end). Picks are kept briefly so bots do not dither, and
+   * claimed so two bots rarely fight over the same floe.
    */
   botTarget(p: PlayerHandle): THREE.Vector3 | null {
     const pos = p.position;
     if (pos.y < TILE_TOP - 1.5) return null;
     const now = this.clock;
+    const mk = (t: Tile) => new THREE.Vector3(t.cx, TILE_TOP + 0.03, t.cz);
 
-    const from = this.floeAt(pos.x, pos.z, 0.3);
-    if (!from || from.state !== 'solid') {
-      // In a seam / mid-air over a gap: steer for the nearest solid floe.
-      let best: Tile | null = null;
-      let bestD = 36;
-      for (const t of this.tiles) {
-        if (t.state !== 'solid') continue;
-        const d = (t.cx - pos.x) ** 2 + (t.cz - pos.z) ** 2;
-        if (d < bestD) {
-          bestD = d;
-          best = t;
-        }
+    const from = this.tileAt(pos.x, pos.z, 0.3);
+    // Careful-human dwell: stand on a fresh floe for a beat, hop on while the fuse still has room.
+    if (from && from.state === 'solid' && p.grounded) {
+      const dwell = 0.3 + (hash(p.id as string) % 100) / 100 * 0.25;
+      const left = (1 - from.damage) * from.fallTime;
+      if (from.touched && from.damage < dwell / from.fallTime && left > 0.6) {
+        const c = this.targetCache.get(p.id as string);
+        if (!c || c.tile === from.i || now >= c.until) return mk(from);
       }
-      return best ? new THREE.Vector3(best.cx, TILE_TOP + 0.03, best.cz) : null;
     }
-
-    const cached = this.targetCache.get(p.id);
+    const cached = this.targetCache.get(p.id as string);
     if (cached && now < cached.until) {
-      const t = this.floeAt(cached.x, cached.z, 0);
-      const dx = cached.x - pos.x;
-      const dz = cached.z - pos.z;
-      if (t && t.state === 'solid' && 1 - t.damage > 0.22 && dx * dx + dz * dz > 0.36) {
-        return new THREE.Vector3(t.cx, TILE_TOP + 0.03, t.cz);
+      const t = this.tiles[cached.tile];
+      const dx = t.cx - pos.x;
+      const dz = t.cz - pos.z;
+      // Keep going while it is still solid and (if untouched, or has fuse left) not yet reached.
+      if (t.state === 'solid' && (!t.touched || t.touched && 1 - t.damage > 0.35) && (dx * dx + dz * dz > 0.5 || !t.touched)) {
+        if (!(from && from.i === t.i && t.touched)) return mk(t);
       }
     }
 
-    const reach = this.reachableFrom(from, 8.5);
-    const hx = cached ? cached.x - pos.x : 0;
-    const hz = cached ? cached.z - pos.z : 0;
-    const hl = Math.hypot(hx, hz) || 1;
+    // Candidate floes: near, untouched, jumpable from where we stand.
     const cands: { t: Tile; s: number }[] = [];
-    let fallback: Tile | null = null;
-    let fallbackHealth = -1;
+    let spare: Tile | null = null; // touched but with fuse left (last resort)
+    let spareLeft = 0;
     for (const t of this.tiles) {
-      if (t.state !== 'solid' || t.i === from.i) continue;
-      if (!reach.has(t.i)) continue;
-      const health = 1 - t.damage;
-      if (health > fallbackHealth) {
-        fallbackHealth = health;
-        fallback = t;
-      }
-      if (health <= 0.2) continue;
+      if (t.state !== 'solid') continue;
+      if (from && t.i === from.i) continue;
       const dx = t.cx - pos.x;
       const dz = t.cz - pos.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.45 || d > 7.2) continue;
-      let score = health * 5.4 - d * 0.45 - t.occupants * 2.4;
-      // The island is always safe: fine as a last resort, boring as a home.
-      if (t.dist < 3.4) score -= 2.8;
-      // Do not get stranded outside the melting ring.
-      if (t.dist > this.meltRadius - 1.2) score -= 20;
-      // Keep heading roughly the same way so bots do not zig-zag.
-      score += ((dx / d) * hx + (dz / d) * hz) / hl * 0.6;
-      score += t.seed * 0.3;
+      if (d > 8) continue;
+      if (t.touched) {
+        const left = (1 - t.damage) * t.fallTime;
+        if (left > 0.45 && left > spareLeft && d < 4) {
+          spareLeft = left;
+          spare = t;
+        }
+        continue;
+      }
+      if (d < 0.4) continue;
+      if (from && this.gapBetween(from, t) > 3.1) continue; // not jumpable
+      let open = 0;
+      for (const nb of t.neighbors) if (this.tiles[nb].state === 'solid' && !this.tiles[nb].touched) open++;
+      let score = -d * 0.5 + Math.min(open, 5) * 0.55 - t.occupants * 3 + t.seed * 0.5;
+      // Stay with the pack: the camera has to keep everybody's face in frame.
+      score -= t.dist * 0.05;
+      if (t.dist > this.meltRadius - 1.5) score -= 20;
+      for (const [id, c] of this.targetCache) if (id !== p.id && c.tile === t.i && now < c.until) score -= 3.5;
       cands.push({ t, s: score });
     }
     let chosen: Tile | null = null;
     if (cands.length) {
       cands.sort((a, b) => b.s - a.s);
       chosen = cands[0].t;
-    } else if (fallback) {
-      chosen = fallback;
-    }
+    } else if (spare) chosen = spare;
     if (!chosen) {
-      // Nowhere safe to go: hold still rather than run blind into open water.
-      this.targetCache.set(p.id, { x: pos.x, z: pos.z, until: now + 0.3 });
-      return pos.clone();
+      // Nothing reachable: run for the closest solid floe, even a doomed one.
+      let bestD = Infinity;
+      for (const t of this.tiles) {
+        if (t.state !== 'solid' || (from && t.i === from.i)) continue;
+        const d = (t.cx - pos.x) ** 2 + (t.cz - pos.z) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          chosen = t;
+        }
+      }
     }
-    this.targetCache.set(p.id, { x: chosen.cx, z: chosen.cz, until: now + 0.5 });
-    return new THREE.Vector3(chosen.cx, TILE_TOP + 0.03, chosen.cz);
+    if (!chosen) return null;
+    this.targetCache.set(p.id as string, { tile: chosen.i, until: now + 0.9 });
+    return mk(chosen);
   }
 
-  /** Debug/telemetry: how much ice is left. */
+  /** Telemetry: how much ice is left. */
   stats() {
     let solid = 0;
-    let damaged = 0;
+    let doomed = 0;
     let sunk = 0;
     for (const t of this.tiles) {
       if (t.state === 'solid') {
         solid++;
-        if (t.damage > STAGE1) damaged++;
+        if (t.touched) doomed++;
       } else sunk++;
     }
-    return { total: this.tiles.length, solid, damaged, sunk };
+    return { total: this.tiles.length, solid, doomed, sunk };
   }
 
   dispose() {

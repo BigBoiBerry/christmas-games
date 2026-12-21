@@ -14,8 +14,9 @@ function build(ctx: RoundContext): RoundInstance {
     const m = new THREE.MeshStandardMaterial({ color, emissive, roughness: 0.85 });
     owned.push(m); return m;
   };
-  const snow = material('#e4f2fa');
-  const cliff = material('#738d9d');
+  const snow = art.material('snow');
+  const packedSnow = art.material('packed-snow');
+  const cliff = material('#657784');
   const straw = material('#dfb75d');
   const darkStraw = material('#ac813c');
   const red = material('#b32432');
@@ -25,26 +26,31 @@ function build(ctx: RoundContext): RoundInstance {
   const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, position: THREE.Vector3) => {
     const m = new THREE.Mesh(geo, mat); m.position.copy(position); m.receiveShadow = true; root.add(m); return m;
   };
-  // Central plateau and independently moving edge slabs form a real cliff, not an invisible boundary.
-  mesh(new THREE.BoxGeometry(14, 2.2, 14), cliff, v(0, -1.1, 0));
-  mesh(new THREE.BoxGeometry(14, 0.12, 14), snow, v(0, 0.06, 0));
-  physics.addStatic(R.ColliderDesc.cuboid(7, 1.1, 7), { position: v(0, -1.1, 0) });
+  // The collision floor stays level while overlapping snow caps soften the broken rim.
+  mesh(new THREE.BoxGeometry(14, 4.4, 14), cliff, v(0, -2.2, 0));
+  mesh(new THREE.BoxGeometry(14.15, 0.14, 14.15), snow, v(0, 0.03, 0));
+  physics.addStatic(R.ColliderDesc.cuboid(7, 2.2, 7), { position: v(0, -2.2, 0) });
   const slabs: { object: THREE.Object3D; x: number; z: number; at: number }[] = [];
-  const slabGeo = new THREE.BoxGeometry(1.99, 2.2, 1.99);
-  const colors: number[] = [];
-  const sideColor = new THREE.Color('#738d9d'); const topColor = new THREE.Color('#e4f2fa');
-  for (let i = 0; i < slabGeo.attributes.position.count; i++) {
-    const c = i >= 8 && i < 12 ? topColor : sideColor; colors.push(c.r, c.g, c.b);
-  }
-  slabGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const slabMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }); owned.push(slabMaterial);
+  const rockGeo = new THREE.CylinderGeometry(1.43, 1.17, 4.4, 7);
+  const capGeo = new THREE.SphereGeometry(1, 9, 6);
   for (let x = -8; x <= 8; x += 2) for (let z = -8; z <= 8; z += 2) {
     if (Math.abs(x) < 8 && Math.abs(z) < 8) continue;
-    const g = new THREE.Group(); g.position.set(x, -1.1, z);
-    const base = new THREE.Mesh(slabGeo, slabMaterial); base.receiveShadow = true; g.add(base);
-    root.add(g); physics.addKinematic(g, [R.ColliderDesc.cuboid(1, 1.1, 1)]);
-    slabs.push({ object: g, x, z, at: 57 + ctx.rng() * 24 });
+    const g = new THREE.Group(); g.position.set(x, -2.2, z);
+    const base = new THREE.Mesh(rockGeo, cliff); base.rotation.y = ctx.rng(); base.receiveShadow = true; g.add(base);
+    const cap = new THREE.Mesh(capGeo, snow); cap.position.y = 2.2; cap.scale.set(1.48, 0.19, 1.48); cap.receiveShadow = true; g.add(cap);
+    root.add(g); physics.addKinematic(g, [R.ColliderDesc.cuboid(1, 2.2, 1)]);
+    slabs.push({ object: g, x, z, at: 30 + ctx.rng() * 25 });
   }
+  // Low-contrast wind-scoured patches avoid a featureless white playing surface.
+  const patches = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 10), packedSnow, 20);
+  const patch = new THREE.Object3D();
+  for (let i = 0; i < 20; i++) {
+    patch.position.set((ctx.rng() - 0.5) * 13, 0.11, (ctx.rng() - 0.5) * 13);
+    patch.rotation.set(-Math.PI / 2, 0, ctx.rng() * Math.PI);
+    patch.scale.set(0.35 + ctx.rng() * 1.1, 0.15 + ctx.rng() * 0.45, 1);
+    patch.updateMatrix(); patches.setMatrixAt(i, patch.matrix);
+  }
+  root.add(patches);
   // A single instance per goat part keeps the herd affordable even during crossing waves.
   const parts: { inst: THREE.InstancedMesh; pos: THREE.Vector3; scale: THREE.Vector3; leg?: number }[] = [];
   const part = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: THREE.Vector3, scale: THREE.Vector3, leg?: number) => {
@@ -72,9 +78,10 @@ function build(ctx: RoundContext): RoundInstance {
   const prop = (name: Parameters<typeof art.prop>[0], x: number, z: number, scale = 1, y = 0) => {
     void art.prop(name).then(o => { if (disposed) return; o.position.set(x, y, z); o.scale.setScalar(scale); root.add(o); }).catch(() => {});
   };
-  prop('stabbur', -13, -11, 1.15, -0.4); prop('red-cabin', 13, -12, 1.1, -0.4);
-  prop('birch-tree', -13, -5); prop('birch-tree', 13, -5); prop('julenek', -10, -9);
-  prop('lantern', 10, -8); prop('flag-garland', -3, -11); prop('fence', 0, -10.3);
+  prop('stabbur', -17, -16, 1.15, -2); prop('red-cabin', 17, -17, 1.1, -2);
+  prop('birch-tree', -11, -10, 0.8, -1); prop('pine-tree-snowy', 11, -11, 0.8, -1);
+  prop('rock-snowy', -10, -7, 1, -2); prop('rock-snowy', 10, -7, 1, -2);
+  prop('fence', -7, -10, 0.7, -0.8); prop('fence', 7, -10, 0.7, -0.8);
   const flagger = new THREE.Group(); flagger.position.set(0, 0, -10.3); root.add(flagger);
   void art.prop('nisse').then(o => { if (!disposed) { o.position.y = 0.65; flagger.add(o); } }).catch(() => {});
   const flag = new THREE.Group(); flag.position.set(0.45, 1.3, 0); flagger.add(flag);
@@ -137,10 +144,10 @@ function build(ctx: RoundContext): RoundInstance {
     fixedUpdate(_dt, time) {
       now = time; if (!started) return;
       if (time >= nextWave) launch(time);
-      if (time >= 57 && !slideAnnounced) { slideAnnounced = true; ctx.fx.announce('SNOW SLIDES! THE EDGE IS FALLING!', 2.5); ctx.audio.play('crack', { volume: 0.6 }); }
+      if (time >= 30 && !slideAnnounced) { slideAnnounced = true; ctx.fx.announce('SNOW SLIDES! THE EDGE IS FALLING!', 2.5); ctx.audio.play('crack', { volume: 0.6 }); }
       for (const slab of slabs) if (time > slab.at) {
         const t = Math.min(1, (time - slab.at) / 2.5);
-        slab.object.position.set(slab.x + Math.sign(slab.x) * t * 2, -1.1 - t * 6, slab.z + Math.sign(slab.z) * t * 2);
+        slab.object.position.set(slab.x + Math.sign(slab.x) * t * 2, -2.2 - t * 6, slab.z + Math.sign(slab.z) * t * 2);
       }
       for (const w of waves) {
         if (time < w.start) continue;
@@ -177,7 +184,7 @@ const round: RoundDefinition = {
   id: 'goat-stampede', title: 'Julebukk Stampede', kind: 'survival',
   tagline: 'Straw goats are charging across the mountain farm!',
   howTo: 'Find the gaps in the herds, dodge the goats and stay on the snowy plateau!',
-  environment: 'mountain-farm', props: ['stabbur', 'red-cabin', 'birch-tree', 'julenek', 'lantern', 'flag-garland', 'fence', 'nisse'],
+  environment: 'mountain-farm', props: ['stabbur', 'red-cabin', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse'],
   timeLimitSec: 90, survivorsToWin: () => 1, create: build,
 };
 export default round;

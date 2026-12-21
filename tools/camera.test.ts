@@ -77,3 +77,50 @@ test('spotlight sits behind the winner, close, and resume returns to the rail', 
   camera.resume();
   assert.equal(camera.mode, 'rail');
 });
+
+test('chase scroll uses playing time, clamps rail samples, and never rewinds', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound({ mode: 'chase', rail: [new Vector3(), new Vector3(3, 4, 0), new Vector3(3, 4, -50)],
+    chase: { speed: t => t < 5 ? 4 : -1 } });
+  const chase = camera.chase!;
+  assert.equal(chase.catchLine, -8);
+  chase.advance(3, 3, 20);
+  assert.equal(chase.progress, 0);
+  chase.advance(1, 4, 0);
+  assert.equal(chase.progress, 4);
+  assert.deepEqual(chase.railPoint(-1), new Vector3());
+  const target = new Vector3();
+  assert.equal(chase.railPoint(10, target), target);
+  assert.deepEqual(target, new Vector3(3, 4, -5));
+  assert.deepEqual(chase.railPoint(60), new Vector3(3, 4, -50));
+  chase.advance(1, 5, 27);
+  chase.advance(1, 6, 0);
+  assert.equal(camera.focusS, 18);
+  assert.equal(chase.catchLine, 10);
+  camera.spotlight({ id: 'w', position: target });
+  camera.resume();
+  assert.equal(camera.mode, 'chase');
+  camera.setRound({ mode: 'arena' });
+  assert.equal(camera.chase, null);
+});
+
+test('chase frames the catch line and leader throughout grace and a running start', () => {
+  const camera = new CameraDirector(16 / 9);
+  camera.setRound({ mode: 'chase', rail: [new Vector3(0, 0.9, 0), new Vector3(0, 0.9, -150)], chase: { speed: () => 5 } });
+  const chase = camera.chase!;
+  const pack = Array.from({ length: 8 }, (_, i) => ({ id: String(i), position: new Vector3(i - 3.5, 0, 0) }));
+  for (let frame = 1; frame <= 600; frame++) {
+    const t = frame / 60;
+    const leader = 7 * t;
+    chase.advance(1 / 60, t, leader);
+    for (const [i, p] of pack.entries()) p.position.z = -Math.max(0, leader - i);
+    camera.update(1 / 60, pack);
+    for (const p of pack) {
+      assert(camera.isVisible(p.position, 0.98), 'feet visible at ' + t);
+      assert(camera.isVisible(p.position.clone().setY(2), 0.98));
+    }
+    assert(camera.isVisible(chase.railPoint(chase.catchLine), 0.96));
+    assert(camera.right.x < -0.99 && camera.forward.z > 0.99);
+  }
+  assert.deepEqual(camera.stragglers(5, [{ id: 'out', position: new Vector3() }]), []);
+});

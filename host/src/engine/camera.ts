@@ -1,14 +1,14 @@
-// Camera director: rail / arena / fixed framing of the active pack, zoom-to-fit, shake,
+// Camera director: rail / chase / arena / fixed framing of the active pack, zoom-to-fit, shake,
 // intro flyovers and scripted shots, plus straggler detection for races.
 import * as THREE from 'three';
-import type { CameraSetup } from '../rounds/types';
+import type { CameraSetup, ChaseSetup } from '../rounds/types';
 
 export interface Framable {
   readonly id: string;
   readonly position: THREE.Vector3;
 }
 
-type Mode = 'rail' | 'arena' | 'fixed' | 'flyover' | 'shot' | 'spotlight';
+type Mode = CameraSetup['mode'] | 'flyover' | 'shot' | 'spotlight';
 
 const DEFAULT_OFFSET = new THREE.Vector3(0, 10, 13);
 const _v = new THREE.Vector3();
@@ -62,6 +62,30 @@ export class Rail {
   }
 }
 
+/** Simulation clock for the catch line. Only the fixed step may advance it. */
+export class Chase {
+  progress = 0;
+  constructor(readonly rail: Rail, readonly setup: ChaseSetup) {}
+
+  get catchLine() {
+    return this.progress - (this.setup.catchDistance ?? 8);
+  }
+
+  railPoint(distance: number, target = new THREE.Vector3()) {
+    return this.rail.at(distance, target);
+  }
+
+  advance(dt: number, elapsed: number, leader: number) {
+    const moving = Math.min(dt, elapsed - (this.setup.graceSec ?? 3));
+    if (moving <= 0) return;
+    // Keep counting past the end so the line can sweep the last metres of track.
+    this.progress = Math.max(this.progress + moving * Math.max(0, this.setup.speed(elapsed)),
+      leader - (this.setup.maxLead ?? 9));
+  }
+}
+
+const CHASE_OFFSET = new THREE.Vector3(0, 6.5, -11.5);
+
 export class CameraDirector {
   readonly camera: THREE.PerspectiveCamera;
   /** Ground-plane camera basis for camera-relative controls. */
@@ -70,6 +94,9 @@ export class CameraDirector {
   mode: Mode = 'shot';
   private setup: CameraSetup | null = null;
   private rail: Rail | null = null;
+  chase: Chase | null = null;
+  private readonly catchMarker = { id: 'catch', position: new THREE.Vector3() };
+  private chaseAim = 0;
   private readonly offset = DEFAULT_OFFSET.clone();
   private readonly focus = new THREE.Vector3();
   private readonly pos = new THREE.Vector3(0, 8, 14);
@@ -110,13 +137,14 @@ export class CameraDirector {
 
   /** Current rail focus arc length (rail mode). */
   get focusS() {
-    return this.railS;
+    return this.chase?.progress ?? this.railS;
   }
 
   /** Where the framed action is (for the shadow camera). False during flyovers and shots. */
   shadowFocus(out: THREE.Vector3): boolean {
     switch (this.mode) {
       case 'rail':
+      case 'chase':
       case 'arena':
         out.copy(this.focus);
         return true;
@@ -133,10 +161,16 @@ export class CameraDirector {
 
   setRound(setup: CameraSetup, snap = true) {
     this.setup = setup;
-    this.mode = setup.mode === 'chase' ? 'rail' : setup.mode; // TODO(core): real chase scroll
+    this.mode = setup.mode;
     this.rail = setup.rail && setup.rail.length ? new Rail(setup.rail) : null;
     if (this.mode === 'rail' && !this.rail) this.mode = 'arena';
-    this.offset.copy(setup.offset ?? DEFAULT_OFFSET);
+    this.chase = null;
+    this.chaseAim = 0;
+    if (this.mode === 'chase') {
+      if (!setup.chase || !this.rail?.total) throw new Error('Chase camera needs chase settings and a non-empty rail');
+      this.chase = new Chase(this.rail, setup.chase);
+    }
+    this.offset.copy(setup.offset ?? (this.chase ? CHASE_OFFSET : DEFAULT_OFFSET));
     this.railOffset.copy(this.offset);
     this.baseFov = setup.fov ?? 50;
     this.camera.fov = this.baseFov;
@@ -188,7 +222,7 @@ export class CameraDirector {
   resume(snap = false) {
     this.spot = null;
     if (this.setup) {
-      const m = this.setup.mode === 'chase' ? 'rail' : this.setup.mode; // TODO(core): real chase scroll
+      const m = this.setup.mode;
       this.mode = m === 'rail' && !this.rail ? 'arena' : m;
       this.camera.fov = this.baseFov;
       this.camera.updateProjectionMatrix();
@@ -270,6 +304,9 @@ export class CameraDirector {
         this.tgtLook.copy(this.setup?.lookAt ?? new THREE.Vector3());
         break;
       }
+      case 'chase':
+        this.updateChase(dt, players, smooth);
+        break;
       case 'rail':
         this.updateRail(dt, players, smooth);
         break;
@@ -351,6 +388,31 @@ export class CameraDirector {
     // Zoom out quickly (don't lose anyone), zoom in gently.
     const rate = target > this.zoom ? 8 : 1.2;
     this.zoom += (target - this.zoom) * (1 - Math.exp(-rate * dt));
+  }
+
+  private updateChase(dt: number, players: readonly Framable[], smooth: (r: number) => number) {
+    const chase = this.chase!;
+    const setup = this.setup!;
+    const rail = chase.rail;
+    let leader = 0;
+    for (const p of players) leader = Math.max(leader, rail.project(p.position).s);
+    // The clock stays still during grace, but let the view look ahead to frame fast starters.
+    // Hold that lead when a runner finishes so the shot never pans backwards.
+    const lead = setup.lead ?? 3.5;
+    const ahead = Math.max(chase.progress, leader - (chase.setup.maxLead ?? 9));
+    this.chaseAim = Math.min(rail.total, Math.max(this.chaseAim, ahead + lead));
+    rail.at(this.chaseAim, this.focus);
+    this.yaw += wrap(rail.yawAt(this.chaseAim) - this.yaw) * (this.snapNext ? 1 : smooth(5));
+    const offset = this.railOffset.copy(this.offset).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+    // Include the trailing edge even when the entire pack has pulled away. Rails run
+    // at face height. Fit the wall separately so it doesn't need the runners' preview.
+    chase.railPoint(chase.catchLine, this.catchMarker.position).y -= 0.9;
+    const min = setup.minZoom ?? 0.8, max = setup.maxZoom ?? 2.3;
+    const wall = this.fitZoom(this.focus, offset, [this.catchMarker], min, max);
+    const pack = this.fitZoom(this.focus, offset, players, min, max, 1.4);
+    this.smoothZoom(Math.max(wall, pack), dt);
+    this.tgtPos.copy(this.focus).addScaledVector(offset, this.zoom);
+    this.tgtLook.copy(this.focus);
   }
 
   private updateRail(dt: number, players: readonly Framable[], smooth: (r: number) => number) {

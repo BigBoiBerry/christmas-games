@@ -81,8 +81,9 @@ export interface ShowFormat {
 }
 
 const PLACE_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
-export const FINAL_MULTIPLIER = 2;
-export const FINAL_WIN_BONUS = 10;
+// User decision 2026-12-21: the final scores like every other round (no double points, no crown bonus).
+export const FINAL_MULTIPLIER = 1;
+export const FINAL_WIN_BONUS = 0;
 
 function wonRound(result: RoundResult, r: PlayerResult) {
   return result.chaseWinnerId !== undefined ? result.chaseWinnerId === r.playerId : r.place === 1 && r.outcome !== 'dnf';
@@ -100,7 +101,7 @@ export const pointsFormat: ShowFormat = {
       let note: string | undefined;
       if (result.isFinal) {
         pts *= FINAL_MULTIPLIER;
-        if (wonRound(result, r)) {
+        if (FINAL_WIN_BONUS > 0 && wonRound(result, r)) {
           pts += FINAL_WIN_BONUS;
           note = 'Crown bonus';
         }

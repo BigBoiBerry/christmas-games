@@ -119,7 +119,7 @@ for (const timeout of [false, true]) test('last caught wins a finisherless final
   const awards = applyAwards(pointsFormat, standings, result);
   assert.equal(standings.get(a.id)?.crown, true);
   assert.equal(standings.get(a.id)?.wins, 1);
-  assert.equal(awards.get(a.id)?.note, 'Crown bonus');
+  assert.equal(awards.get(a.id)?.note, undefined); // no crown bonus (user decision)
 });
 
 test('a single sweep catches the furthest behind first, leaving anyone on the line in play', async t => {

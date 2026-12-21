@@ -329,7 +329,7 @@ export const ANNOUNCER_LINES: Record<AnnouncerCategory, readonly string[]> = {
     'It all comes down to this! The final round starts now!',
     'One round left — time to make history!',
     'This is the big one! Give it everything you have got!',
-    'Final round! The crown is within reach!',
+    'Final round! Every point still counts!',
     'Everything to play for! Let us see who wants it most!',
     'Lights, sleigh bells, action — it is the grand finale!',
     'This is your moment! Grab it with both mittens!',

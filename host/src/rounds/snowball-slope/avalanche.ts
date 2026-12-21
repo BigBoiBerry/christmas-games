@@ -6,6 +6,7 @@ export function avalanche(ctx: RoundContext, put: Put) {
   const point = new Vector3();
   const swallowed = new Set<PlayerHandle>();
   let rumbleAt = 0;
+  let shakeAt = 0;
   const spray = Array.from({ length: 85 }, () => ({
     x: (ctx.rng() - 0.5) * 17, phase: ctx.rng(), rate: 0.65 + ctx.rng() * 0.85,
     height: 0.5 + ctx.rng() * 1.15, radius: 0.045 + ctx.rng() * 0.085,
@@ -28,10 +29,14 @@ export function avalanche(ctx: RoundContext, put: Put) {
       ctx.audio.play('crack', { volume: 0.52, rate: 0.45 });
     }
     const danger = 1 - MathUtils.smoothstep(nearest, 0, 5);
-    if (time > rumbleAt && nearest < Infinity) {
-      rumbleAt = time + 1.1 - 0.55 * danger;
-      ctx.audio.play('whoosh', { rate: 0.26, volume: 0.16 + danger * 0.7 });
-      if (danger > 0.1) ctx.fx.shake(0.15 * danger, 0.38);
+    // The avalanche sample lasts three seconds and allows one voice.
+    if (time > rumbleAt && Number.isFinite(nearest)) {
+      rumbleAt = time + 3.15;
+      ctx.audio.play('avalanche', { volume: 0.22 + danger * 0.72 });
+    }
+    if (danger > 0.1 && time > shakeAt) {
+      shakeAt = time + 0.75 - 0.26 * danger;
+      ctx.fx.shake(0.15 * danger, 0.38);
     }
 
     // Ground stripe ends exactly at the live line. Keep the lip low so that

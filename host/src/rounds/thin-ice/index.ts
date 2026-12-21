@@ -39,7 +39,6 @@ function build(ctx: RoundContext): RoundInstance {
     crackTexture: crackTex,
   });
 
-  (window as unknown as { __thinIce?: IceField }).__thinIce = field; // DEBUG
   // ---- water -------------------------------------------------------------------------------
   const waterMat = new THREE.MeshStandardMaterial({
     map: waterTex,
@@ -160,6 +159,7 @@ function build(ctx: RoundContext): RoundInstance {
   const phases = new Set<string>();
   let lastCrack = -9;
   let lastSink = -9;
+  let lastCreak = -9;
   const rumbleAt = new Map<string, number>();
   let aliveAtStart = ctx.players.length;
 
@@ -201,6 +201,7 @@ function build(ctx: RoundContext): RoundInstance {
     onPlayerOut(p: PlayerHandle) {
       art.effects.puff(ctx.scene, p.position.clone().setY(WATER_Y + 0.2), { color: '#bfe6ff', size: 1.4 });
       ctx.fx.shake(0.28, 0.35);
+      ctx.audio.play('splash-big', { volume: 0.7 });
       say(`${p.profile.name} is in the lake!`, 1.9);
       return 'eliminate';
     },
@@ -231,9 +232,15 @@ function build(ctx: RoundContext): RoundInstance {
             ctx.audio.play('crack', { volume: 0.5, rate: 0.78 + rng() * 0.2 });
           }
         } else if (e.type === 'crack') {
-          if (time - lastCrack > 0.07) {
+          // Stage 1 (the touch): the lake groans. Stage 2 (halfway through the fuse): a sharp crack.
+          if (e.tile.stage === 1) {
+            if (time - lastCreak > 0.12) {
+              lastCreak = time;
+              ctx.audio.play('ice-creak', { volume: 0.4, rate: 0.9 + rng() * 0.3 });
+            }
+          } else if (time - lastCrack > 0.1) {
             lastCrack = time;
-            ctx.audio.play('crack', { volume: 0.2, rate: 1.25 + rng() * 0.35 });
+            ctx.audio.play('crack', { volume: 0.22, rate: 1.2 + rng() * 0.3 });
           }
         }
       }

@@ -121,3 +121,15 @@ for (const timeout of [false, true]) test('last caught wins a finisherless final
   assert.equal(standings.get(a.id)?.wins, 1);
   assert.equal(awards.get(a.id)?.note, 'Crown bonus');
 });
+
+test('a single sweep catches the furthest behind first, leaving anyone on the line in play', async t => {
+  const { rt, players: [leader, ahead, behind, onLine] } = await load('race');
+  t.after(() => rt.dispose());
+  leader.teleport(at(20));
+  ahead.teleport(at(5, 1));
+  behind.teleport(at(2, 2));
+  onLine.teleport(at(6, 3));
+  rt.fixedStep(1 / 60);
+  assert.deepEqual(rt.elimOrder.map(p => p.id), [behind.id, ahead.id]);
+  assert.equal(onLine.status, 'playing');
+});

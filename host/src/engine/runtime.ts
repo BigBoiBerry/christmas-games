@@ -15,7 +15,7 @@ import type {
 } from '../rounds/types';
 import { pickLine } from '../../../shared/content/announcer';
 import { PhysicsWorld } from './physics';
-import { CameraDirector, Rail } from './camera';
+import { CameraDirector, type Chase, Rail } from './camera';
 import { deriveRng, type Rng } from './rng';
 import type { PlayerController, PlayerWorld } from '../player/controller';
 import { BotBrain, type BotEnv } from '../player/bot';
@@ -58,7 +58,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
   players: PlayerController[];
   readonly teams: Team[];
   elapsed = 0;
-  chase: RoundContext['chase'] = null;
+  chase: Chase | null = null;
 
   // runtime state
   instance: RoundInstance | null = null;
@@ -129,7 +129,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     this.camera.setRound(inst.camera);
     this.chase = this.camera.chase;
     const railPts = inst.camera.rail ?? inst.botPath;
-    if (this.camera.chase) this.progressRail = this.camera.chase.rail;
+    if (this.chase) this.progressRail = this.chase.rail;
     else if (railPts && railPts.length > 1) this.progressRail = new Rail(railPts);
     if (inst.camera.center) this.wanderCenter.copy(inst.camera.center);
     const spawns = inst.getSpawnPoints(this.players.length);
@@ -259,7 +259,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (this.phase === 'playing') p.falls++;
     const decision = this.instance?.onPlayerOut?.(p) ?? (this.def.kind === 'survival' ? 'eliminate' : 'respawn');
     this.sfx('splash', { volume: 0.7 });
-    const unsafeCheckpoint = this.chase && this.camera.railProgress(p.checkpoint.position) < this.chase.catchLine + 2;
+    const unsafeCheckpoint = this.chase && this.chase.rail.project(p.checkpoint.position).s < this.chase.catchLine + 2;
     if (this.phase === 'playing' && (decision === 'eliminate' || unsafeCheckpoint)) this.eliminate(p);
     else if (p.status === 'playing' || p.status === 'waiting') this.respawn(p);
   }
@@ -297,7 +297,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
       }
     }
     p.respawnAt(this.findFreeSpot(cp, p), yaw);
-    if (this.chase && this.phase === 'playing') p.progress = this.camera.railProgress(p.position);
+    if (this.chase && this.phase === 'playing') p.progress = this.chase.rail.project(p.position).s;
   }
 
   findFreeSpot(around: THREE.Vector3, self: PlayerController): THREE.Vector3 {
@@ -350,7 +350,7 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
     if (this.phase === 'playing') this.elapsed += dt;
 
     // Resolve all falls against the same line, after every body's position is current.
-    const chase = this.camera.chase;
+    const chase = this.chase;
     if (chase && this.phase === 'playing') {
       let leader = 0;
       for (const p of this.players) if (p.active) {
@@ -358,7 +358,11 @@ export class RoundRuntime implements RoundContext, PlayerWorld, BotEnv {
         leader = Math.max(leader, p.progress);
       }
       chase.advance(dt, this.elapsed, leader);
-      for (const p of this.players) if (p.active && p.progress < chase.catchLine) this.eliminate(p);
+      // A fast leader can pull the line across several runners in one tick, especially
+      // at the end of grace. Record them in the order the line reaches them.
+      const caught = this.framed().filter(p => p.progress < chase.catchLine);
+      caught.sort((a, b) => a.progress - b.progress);
+      for (const p of caught) this.eliminate(p);
     }
     for (const p of this.players) {
       if (!p.active) continue;

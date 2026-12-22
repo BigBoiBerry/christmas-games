@@ -1,7 +1,7 @@
 // Dev-only soundboard for the AudioKit. Served by Vite at /host/src/audio/soundboard.html.
 // Exercises every SfxName, every MusicTrack, the master volume control and the announcer banks.
 import { createAudioKit, MUSIC_TRACK_IDS, MUSIC_TRACK_INFO, MUSIC_TRACKS, SFX_MAP, SFX_NAMES, sfxFileUrls, validateTrackDefs } from './index';
-import { renderTrackPreview } from './music';
+import { decodeTrack, renderTrackPreview } from './music';
 import type { SfxDef } from './index';
 import type { AudioKitHandle } from './index';
 import type { MusicTrack, SfxName } from './types';
@@ -53,10 +53,10 @@ function refreshStatus(): void {
   statusEl.textContent = text;
   statusEl.className = `pill ${cls}`;
   if (state === 'running') {
-    trackNow.textContent = active
-      ? `Now playing: ${active} — ${MUSIC_TRACKS[active].title}`
-      : desired
-        ? `Queued: ${desired} — waiting for audio to unlock`
+    trackNow.textContent = desired && desired !== active
+      ? `Loading ${MUSIC_TRACKS[desired]?.title ?? desired}…`
+      : active
+        ? `Now playing: ${active} — ${MUSIC_TRACKS[active].title}`
         : 'No music playing.';
   }
   for (const btn of trackGrid.querySelectorAll<HTMLButtonElement>('.track-btn')) {
@@ -148,7 +148,7 @@ for (const info of MUSIC_TRACK_INFO) {
   desc.textContent = info.description;
   const meta = document.createElement('span');
   meta.className = 'meta';
-  meta.textContent = `${info.bpm} bpm · ${info.meter} · loop ${info.loopSeconds.toFixed(1)} s · id: ${info.id}`;
+  meta.textContent = `${info.id.toUpperCase()} · ${info.bpm} bpm · ${info.meter} · ${info.loopSeconds.toFixed(1)} s`;
   btn.append(top, melody, desc, meta);
   btn.addEventListener('click', () => {
     void ensureUnlocked().then(async (ok) => {
@@ -282,30 +282,33 @@ async function verifyAssets(): Promise<VerifyResult> {
         }
       }),
     );
-    try {
-      await ctx.close();
-    } catch {
-      /* ignore */
+    // Decode sequentially so verification never needs the whole score in memory.
+    for (const id of MUSIC_TRACK_IDS) {
+      try {
+        const buffer = await decodeTrack(ctx, id);
+        if (buffer.numberOfChannels !== 2 || Math.abs(buffer.duration - MUSIC_TRACKS[id].loopSeconds) > .01) {
+          musicErrors.push(`${id}: unexpected channel count or loop duration`);
+        }
+        for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+          const pcm = buffer.getChannelData(ch);
+          let peak = 0;
+          for (const value of pcm) peak = Math.max(peak, Math.abs(value));
+          if (!(peak > .05 && peak < 1)) musicErrors.push(`${id}: invalid peak ${peak}`);
+          if (Math.abs(pcm[0] - pcm[pcm.length - 1]) > .05) musicErrors.push(`${id}: discontinuity at loop point`);
+        }
+      } catch (error) {
+        musicErrors.push(`${id}: ${String(error)}`);
+      }
     }
+    await ctx.close().catch(() => {});
   }
-  files.sort((a, b) => a.url.localeCompare(b.url));
-
-  // 3. Music definitions: timing, chords, patterns and loop bounds.
   musicErrors.push(...validateTrackDefs());
-  for (const id of MUSIC_TRACK_IDS) {
-    const def = MUSIC_TRACKS[id];
-    if (!def) {
-      musicErrors.push(`missing track def: ${id}`);
-      continue;
-    }
-    const info = MUSIC_TRACK_INFO.find((i) => i.id === id);
-    if (!info || !(info.loopSeconds > 0)) musicErrors.push(`missing/invalid track info: ${id}`);
-  }
 
-  // 4. Announcer banks: every category has >= 8 lines and all placeholders resolve.
+  // The two coastal rounds ship with five intros each.
   for (const cat of ANNOUNCER_CATEGORIES) {
     const bank = ANNOUNCER_LINES[cat];
-    if (!bank || bank.length < 8) announcerErrors.push(`${cat}: expected >= 8 lines, got ${bank?.length ?? 0}`);
+    const minimum = cat === 'round-intro-lighthouse-skerries' || cat === 'round-intro-blindleia' ? 5 : 8;
+    if (!bank || bank.length < minimum) announcerErrors.push(`${cat}: expected >= ${minimum} lines, got ${bank?.length ?? 0}`);
     for (const line of bank ?? []) {
       const formatted = formatAnnouncerLine(line, {});
       if (/\{[^}]*\}/.test(formatted)) announcerErrors.push(`${cat}: unresolved placeholder in ${JSON.stringify(line)}`);

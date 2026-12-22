@@ -9,8 +9,11 @@ export function slopeCamera(): CameraSetup {
   const rail = [at(0, -5, 0.9), at(0, finish + 9, 0.9)];
   return {
     mode: 'chase', rail,
-    chase: { speed: t => Math.min(5.4, 4.4 + t * 0.025), graceSec: 1.2, catchDistance: 4, maxLead: 14 },
-    // Shallow pitch and a longer lens keep the leader readable 18 m ahead of the stripe.
+    // Eased after the Dec 22 playtest (was min(5.4, 4.4 + 0.025 t), grace 1.2 s, maxLead 14): ~8-10%
+    // slower, a longer head start, and the leader may pull 22 m (was 18 m) ahead of the stripe before
+    // the camera hurries everyone else along. It still sweeps the finish (400 m) at ~85 s.
+    chase: { speed: t => Math.min(5.0, 4.0 + t * 0.022), graceSec: 2.2, catchDistance: 4, maxLead: 18 },
+    // Shallow pitch and a longer lens keep the leader readable 22 m ahead of the stripe.
     offset: new THREE.Vector3(0, 8, 22.05), fov: 25, lead: 3.65, minZoom: 1, maxZoom: 1.7,
   };
 }

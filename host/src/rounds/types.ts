@@ -111,6 +111,8 @@ export interface RoundInstance {
   botPath?: THREE.Vector3[];
   /** Survival/team: where a bot should go right now (null = wander). */
   botTarget?(player: PlayerHandle): THREE.Vector3 | null;
+  /** Multiplier on bot move speed for this round (default 1). Add-only. */
+  botSpeed?: number;
   /** Optional camera flyover for the intro card: ordered points, camera looks along the path. */
   introFlyover?: THREE.Vector3[];
   /** Called once when the countdown ends and players get control. */

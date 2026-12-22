@@ -461,6 +461,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     },
     killY: -10,
     introFlyover: [V(-22, 17, -22), V(-9, 10, -10), V(8, 8, -6), V(18, 12, 6), V(0, 15, 17.5)],
+    botSpeed: 0.72, // user: bots were far too fast in Present Panic
     botTarget(p) {
       return botTarget(p);
     },
@@ -640,7 +641,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     if (!h) hunts.set(p.id, (h = { until: 0, roll: 0, hunting: false }));
     if (now >= h.until) {
       h.until = now + 1.5 + rnd() * 1.5;
-      h.hunting = rnd() < 0.15 + aggro * 0.35;
+      h.hunting = rnd() < 0.08 + aggro * 0.17;
     }
     if (h.hunting) {
       let best: PlayerHandle | null = null;

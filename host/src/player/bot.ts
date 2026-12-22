@@ -50,7 +50,8 @@ export class BotBrain implements InputSource {
   private readonly laneTarget = new THREE.Vector3();
 
   constructor(private rng: Rng) {
-    this.skill = 0.86 + rng() * 0.14;
+    // Slowed 2026-12-22 (user: bots too fast): humans should usually beat them.
+    this.skill = 0.74 + rng() * 0.14;
     this.phase = rng() * 100;
     this.wobble = 0.08 + rng() * 0.16;
     this.aggro = rng();
@@ -104,7 +105,7 @@ export class BotBrain implements InputSource {
     const dy = _to.y;
     _to.y = 0;
     const dist = _to.length();
-    let speed = this.skill * (dist < 0.7 ? dist / 0.7 : 1);
+    let speed = this.skill * (env.instance?.botSpeed ?? 1) * (dist < 0.7 ? dist / 0.7 : 1);
     if (dist > 1e-3) _to.divideScalar(dist);
     // Organic wobble.
     const wob = Math.sin(env.time * 1.7 + this.phase) * this.wobble;

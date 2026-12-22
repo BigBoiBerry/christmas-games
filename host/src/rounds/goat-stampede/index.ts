@@ -112,9 +112,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     const d = Math.hypot(Math.max(Math.abs(x) - 9, 0), Math.max(Math.abs(z) - 9, 0));
     // Snowdrift shoulder just under the rim (knocked-off players land in it at about killY)...
     let y = -4.3 - 1.1 * ss(d, 0, 3) - 0.06 * d;
-    // ...then the headland: inland (+z, behind the camera) it stays high; to the sides and the far
-    // side it rolls down to the shore.
-    const u = Math.hypot(x / 80, (z - 38) / (z < 38 ? 70 : 120));
+    // ...then the headland: it stays high behind the camera (+z) and rolls down to the shore on
+    // every side, so the intro flyover sees sea beyond the land all round.
+    const u = Math.hypot(x / 62, (z - 38) / (z < 38 ? 70 : 40));
     y -= 12 * ss(u, 0.62, 1.02) * ss(d, 0, 2.5);
     y += (Math.sin(x * 0.13 + 0.7) * Math.sin(z * 0.11 - 1.1) + 0.5 * Math.sin(x * 0.31 - z * 0.23 + 2)) * 0.6 * ss(d, 3, 12) * (1 - ss(u, 0.9, 1.05));
     return Math.max(y, SEA_Y - 3);
@@ -127,8 +127,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   }
   ground.push(land);
   // Svaberg: smooth bare granite backs sloping into the sea along the shore, a few loose skerries.
-  for (const [a, sx, sz, f] of [[-1.15, 6, 3.5, 0.9], [-0.8, 7, 4, 0.92], [-0.42, 5, 3, 0.9], [0.05, 4, 2.6, 0.93], [0.45, 6.5, 3.5, 0.91], [0.9, 7, 4, 0.92], [1.2, 6, 3.5, 0.9], [-0.25, 2.4, 1.6, 1.1], [0.65, 2.2, 1.5, 1.12]] as const) {
-    const x = 80 * f * Math.sin(a), z = 38 - 70 * f * Math.cos(a);
+  for (const [a, sx, sz, f] of [[-1.15, 6, 3.5, 0.9], [-0.8, 7, 4, 0.92], [-0.42, 5, 3, 0.9], [0.05, 4, 2.6, 0.93], [0.45, 6.5, 3.5, 0.91], [0.9, 7, 4, 0.92], [1.2, 6, 3.5, 0.9], [-0.25, 2.4, 1.6, 1.1], [0.65, 2.2, 1.5, 1.12],
+    [1.9, 6, 3.5, 0.9], [2.5, 7, 4, 0.91], [3.05, 5.5, 3.2, 0.9], [-2.2, 6.5, 3.8, 0.91], [-2.8, 2.4, 1.6, 1.1]] as const) {
+    const x = 62 * f * Math.sin(a), z = 38 - (Math.cos(a) > 0 ? 70 : 40) * f * Math.cos(a);
     ground.push(new THREE.SphereGeometry(1, 14, 7).scale(sx, 1.4, sz).rotateY(-a).translate(x, SEA_Y - 0.5, z));
   }
   // A granite knob at the tip of the headland for the flag nisse to stand on.
@@ -150,6 +151,10 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   stoneWall([[-12.2, 14], [-12.2, -2], [-14.5, -10], [-19, -16]]);
   stoneWall([[-12.2, -2], [-26, 0]]);
   stoneWall([[12.4, 14], [12.4, 1], [21, -3], [27, -8]]);
+  // Inland paddock walls behind the camera (intro flyover).
+  stoneWall([[-12.2, 14], [-20, 30], [-27, 50]]);
+  stoneWall([[12.4, 14], [22, 26], [26, 44]]);
+  stoneWall([[-20, 30], [-2, 33], [22, 26]]);
   // Snow on every upward face, bare pinkish granite on steep faces and along the salt-washed shore;
   // the snow cools a little with depth so the land reads as falling away from the field.
   const snowHi = new THREE.Color('#f4f5fa'), snowLo = new THREE.Color('#cdd8ea');
@@ -187,14 +192,17 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   const scenery = await Promise.all([
     // Left: the stabbur and julenek inside the stone wall, birches down towards the shore.
     art.propInstanced('stabbur', [on(-20.5, -11.5, 1.05, 0.9)]),
-    art.propInstanced('julenek', [on(-14.2, 1.5, 0.9), on(17, 5, 0.9)]),
-    art.propInstanced('birch-tree', [on(-14.5, -12, 0.85), on(-23, -9, 0.95), on(-20.5, 6, 0.8), on(24, -12, 0.8)]),
+    art.propInstanced('julenek', [on(-14.2, 1.5, 0.9), on(17, 5, 0.9), on(-12, 31, 0.9)]),
+    art.propInstanced('birch-tree', [on(-14.5, -12, 0.85), on(-23, -9, 0.95), on(-20.5, 6, 0.8), on(24, -12, 0.8), on(-15, 22, 0.9), on(17, 33, 0.85), on(-33, 26, 1.0), on(3, 44, 0.9), on(26, 20, 0.85)]),
     // Right: the white farmhouse facing the field, the red barn behind it, pines on the brow.
-    art.propInstanced('white-house', [on(21.5, -12.5, 0.62, -Math.PI / 2 + 0.5, -0.2)]),
     art.propInstanced('red-cabin', [on(19, 5.5, 0.75, -Math.PI / 2 - 0.2, -0.2)]),
-    art.propInstanced('pine-tree-snowy', [on(14.6, -12.5, 0.85), on(28, -2, 1.05), on(-27, -5, 1.0), on(-12.8, 9.5, 0.7)]),
+    art.propInstanced('pine-tree-snowy', [on(14.6, -12.5, 0.85), on(28, -2, 1.05), on(-27, -5, 1.0), on(-12.8, 9.5, 0.7),
+      // Behind the camera (seen in the intro flyover): a shelter belt of pines round the inland farm.
+      on(-34, 14, 1.1), on(-31, 38, 1.2), on(-22, 47, 1.0), on(-9, 53, 1.15), on(9, 50, 1.0), on(31, 30, 1.1), on(37, 14, 0.95)]),
+    // Inland: the old farmhouse and a woodshed, a julenek in the yard.
+    art.propInstanced('white-house', [on(21.5, -12.5, 0.62, -Math.PI / 2 + 0.5, -0.2), on(-6, 38, 0.6, Math.PI + 0.3, -0.2)]),
+    art.propInstanced('cabin', [on(-24, 25, 0.7, 0.9, -0.2)]),
     art.propInstanced('lantern', [on(-12.2, 6, 0.9, 0, 0.55), on(-12.2, -2, 0.9, 0, 0.55), on(12.4, 1, 0.9, 0, 0.55), on(12.4, 9, 0.9, 0, 0.55), on(18.8, -10, 1, 0), on(-18, -9.6, 1, 0)]),
-    art.propInstanced('boathouse', [place(-25.5, SEA_Y + 0.45, -18.5, 0.85, -2.3)]),
     art.propInstanced('skerry', [place(-4.6, SEA_Y, -42, 1.35, 0.4), place(7, SEA_Y, -50, 0.8, 1.9), place(-19, SEA_Y, -47, 0.6, 1)]),
     art.propInstanced('lighthouse', [place(-5.6, SEA_Y + 1.3, -42, 0.32, 0.2)]),
     art.propInstanced('sailboat', [place(9, SEA_Y, -35, 0.9, -0.9)]),
@@ -335,7 +343,7 @@ const round: RoundDefinition = {
   place: 'Homborsund',
   tagline: 'Straw goats are charging across the coastal farm at Homborsund!',
   howTo: 'Find the gaps in the herds, dodge the goats and stay on the snowy plateau!',
-  environment: 'mountain-farm', props: ['stabbur', 'white-house', 'red-cabin', 'boathouse', 'julenek', 'lantern', 'birch-tree', 'pine-tree-snowy', 'nisse', 'julebukk', 'skerry', 'lighthouse', 'sailboat'],
+  environment: 'mountain-farm', props: ['stabbur', 'white-house', 'red-cabin', 'cabin', 'julenek', 'lantern', 'birch-tree', 'pine-tree-snowy', 'nisse', 'julebukk', 'skerry', 'lighthouse', 'sailboat'],
   timeLimitSec: 90, survivorsToWin: () => 1, create: build,
 };
 export default round;

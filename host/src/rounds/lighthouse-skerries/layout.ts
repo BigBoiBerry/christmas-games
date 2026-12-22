@@ -37,7 +37,7 @@ export const LIGHTHOUSE = { x: 0, z: -25, rockR: 7.5 };
 
 // ---- cycle timing (seconds) -------------------------------------------------------------------
 export const FIRST_SIGNAL = 1.2; // after start()
-export const SWING = 1.1; // beam travel to the chosen skerry
+export const SWING = 0.7; // beam travel to the chosen skerry (the rock lights up at once)
 export const FAKE_HOLD = 0.75; // a fake-out: the beam lingers on the wrong rock this long
 export const WOBBLE = 0.75; // doomed skerries shudder before they go
 export const SINK = 1.0;

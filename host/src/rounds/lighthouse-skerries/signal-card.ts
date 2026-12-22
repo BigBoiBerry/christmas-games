@@ -6,11 +6,20 @@ import { haloSymbol, type Marking } from './symbols';
 const W = 1120;
 const H = 260;
 
+/** Card size on screen (vh). */
+const CARD_TOP = 11;
+const CARD_H = 14.5;
+const CARD_W = (CARD_H * W) / H;
+const SIDE = 3;
+
+export type CardSpot = 'center' | 'left' | 'right';
+
 export class SignalCard {
   private el: HTMLDivElement;
   private canvas: HTMLCanvasElement;
   private key = '';
   private shown = false;
+  private spot: CardSpot = 'center';
 
   constructor() {
     this.el = document.createElement('div');
@@ -18,11 +27,12 @@ export class SignalCard {
     Object.assign(this.el.style, {
       position: 'fixed',
       left: '50%',
-      top: '12vh',
-      height: '17vh',
+      top: `${CARD_TOP}vh`,
+      height: `${CARD_H}vh`,
       aspectRatio: `${W} / ${H}`,
       transform: 'translateX(-50%) scale(0)',
       transformOrigin: '50% 30%',
+      transition: 'left 0.25s ease-out',
       pointerEvents: 'none',
       zIndex: '30',
       display: 'none',
@@ -34,6 +44,32 @@ export class SignalCard {
     Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
     this.el.appendChild(this.canvas);
     document.body.appendChild(this.el);
+  }
+
+  /**
+   * Keep the card off a screen circle (CSS px), e.g. the safe rock's floating sign: top centre
+   * unless that covers it, else whichever top corner is clear.
+   */
+  avoid(circle: { x: number; y: number; r: number } | null) {
+    const vh = window.innerHeight / 100;
+    const vw = window.innerWidth;
+    const rect = (spot: CardSpot) => {
+      const w = CARD_W * vh;
+      const x0 = spot === 'center' ? vw / 2 - w / 2 : spot === 'left' ? SIDE * vh : vw - SIDE * vh - w;
+      return { x0, x1: x0 + w, y0: CARD_TOP * vh, y1: (CARD_TOP + CARD_H) * vh };
+    };
+    const hits = (spot: CardSpot) => {
+      if (!circle) return false;
+      const r = rect(spot);
+      const dx = Math.max(r.x0 - circle.x, 0, circle.x - r.x1);
+      const dy = Math.max(r.y0 - circle.y, 0, circle.y - r.y1);
+      return Math.hypot(dx, dy) < circle.r;
+    };
+    const order: CardSpot[] = circle && circle.x < vw / 2 ? ['center', 'right', 'left'] : ['center', 'left', 'right'];
+    this.spot = order.find((s) => !hits(s)) ?? 'center';
+    const w = CARD_W * vh;
+    const left = this.spot === 'center' ? vw / 2 : this.spot === 'left' ? SIDE * vh + w / 2 : vw - SIDE * vh - w / 2;
+    this.el.style.left = `${((left / vw) * 100).toFixed(2)}vw`;
   }
 
   /** pop: 0..1 entrance progress; fade: 1 = fully visible. */

@@ -2,29 +2,36 @@
 //
 // Eight marked granite skerries in a cold sea, the lighthouse on its own rock at the back. Each
 // cycle the keeper hoists a flag with ONE skerry's colour + symbol and the beam swings onto that
-// skerry. A countdown floats over it; then every other skerry shudders and sinks. Anyone in the
-// sea is out. The rocks come back up, a new signal goes. Countdowns shrink (6 s → 2.5 s), later
-// cycles raise fewer rocks, the beam sometimes fakes out, and swells wash over the crowded safe
-// rock. Shoving is allowed. 90 s cap: everyone still dry shares the win.
+// skerry. The safe rock lights up at once (pillar of light in its colour, a big bobbing sign with
+// the countdown, glowing rim) and a "STAND ON …" card pops up on the TV; every other skerry darkens
+// with a red warning glow and churning water, then shudders and sinks. Anyone in the sea is out.
+// The rocks come back up, a new signal goes. Countdowns shrink (6 s → 2.5 s), later cycles raise
+// fewer rocks, and swells wash over the crowded safe rock. No beam fake-outs (playtest: confusing).
+// Shoving is allowed. 90 s cap: everyone still dry shares the win.
 import * as THREE from 'three';
 import type { PlayerHandle, RoundContext, RoundDefinition, RoundInstance, SpawnPoint } from '../types';
 import { makeBots } from './bots';
-import { Countdown, RimTimer } from './countdown';
+import { SafeMarker, SafePillar } from './beacon';
+import { RimTimer } from './countdown';
 import { SignalSchedule } from './cycle';
 import { KILL_Y, LIGHTHOUSE, SKERRIES, spawnSpots, TIME_LIMIT, TOP, WATER_Y, WOBBLE } from './layout';
 import { buildLighthouse, lighthouseProps } from './lighthouse';
 import { rockGeometry } from './rock';
 import { makeSea } from './sea';
-import { buildSkerries } from './skerries';
+import { buildSkerries, PAINT_GLOW, PENNANT_GLOW } from './skerries';
+import { SignalCard } from './signal-card';
 import { makeWave } from './wave';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 const SWELL_SPEED = 10; // m/s across the field
 const SWELL_FROM = 19; // starts this far off-centre (off-screen side)
 const SWELL_PUSH = 4.6; // sideways shove (m/s)
 
 const CAMERA_POS = V(0, 12.5, 22);
+/** Height of the floating sign's arrow tip above the rock top: clears everyone's heads. */
+const MARKER_TIP = 2.5;
 const CAMERA_LOOK = V(0, 1.6, -2.5);
 
 async function build(ctx: RoundContext): Promise<RoundInstance> {
@@ -68,10 +75,15 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   owned.push(wave);
   root.add(wave.mesh);
 
-  const countdown = new Countdown();
   const rim = new RimTimer();
-  owned.push(countdown, rim);
-  root.add(countdown.sprite, rim.mesh);
+  const pillar = new SafePillar();
+  const marker = new SafeMarker();
+  const card = new SignalCard();
+  owned.push(rim, pillar, marker, card);
+  // Same view as the fixed play camera, to keep the TV card off the safe rock's floating sign.
+  const viewCam = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 200);
+  let cardFor = -1;
+  root.add(rim.mesh, pillar.mesh, marker.sprite);
 
   // ---- logic --------------------------------------------------------------------------------
   const sched = new SignalSchedule(rng, SKERRIES);
@@ -84,6 +96,10 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   let swellOn = false;
   let swellDir: 1 | -1 = 1;
   let swellAt = 0;
+  // The runtime keeps calling fixedUpdate with a frozen clock once the round has ended: hide the
+  // TV card then so it doesn't hang over the results.
+  let frozen = 0;
+  let ended = false;
   const swellHit = new Set<string>();
   const swellRock = new Set<number>();
 
@@ -142,6 +158,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       return 'eliminate';
     },
     fixedUpdate(dt: number, time: number) {
+      frozen = started && time === now ? frozen + 1 : 0;
+      if (frozen > 2) ended = true;
       now = time;
       if (!started) {
         applyLevels(time);
@@ -160,17 +178,13 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
         const c = sched.cycle!;
         switch (e) {
           case 'signal':
+            // The safe rock lights up right now (see update); the card on the TV names it, so no
+            // caption (it would sit on top of the card).
             ctx.audio.play('whoosh', { volume: 0.55, rate: 0.7 });
-            if (c.fake >= 0 && c.index === 3) say('Careful — the keeper is tricky now!', 2);
-            break;
-          case 'settle': {
-            const m = skerries[c.safe].marking;
-            say(`${m.name}!`, Math.min(2.2, c.countdown * 0.6), true);
             ctx.audio.play('jingle', { volume: 0.6 });
             for (const p of live) if (!p.isBot) ctx.fx.haptic(p, [60]);
-            lastTick = Math.ceil(c.countdown);
+            lastTick = Math.ceil(c.sink - time);
             break;
-          }
           case 'wobble':
             ctx.audio.play('ice-creak', { volume: 0.6, rate: 0.6 });
             ctx.fx.shake(0.12, WOBBLE);
@@ -209,7 +223,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 
       // Countdown ticks.
       const c = sched.cycle;
-      if (c && c.safe >= 0 && time >= c.settle && time < c.sink) {
+      if (c && c.safe >= 0 && time >= c.start && time < c.sink) {
         const n = Math.ceil(c.sink - time);
         if (n !== lastTick && n >= 1) {
           lastTick = n;
@@ -244,7 +258,9 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
         if (Math.abs(swellX) > SWELL_FROM + 2) swellOn = false;
       }
 
-      if (time > TIME_LIMIT - 10.5 && time < TIME_LIMIT - 9.5) say('10 seconds left — hang on!', 2, true);
+      // Only between signals: a caption would cover the "STAND ON" card.
+      const signalling = !!c && c.safe >= 0 && time >= c.start - 0.2 && time < c.sink + 0.3;
+      if (time > TIME_LIMIT - 10.5 && time < TIME_LIMIT - 9.5 && !signalling) say('10 seconds left — hang on!', 2, true);
     },
     update(dt: number, time: number) {
       // Beam aim.
@@ -275,25 +291,72 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
 
       // Flag hoist.
       if (c && c.safe >= 0) {
-        const h = time < c.settle - 0.45 ? 0 : time < c.settle ? (time - (c.settle - 0.45)) / 0.45 : time < c.rise ? 1 : Math.max(0, 1 - (time - c.rise) / 0.8);
+        const h = time < c.start ? 0 : time < c.start + 0.45 ? (time - c.start) / 0.45 : time < c.rise ? 1 : Math.max(0, 1 - (time - c.rise) / 0.8);
         rig.setFlag(h, c.safe);
       } else rig.setFlag(0, -1);
       rig.update(dt, time);
 
-      // Countdown over the safe rock.
-      if (c && c.safe >= 0 && time >= c.settle && time < c.sink) {
-        const s = skerries[c.safe];
-        const left = c.sink - time;
-        countdown.sprite.visible = true;
-        // Over the rock's far edge: clear of the crowd in the middle, still clearly on this rock.
-        countdown.sprite.position.set(s.def.x, TOP + 1.9 + Math.sin(time * 3) * 0.05, s.def.z - s.def.r * 0.8);
-        countdown.draw(s.marking, left, c.countdown);
+      // ---- The signal: the safe rock lights up, every other rock turns doomed. -----------------
+      // Starts the moment the keeper picks the rock (the beam is still swinging there); fake-outs
+      // are gone, so the beam only ever heads for this rock.
+      const sig = c && c.safe >= 0 && time >= c.start && !ended ? c : null;
+      const safeIdx = sig ? sig.safe : -1;
+      // Safe strength: pops in over 0.3 s, holds through the countdown, fades while the others sink.
+      const safeK = !sig ? 0 : time < sig.sink ? clamp01((time - sig.start) / 0.3) : clamp01(1 - (time - sig.sink) / (sig.down - sig.sink));
+      // Doom: a clear step at the signal, deepening as the clock runs out; gone once they're under.
+      const doomK = !sig || time >= sig.down ? 0 : clamp01((time - sig.start) / 0.3) * (0.8 + 0.2 * clamp01((time - sig.start) / (sig.sink - sig.start)));
+      // Red warning flashes on the doomed rocks in the last 1.5 s.
+      const alarm = !sig || time >= sig.down ? 0 : clamp01((time - (sig.sink - 1.5)) / 0.4) * (0.5 + 0.5 * Math.sin(time * 14));
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+      skerries.forEach((s, i) => {
+        const safe = i === safeIdx;
+        const doom = sig && sig.up[i] && !safe ? doomK : 0;
+        const glow = safe ? safeK : 0;
+        // Rock: safe = lit from within in its colour; doomed = dark and cold, flashing red at the end.
+        s.rockMat.color.copy(_white).lerp(_doomRock, doom);
+        if (glow > 0) s.rockMat.emissive.set(s.marking.color).multiplyScalar(glow * (0.3 + 0.14 * pulse));
+        else s.rockMat.emissive.setRGB(0.6, 0.04, 0.02).multiplyScalar(doom * alarm * 0.32);
+        s.rockMat.emissiveIntensity = 1;
+        // Sea-mark paint and pennant: blaze on the safe rock, go dull grey on the doomed ones.
+        s.paintMat.color.copy(_white).lerp(_doomPaint, doom);
+        if (glow > 0) s.paintMat.emissive.set(s.marking.color).lerp(_white, 0.25);
+        else s.paintMat.emissive.copy(_white);
+        s.paintMat.emissiveIntensity = glow > 0 ? PAINT_GLOW + glow * (0.55 + 0.25 * pulse) : PAINT_GLOW * (1 - doom);
+        s.pennantMat.color.setScalar(1 - 0.55 * doom);
+        s.pennantMat.emissiveIntensity = glow > 0 ? PENNANT_GLOW + glow * 0.8 : PENNANT_GLOW * (1 - 0.8 * doom);
+        // Churning water round the doomed rocks (the sea's shake foam), on top of the wobble.
+        shakes[i] = Math.max(s.shake, doom * 0.55);
+      });
+
+      if (sig && safeK > 0.01) {
+        const s = skerries[sig.safe];
+        const y = s.topY;
+        pillar.set(s.def.x, y - 0.1, s.def.z, s.def.r * 0.96, 7.5, s.marking.color, safeK * 0.85, time);
+      } else pillar.set(0, 0, 0, 1, 1, '#ffffff', 0, time);
+
+      if (sig && time < sig.sink) {
+        const s = skerries[sig.safe];
+        const left = sig.sink - time;
+        const total = sig.sink - sig.start;
+        const pop = clamp01((time - sig.start) / 0.35);
+        const grow = pop >= 1 ? 1 : 1 + 2.2 * Math.pow(pop - 1, 3) + 1.2 * Math.pow(pop - 1, 2);
+        // Big sign above the rock, arrow pointing down at it, high enough to clear everyone's heads.
+        marker.sprite.visible = true;
+        marker.place(s.def.x, TOP + MARKER_TIP + Math.sin(time * 3.2) * 0.18, s.def.z, 2.5 * Math.max(0.05, grow));
+        marker.draw(s.marking, left, total);
         rim.mesh.visible = true;
         rim.mesh.position.set(s.def.x, TOP + 0.075, s.def.z);
-        rim.set(s.def.r * 0.8, s.marking.color, left / c.countdown, left < 1.2 ? 0.8 * (0.5 + 0.5 * Math.sin(time * 18)) : 0);
+        rim.set(s.def.r * 0.8, s.marking.color, left / total, left < 1.2 ? 0.8 * (0.5 + 0.5 * Math.sin(time * 18)) : 0);
+        if (cardFor !== sig.index) {
+          cardFor = sig.index;
+          card.avoid(markerOnScreen(s.def.x, s.def.z));
+        }
+        card.show(s.marking, left, total, pop);
       } else {
-        countdown.sprite.visible = false;
+        marker.sprite.visible = false;
         rim.mesh.visible = false;
+        if (sig && time < sig.sink + 0.35 && !ended) card.show(skerries[sig.safe].marking, 0, 1, 1, 1 - (time - sig.sink) / 0.35);
+        else card.hide();
       }
 
       skerries.forEach((s, i) => {
@@ -315,9 +378,33 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   Object.defineProperty(instance, '__lighthouse', { value: { sched, skerries }, enumerable: false });
 
   const _aim = new THREE.Vector3();
+  const _white = new THREE.Color('#ffffff');
+  const _doomRock = new THREE.Color(0.24, 0.26, 0.34);
+  const _doomPaint = new THREE.Color(0.3, 0.31, 0.36);
   const _idle = new THREE.Vector3();
   const _a = new THREE.Vector3();
   const _b = new THREE.Vector3();
+  /** Screen circle (CSS px) of the floating sign's disc over a rock at (x, z). */
+  function markerOnScreen(x: number, z: number) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    viewCam.aspect = w / h;
+    viewCam.position.copy(CAMERA_POS);
+    viewCam.lookAt(CAMERA_LOOK);
+    viewCam.updateProjectionMatrix();
+    viewCam.updateMatrixWorld();
+    const up = _b.set(0, 1, 0).applyQuaternion(viewCam.quaternion);
+    // Disc centre ≈ 2.56 m above the arrow tip along the screen's up, radius ≈ 1.1 m (2.5 m wide sign).
+    const c = _a.set(x, TOP + MARKER_TIP, z).addScaledVector(up, 2.56);
+    const e = c.clone().addScaledVector(up, 1.25);
+    c.project(viewCam);
+    e.project(viewCam);
+    const px = (v: THREE.Vector3) => ({ x: (v.x * 0.5 + 0.5) * w, y: (0.5 - v.y * 0.5) * h });
+    const pc = px(c);
+    const pe = px(e);
+    return { x: pc.x, y: pc.y, r: Math.hypot(pe.x - pc.x, pe.y - pc.y) + 0.02 * h };
+  }
+
   function rockPoint(i: number, out: THREE.Vector3) {
     const s = skerries[i];
     return out.set(s.def.x, Math.max(WATER_Y, s.topY), s.def.z);
@@ -333,7 +420,7 @@ const lighthouseSkerries: RoundDefinition = {
   kind: 'survival',
   place: 'Homborsund fyr',
   tagline: 'The keeper signals ONE skerry. Every other rock sinks into the sea.',
-  howTo: 'Watch the flag and the beam: get onto the rock with that colour and symbol before the countdown ends! JUMP between rocks, shoving is allowed.',
+  howTo: 'One rock lights up with a pillar of light and a big sign: get onto it before the countdown ends! Every other rock sinks. JUMP between rocks, shoving is allowed.',
   environment: 'skerry-coast',
   props: lighthouseProps,
   timeLimitSec: TIME_LIMIT,

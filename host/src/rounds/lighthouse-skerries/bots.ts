@@ -119,7 +119,7 @@ export function makeBots(
 
     if (c.safe < 0 || t < c.start) return point(standing(s.home) ? s.home : nearestStanding(p), s, p);
 
-    const since = t - c.settle;
+    const since = t - c.start; // the safe rock lights up at the signal
     if (since < s.react) return point(standing(s.home) ? s.home : nearestStanding(p), s, p);
     if (s.mistake >= 0 && s.mistake !== c.safe && t < c.sink - s.fixAfter && standing(s.mistake)) return point(s.mistake, s, p);
     return point(c.safe, s, p);

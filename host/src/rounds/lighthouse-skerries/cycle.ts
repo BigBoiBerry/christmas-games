@@ -2,7 +2,7 @@
 // others sink and rise again. Pure logic (no THREE scene) so it can be unit-tested.
 //
 // One cycle k:
-//   start ─ beam swings to the safe rock ─ settle: flag up, countdown T(k) (the doomed
+//   start: the safe rock lights up, the flag hoists, the beam swings there ─ settle: countdown T(k) (the doomed
 //   rocks wobble in its last moments) ─ sink at zero ─ down (everyone on the safe rock; maybe a swell) ─ rise (next cycle's rocks come up) ─
 //   breather ─ start of cycle k+1
 import {

@@ -118,8 +118,11 @@ export function makeSea(lighthouse: { x: number; z: number; r: number }) {
         if (uSwell.z > 0.0) {
           float dx = (p.x - uSwell.x) * uSwell.y;
           float n = vnoise(vec2(p.y * 0.9, t * 2.0));
-          float crest = exp(-pow((dx + 0.3 * n) / 0.55, 2.0));
-          float back = exp(-pow((dx + 2.0) / 1.6, 2.0)) * 0.4;
+          // x*x, not pow(x, 2.0): pow of a negative base is undefined in GLSL (NaN → black bloom boxes).
+          float cq = (dx + 0.3 * n) / 0.55;
+          float bq = (dx + 2.0) / 1.6;
+          float crest = exp(-cq * cq);
+          float back = exp(-bq * bq) * 0.4;
           color += vec3(0.10, 0.16, 0.18) * back * uSwell.z;
           foam = max(foam, crest * uSwell.z * (0.6 + 0.4 * n));
         }

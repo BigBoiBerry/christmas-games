@@ -71,9 +71,14 @@ test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
           assert.ok(h >= 1 && h <= (c.countdown >= 4.5 ? 3 : 2), `seed ${seed}: ${h} hops`);
           if (h === 2) twoHops++;
         }
-        if (c.fake >= 0) {
-          fakes++;
-          assert.notEqual(c.fake, c.safe);
+        if (c.fake >= 0) fakes++;
+        // The beam goes straight to the safe rock and stays there (no fake-outs).
+        const settled = s.beam(c.settle)!;
+        assert.equal(settled.to, c.safe);
+        assert.equal(settled.k, 1);
+        for (let k = 0; k <= 10; k++) {
+          const b = s.beam(c.start + (k / 10) * (c.settle - c.start))!;
+          assert.equal(b.to, c.safe, 'beam only ever heads for the safe rock');
         }
         assert.ok(c.index === lastIndex + 1);
         lastIndex = c.index;
@@ -90,7 +95,7 @@ test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
       }
     }
     assert.ok(lastIndex >= 7 && lastIndex <= 11, `seed ${seed}: ${lastIndex + 1} cycles in 90 s`);
-    assert.ok(fakes <= 5);
+    assert.equal(fakes, 0, 'no fake-outs');
     void twoHops;
     assert.ok(swells <= 8);
   }

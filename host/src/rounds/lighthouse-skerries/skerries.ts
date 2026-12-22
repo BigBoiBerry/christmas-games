@@ -13,6 +13,11 @@ export interface Skerry {
   group: THREE.Group;
   pennant: THREE.Mesh;
   paint: THREE.Mesh;
+  /** Per-rock materials (same shader programs, so no extra draw calls) for the safe glow and the
+   *  doomed darkening. */
+  rockMat: THREE.MeshStandardMaterial;
+  paintMat: THREE.MeshStandardMaterial;
+  pennantMat: THREE.MeshStandardMaterial;
   /** Current top height (world). */
   topY: number;
   shake: number;
@@ -56,15 +61,20 @@ function poleGeometry(x: number, z: number, top: number) {
   return merged;
 }
 
+/** Resting self-glow of the painted sea-marks. */
+export const PAINT_GLOW = 0.12;
+/** Resting self-glow of the pennants. */
+export const PENNANT_GLOW = 0.25;
+
 export function buildSkerries(ctx: RoundContext, defs: SkerryDef[], owned: { dispose(): void }[]): Skerry[] {
   const R = ctx.RAPIER;
-  const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 });
-  // Paint: lit so player shadows land on it, with a little self-glow so it reads at dusk.
-  const paintMat = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.12,
-  });
-  owned.push(rockMat, paintMat);
   return defs.map((def, i) => {
+    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, emissive: '#000000' });
+    // Paint: lit so player shadows land on it, with a little self-glow so it reads at dusk.
+    const paintMat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: PAINT_GLOW,
+    });
+    owned.push(rockMat, paintMat);
     const marking = MARKINGS[i % MARKINGS.length];
     const group = new THREE.Group();
     group.position.set(def.x, 0, def.z);
@@ -98,7 +108,7 @@ export function buildSkerries(ctx: RoundContext, defs: SkerryDef[], owned: { dis
 
     const tex = flagTexture(marking, 192, 128);
     const pennantMat = new THREE.MeshStandardMaterial({
-      map: tex, side: THREE.DoubleSide, roughness: 0.8, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.25,
+      map: tex, side: THREE.DoubleSide, roughness: 0.8, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: PENNANT_GLOW,
     });
     const pennantGeo = new THREE.PlaneGeometry(1.25, 0.84).translate(0.66, 0, 0);
     owned.push(tex, pennantMat, pennantGeo);
@@ -109,6 +119,6 @@ export function buildSkerries(ctx: RoundContext, defs: SkerryDef[], owned: { dis
 
     const hull = R.ColliderDesc.convexHull(rockHullPoints(def.r, TOP, -4.2));
     ctx.physics.addKinematic(group, [hull ?? R.ColliderDesc.cylinder(2.5, def.r).setTranslation(0, TOP - 2.5, 0)]);
-    return { def, marking, group, pennant, paint, topY: TOP, shake: 0 };
+    return { def, marking, group, pennant, paint, rockMat, paintMat, pennantMat, topY: TOP, shake: 0 };
   });
 }

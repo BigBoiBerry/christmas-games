@@ -33,7 +33,7 @@ export interface Stone {
   pop: number;
 }
 
-export const CRACK_FUSE = 0.32;
+export const CRACK_FUSE = 0.4; // was 0.32: a moment longer to hop back off a fake
 const SINK_TIME = 3.4; // under water before it comes back
 const RISE_TIME = 0.8;
 const SLAB_H = 0.75;

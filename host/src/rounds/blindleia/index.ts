@@ -5,7 +5,7 @@
 // crown) floats a grid of identical snowy granite stones. Only ONE hidden route (seeded per
 // round) is solid: step on a real stone and it lights up warm for everyone; step on a fake and it
 // cracks, sinks and you take a winter swim — back to the start shore (never eliminated). Sunk
-// fakes bob back up dark and marked, so everyone learns from every splash. From 60 s the route
+// fakes bob back up dark and marked, so everyone learns from every splash. From 45 s the route
 // glimmers row by row so the round always ends; hard cap 120 s.
 //
 // Ranking: finish order; the rest by how far across they got (core progress along the channel).
@@ -23,7 +23,7 @@ import { type Stone, type StoneEvent, StoneField } from './stones';
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const TIME_LIMIT = 120;
-const HINT_START = 60;
+const HINT_START = 45; // was 60 s before the Dec 22 playtest
 const HINT_ROW_EVERY = 2.6; // s per row the late glimmer advances
 const AFTER_WINNER = 15; // s the others get once the crown is taken
 const CAM_POS = V(0, 33, 29);
@@ -161,7 +161,7 @@ function build(ctx: RoundContext): RoundInstance {
       // Progress for the placings of everyone who did not get across: distance along the channel.
       rail: [V(0, 0, START_EDGE_Z + 2), V(0, 0, FINISH_Z - 1)],
     },
-    killY: WATER_Y - 8,
+    killY: WATER_Y - 4.5, // a quicker trip back to the shore after a swim (was 8 m under)
     botTarget: (p) => bots.target(p),
     introFlyover: [V(-17, 3.5, 9), V(-9, 4, -4), V(-2, 5.5, -16), V(2, 7, -24), V(3, 8.5, -28)],
     start() {

@@ -6,6 +6,11 @@ import { bakeProps } from './util';
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const HALF = 9;
 const MAX_GOATS = 24;
+// Eased after the Dec 22 playtest: slower goats (was 10 m/s), longer warning before a herd charges
+// (was 1.15 s), wider gaps in the first herds and more time between herds (was 8 / 7.5 / 7 s).
+const GOAT_SPEED = 8.8;
+const WARN = 1.6;
+const EARLY_WIDE_GAP = 25; // herds launched before this leave a two-goat gap
 type Goat = { x: number; z: number; dx: number; dz: number; lane: number; big: boolean; delay: number; size: number; hit: Set<string> };
 type Wave = { goats: Goat[]; axis: 'x' | 'z'; gap: number; start: number; zigzag: boolean; charged: boolean };
 
@@ -220,12 +225,12 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   let started = false;
   let slideAnnounced = false;
   let nextBleat = 4;
-  const createWave = (axis: 'x' | 'z', start: number, zigzag: boolean, big: boolean): Wave => {
+  const createWave = (axis: 'x' | 'z', start: number, zigzag: boolean, big: boolean, wide = false): Wave => {
     const dir = ctx.rng() < 0.5 ? 1 : -1;
     const gap = [-5, -2.5, 0, 2.5, 5][Math.floor(ctx.rng() * 5)];
     const goats: Goat[] = [];
     for (let lane = -7.5; lane <= 7.5; lane += 2.5) {
-      if (Math.abs(lane - gap) < 1.5) continue;
+      if (Math.abs(lane - gap) < 1.5 || (wide && lane - gap > 1 && lane - gap < 3)) continue;
       goats.push({ x: axis === 'x' ? -dir * 12 : lane, z: axis === 'z' ? -dir * 12 : lane, dx: axis === 'x' ? dir : 0, dz: axis === 'z' ? dir : 0, lane: lane + (ctx.rng() - 0.5) * 0.55, big: big && goats.length === 0, delay: ctx.rng() * 0.65, size: 0.85 + ctx.rng() * 0.3, hit: new Set() });
     }
     return { goats, axis, gap, start, zigzag, charged: false };
@@ -233,11 +238,11 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   const launch = (time: number) => {
     number++;
     const axis = number % 2 ? 'x' : 'z';
-    waves.push(createWave(axis, time + 1.15, time >= 35, time >= 47 && number % 3 === 0));
-    if (time >= 35 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + 1.8, time >= 35, false));
+    waves.push(createWave(axis, time + WARN, time >= 35, time >= 47 && number % 3 === 0, time < EARLY_WIDE_GAP));
+    if (time >= 35 && number % 2 === 0) waves.push(createWave(axis === 'x' ? 'z' : 'x', time + WARN + 0.65, time >= 35, false));
     ctx.audio.play('goat-bells', { volume: 0.75 });
     ctx.fx.announce(time < 10 ? 'WATCH THE HERD — FIND THE GAP!' : 'INCOMING HERD!', 1.3);
-    nextWave = time + (time < 25 ? 8 : time < 50 ? 7.5 : 7);
+    nextWave = time + (time < 25 ? 9 : time < 50 ? 8.5 : 8);
   };
   function renderGoats(time: number) {
     const goats = waves.flatMap(w => w.start <= time ? w.goats : []).slice(0, MAX_GOATS);
@@ -296,7 +301,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
           if (w.goats.some(g => g.big)) ctx.audio.play('goat-bleat', { volume: 0.8, rate: 0.65 });
         }
         for (const g of w.goats) {
-          const travel = Math.max(0, time - w.start - g.delay) * 10;
+          const travel = Math.max(0, time - w.start - g.delay) * GOAT_SPEED;
           const sideways = w.zigzag ? Math.sin((time - w.start) * 2.1 + g.lane * 0.35) * 0.55 : 0;
           g.x = w.axis === 'x' ? g.dx * (-12 + travel) : g.lane + sideways;
           g.z = w.axis === 'z' ? g.dz * (-12 + travel) : g.lane + sideways;
@@ -305,13 +310,14 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
             const radius = g.big ? 1.45 : 0.95;
             if (Math.hypot(p.position.x - g.x, p.position.z - g.z) < radius) {
               g.hit.add(p.id); const outward = v(p.position.x, 0, p.position.z).normalize();
-              physics.hit(p, v(g.dx * 8 + outward.x * 3, 3.5, g.dz * 8 + outward.z * 3), 0.8);
+              const shove = g.big ? 8 : 6.5; // small goats shove a little less (was 8)
+              physics.hit(p, v(g.dx * shove + outward.x * 3, 3.5, g.dz * shove + outward.z * 3), 0.8);
               ctx.audio.play('bonk', { volume: 0.35 }); ctx.fx.haptic(p, [50, 30, 70]);
             }
           }
         }
       }
-      waves = waves.filter(w => time < w.start + 3.2);
+      waves = waves.filter(w => time < w.start + 3.6); // slowest goat is off the plateau by then
       const upcoming = waves.filter(w => time < w.start).slice(0, 2);
       for (let i = 0; i < MARKERS; i++) {
         const w = upcoming[Math.floor(i / 7)]; const g = w?.goats[i % 7];

@@ -18,9 +18,13 @@ const GOLD_CHANCE = 0.12;
 const MAX_GOLD = 2;
 const SIZE = 0.56;
 const GOLD_SIZE = 0.74;
-const CARRY_SPEED = 0.75;
-const GOLD_CARRY_SPEED = 0.68;
-const DELIVER_RADIUS = 2.15; // from sack centre, horizontal
+// Eased after the Dec 22 playtest (old values in brackets): carrying slows you less (0.75 / 0.68),
+// presents are easier to grab (1.45 m reach), the delivery ring is bigger (2.15 m) and bots
+// hunt enemy carriers less often.
+const CARRY_SPEED = 0.84;
+const GOLD_CARRY_SPEED = 0.76;
+const GRAB_RADIUS = 1.7;
+const DELIVER_RADIUS = 2.5; // from sack centre, horizontal
 const SLEIGH_Y = 5.6;
 const SLEIGH_SPEED = 13;
 const SLEIGH_SCALE = 1.35;
@@ -245,7 +249,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
       state: 'idle', gold: false, value: 1, carrier: null, lastTeam: null, showIn: 0,
       dropBy: null, dropAt: -1, forced: false, anim: null,
     };
-    it.grab = { object: group, body, radius: 1.45, onPickup: (p) => onPickup(it, p), onDrop: (p) => onDrop(it, p) };
+    it.grab = { object: group, body, radius: GRAB_RADIUS, onPickup: (p) => onPickup(it, p), onDrop: (p) => onDrop(it, p) };
     itemByGrab.set(it.grab, it);
     items.push(it);
   }
@@ -636,7 +640,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     if (!h) hunts.set(p.id, (h = { until: 0, roll: 0, hunting: false }));
     if (now >= h.until) {
       h.until = now + 1.5 + rnd() * 1.5;
-      h.hunting = rnd() < 0.2 + aggro * 0.5;
+      h.hunting = rnd() < 0.15 + aggro * 0.35;
     }
     if (h.hunting) {
       let best: PlayerHandle | null = null;

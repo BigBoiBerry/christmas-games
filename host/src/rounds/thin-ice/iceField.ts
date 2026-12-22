@@ -26,7 +26,7 @@ const MIN_AREA = 0.55; // floes smaller than this (m^2) are left as open water
 const MIN_INR = 0.26; // ...or narrower than this (inradius, m)
 const ADJ_GAP = 2.1; // floes whose outlines are within this distance are jump neighbours
 
-export const FALL_DELAY = 1.1; // default fuse (s) and base of the squeeze's fuse; the round passes the live fuse (2.0 -> 1.3 s) to contact()
+export const FALL_DELAY = 1.3; // default fuse (s) and base of the squeeze's fuse (was 1.1); the round passes the live fuse (2.4 -> 1.6 s) to contact()
 const SINK_TIME = 0.9; // seconds to drop under the water
 const SINK_DEPTH = 3.1; // below the water plane, so it is hidden
 const STAGE2 = 0.5; // second warning stage (louder creak)

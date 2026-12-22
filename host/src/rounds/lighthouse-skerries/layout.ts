@@ -47,16 +47,18 @@ export const BREATHER = 0.5; // after the rise, before the next signal starts
 
 export const TIME_LIMIT = 90;
 
-/** Countdown after the signal settles, by cycle index: 6 s → 2.5 s. */
+/** Countdown after the signal settles, by cycle index: 6 s → 3 s (eased after the Dec 22 playtest;
+ *  was 6 s → 2.5 s in steps of 0.58 s). */
 export function countdownFor(cycle: number): number {
-  return Math.max(2.5, 6 - 0.58 * cycle);
+  return Math.max(3, 6 - 0.5 * cycle);
 }
 
-/** How many skerries rise for this cycle (all early, fewer later). */
+/** How many skerries rise for this cycle (all early, fewer later; each step one cycle later than
+ *  before the Dec 22 playtest). */
 export function upCountFor(cycle: number, total = SKERRIES.length): number {
-  if (cycle < 3) return total;
-  if (cycle < 5) return Math.min(total, 7);
-  if (cycle < 7) return Math.min(total, 6);
+  if (cycle < 4) return total;
+  if (cycle < 6) return Math.min(total, 7);
+  if (cycle < 8) return Math.min(total, 6);
   return Math.min(total, 5);
 }
 

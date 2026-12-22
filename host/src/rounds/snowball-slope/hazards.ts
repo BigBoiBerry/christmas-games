@@ -7,9 +7,10 @@ export function hazards(ctx: RoundContext, put: Put) {
   let nextSound = 0;
   function hit(p: PlayerHandle, time: number, dx: number, dz: number) {
     if ((immune.get(p) ?? 0) > time || p.motor === 'tumbling' || p.motor === 'getting-up') return;
-    immune.set(p, time + 2.1);
+    // Eased after the Dec 22 playtest: longer immunity (was 2.1 s) and a shorter tumble (was 0.43 s).
+    immune.set(p, time + 2.6);
     // Core plays the bonk and rumbles the phone on tumble.
-    ctx.physics.hit(p, new Vector3(dx, 4.2, dz), 0.43);
+    ctx.physics.hit(p, new Vector3(dx, 4.2, dz), 0.34);
     ctx.art.effects.puff(ctx.scene, p.position, { size: 1.4 });
   }
   const balls: { x: number; start: number; length: number; r: number; speed: number; offset: number }[] = [];
@@ -36,7 +37,7 @@ export function hazards(ctx: RoundContext, put: Put) {
       const a = (j - 6) * 0.145;
       put('box', 'frost', side * (6.1 - 6.8 * Math.cos(a)), s + 6.8 * Math.sin(a), 0.018, 0.14, 0.02, 0.64, '#ffab45', 0, -side * a);
     }
-    return { s, side, phase: i * 1.6, freq: 1.55 + 0.09 * i };
+    return { s, side, phase: i * 1.6, freq: 1.4 + 0.08 * i }; // ~10% slower swings (was 1.55 + 0.09 i)
   });
   const guns = cannons.map((s, i) => {
     const side = i % 2 ? 1 : -1;

@@ -5,7 +5,7 @@
 // skerry. The safe rock lights up at once (pillar of light in its colour, a big bobbing sign with
 // the countdown, glowing rim) and a "STAND ON …" card pops up on the TV; every other skerry darkens
 // with a red warning glow and churning water, then shudders and sinks. Anyone in the sea is out.
-// The rocks come back up, a new signal goes. Countdowns shrink (6 s → 2.5 s), later cycles raise
+// The rocks come back up, a new signal goes. Countdowns shrink (6 s → 3 s), later cycles raise
 // fewer rocks, and swells wash over the crowded safe rock. No beam fake-outs (playtest: confusing).
 // Shoving is allowed. 90 s cap: everyone still dry shares the win.
 import * as THREE from 'three';
@@ -27,7 +27,7 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 const SWELL_SPEED = 10; // m/s across the field
 const SWELL_FROM = 19; // starts this far off-centre (off-screen side)
-const SWELL_PUSH = 4.6; // sideways shove (m/s)
+const SWELL_PUSH = 3.7; // sideways shove (m/s; was 4.6 before the Dec 22 playtest)
 
 const CAMERA_POS = V(0, 12.5, 22);
 /** Height of the floating sign's arrow tip above the rock top: clears everyone's heads. */

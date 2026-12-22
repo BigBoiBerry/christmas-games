@@ -34,6 +34,9 @@ export interface Cycle {
 
 export type CycleEvent = 'signal' | 'settle' | 'wobble' | 'sink' | 'down' | 'rise' | 'swell';
 
+/** Countdowns at least this long may ask for a triple hop (the first three cycles). */
+export const MAX_HOPS_3_FROM = 4.9;
+
 /** Max edge gap that counts as "one jump" when planning which rocks connect. */
 export const JUMPABLE_GAP = 3.2;
 
@@ -108,7 +111,7 @@ export class SignalSchedule {
     // away. Later: mostly two jumps (a double hop against a short clock), never more than the
     // clock allows a prompt player.
     const hops = this.hops(prevSafe, c.up);
-    const maxHops = c.countdown >= 4.5 ? 3 : 2;
+    const maxHops = c.countdown >= MAX_HOPS_3_FROM ? 3 : 2;
     const weightFor = (h: number) => {
       if (c.index < 2) return 1;
       if (c.index < 4) return h === 1 ? 1 : 1.4;
@@ -195,7 +198,7 @@ export class SignalSchedule {
     fire('sink', c.sink);
     if (fire('down', c.down)) {
       c.nextUp = this.planNextUp(c);
-      const p = c.index >= 5 ? 0.8 : c.index >= 3 ? 0.5 : 0;
+      const p = c.index >= 6 ? 0.6 : c.index >= 4 ? 0.4 : 0; // was 0.8 from cycle 5, 0.5 from cycle 3
       if (this.rng() < p) c.swell = { at: c.down + 0.2, dir: this.rng() < 0.5 ? 1 : -1 };
     }
     if (c.swell) fire('swell', c.swell.at);

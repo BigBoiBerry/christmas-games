@@ -2,9 +2,9 @@
 //
 // A big frozen lake at dusk, broken into organic ice floes. TOUCH-TO-FALL: any floe a player
 // stands on starts to give way and drops into the water a moment after first contact (cracks
-// spread, the floe shivers, it flushes warm and the lake creaks). The fuse is ~2 s at the start
-// and tightens to ~1.3 s by a minute in. Gone floes never come back, so the field shrinks until
-// one player is left dry. From 30 s a slow squeeze ellipse closes in around the pack as a safety
+// spread, the floe shivers, it flushes warm and the lake creaks). The fuse is ~2.4 s at the start
+// and tightens to ~1.6 s by ~65 s in (eased after the Dec 22 playtest; was 2.0 -> 1.3 s by 60 s). Gone floes never come back, so the field shrinks until
+// one player is left dry. From 34 s a slow squeeze ellipse closes in around the pack as a safety
 // net so the round always ends (~45-75 s with 5-12 bots). A Norwegian shore (red cabins, storehouses on stilts, birches, lanterns)
 // frames the lake; the camera is a low arena shot from the +Z side so faces read.
 import * as THREE from 'three';
@@ -16,12 +16,12 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 const SHORE_Y = 0.9;
 const BANK_R = LAKE_R + 1.0;
-const FUSE_START = 2.0; // fuse (s) of a floe touched at the start of the round...
-const FUSE_END = 1.3; // ...tightening to this (the user's "a second or so")...
-const FUSE_RAMP = 60; // ...by this many seconds in
-const SQUEEZE_START = 30;
+const FUSE_START = 2.4; // fuse (s) of a floe touched at the start of the round...
+const FUSE_END = 1.6; // ...tightening to this (the user's "a second or so")...
+const FUSE_RAMP = 65; // ...by this many seconds in
+const SQUEEZE_START = 34;
 const SQUEEZE_R0 = 32; // half-width (m) of the ice kept around the pack at SQUEEZE_START (32 = the whole lake, whatever the pack's offset)...
-const SQUEEZE_RATE = 0.45; // ...shrinking by this many m/s...
+const SQUEEZE_RATE = 0.4; // ...shrinking by this many m/s...
 const SQUEEZE_MIN = 7; // ...down to this + 0.3 m per survivor
 const SQUEEZE_MAX_STEP = 0.9; // the ellipse never closes faster than this (m/s), even when the pack gets small
 const SQUEEZE_CENTRE_LAG = 0.6; // 1/s: how fast the ellipse centre follows the pack's centre

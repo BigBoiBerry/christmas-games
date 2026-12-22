@@ -102,67 +102,110 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
   for (let i = 0; i < MARKERS; i++) markerMesh.setMatrixAt(i, hide);
   // Backdrop props baked into a few meshes (near-identical colours share a material).
   const place = (x: number, y: number, z: number, scale: number, yaw = 0) => new THREE.Matrix4().compose(v(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), v(scale, scale, scale));
-  // Coastal farm near Homborsund: snowy fields on two granite terraces either side of a cove.
-  // Between them, far below the plateau, the sea with the lighthouse on its skerry.
+  // Coastal farm near Homborsund, on a headland: the field is the top of a granite knoll. Around
+  // it the snowy farmland rolls gently down to the sea on three sides (the sea and the lighthouse
+  // skerry beyond the far edge), so nothing rises above the play surface. One vertex-coloured mesh.
   const SEA_Y = -14.85;
-  const granite = material('#ffffff');
-  const fields: THREE.BufferGeometry[] = [];
-  const rocks: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) {
-    for (const [x0, x1, z0, z1] of [[8.5, 46, -8.5, -26], [12, 46, -26, -44], [17, 46, -44, -70]]) {
-      const cx = side * (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z0 - z1;
-      const rock = new THREE.BoxGeometry(w, 15, d).translate(cx, -1.25 - 7.5, cz).toNonIndexed();
-      if (z0 === -8.5) {
-        // The face toward the camera leans out as a bare granite slab, svaberg style.
-        const pos = rock.attributes.position;
-        for (let i = 0; i < pos.count; i++) if (pos.getY(i) < -16 && pos.getZ(i) > z0 - 0.1) pos.setZ(i, z0 + 11);
-        rock.computeVertexNormals();
+  const ss = THREE.MathUtils.smoothstep;
+  /** Height of the farmland around the plateau (the plateau itself is the collider at y 0). */
+  const landY = (x: number, z: number) => {
+    const d = Math.hypot(Math.max(Math.abs(x) - 9, 0), Math.max(Math.abs(z) - 9, 0));
+    // Snowdrift shoulder just under the rim (knocked-off players land in it at about killY)...
+    let y = -4.3 - 1.1 * ss(d, 0, 3) - 0.06 * d;
+    // ...then the headland: it stays high behind the camera (+z) and rolls down to the shore on
+    // every side, so the intro flyover sees sea beyond the land all round.
+    const u = Math.hypot(x / 62, (z - 38) / (z < 38 ? 70 : 40));
+    y -= 12 * ss(u, 0.62, 1.02) * ss(d, 0, 2.5);
+    y += (Math.sin(x * 0.13 + 0.7) * Math.sin(z * 0.11 - 1.1) + 0.5 * Math.sin(x * 0.31 - z * 0.23 + 2)) * 0.6 * ss(d, 3, 12) * (1 - ss(u, 0.9, 1.05));
+    return Math.max(y, SEA_Y - 3);
+  };
+  const ground: THREE.BufferGeometry[] = [];
+  const land = new THREE.PlaneGeometry(170, 170, 100, 100).rotateX(-Math.PI / 2).translate(0, 0, 5);
+  {
+    const p = land.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, landY(p.getX(i), p.getZ(i)));
+  }
+  ground.push(land);
+  // Svaberg: smooth bare granite backs sloping into the sea along the shore, a few loose skerries.
+  for (const [a, sx, sz, f] of [[-1.15, 6, 3.5, 0.9], [-0.8, 7, 4, 0.92], [-0.42, 5, 3, 0.9], [0.05, 4, 2.6, 0.93], [0.45, 6.5, 3.5, 0.91], [0.9, 7, 4, 0.92], [1.2, 6, 3.5, 0.9], [-0.25, 2.4, 1.6, 1.1], [0.65, 2.2, 1.5, 1.12],
+    [1.9, 6, 3.5, 0.9], [2.5, 7, 4, 0.91], [3.05, 5.5, 3.2, 0.9], [-2.2, 6.5, 3.8, 0.91], [-2.8, 2.4, 1.6, 1.1]] as const) {
+    const x = 62 * f * Math.sin(a), z = 38 - (Math.cos(a) > 0 ? 70 : 40) * f * Math.cos(a);
+    ground.push(new THREE.SphereGeometry(1, 14, 7).scale(sx, 1.4, sz).rotateY(-a).translate(x, SEA_Y - 0.5, z));
+  }
+  // A granite knob at the tip of the headland for the flag nisse to stand on.
+  ground.push(new THREE.DodecahedronGeometry(1, 1).scale(1.25, 3.4, 1.05).translate(0, -3.05, -10.45));
+  // Low dry-stone walls at field level round the farm, on the slopes either side of the plateau.
+  const wallRng = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const stoneWall = (pts: [number, number][]) => {
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [x0, z0] = pts[k], [x1, z1] = pts[k + 1];
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.62);
+      for (let j = 0; j < n; j++) {
+        const t = j / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, r = 0.32 + wallRng() * 0.12;
+        const yaw = wallRng() * 3, y = landY(x, z);
+        ground.push(new THREE.DodecahedronGeometry(1, 0).scale(r * 1.2, r * 0.8, r).rotateY(yaw).translate(x, y + r * 0.35, z));
+        if (j % 2) ground.push(new THREE.DodecahedronGeometry(1, 0).scale(r, r * 0.7, r * 0.9).rotateY(yaw + 1).translate(x, y + r * 1.05, z));
       }
-      rocks.push(rock);
-      fields.push(new THREE.BoxGeometry(w + 0.5, 0.5, d + 0.5).translate(cx, -1.2, cz));
     }
-  }
-  // Rounded granite boulders soften the terrace edges facing the cove.
-  for (let i = 0; i < 10; i++) {
-    const side = i % 2 ? 1 : -1, z = -12 - i * 5.5;
-    const x0 = z > -26 ? 8.5 : z > -44 ? 12 : 17;
-    const r = 2.4 + (i % 3) * 0.8;
-    rocks.push(new THREE.DodecahedronGeometry(1, 1).scale(r, r * 1.6, r).translate(side * (x0 + r * 0.3), -6 - (i % 3), z));
-  }
-  // Only the cove is open water; the env's own coast line lies further out.
-  // Snow lies on every upward-facing rock face; the steep faces stay bare granite.
-  const snowTint = new THREE.Color('#eef1f6'), rockTint = new THREE.Color('#85807f');
-  for (const g of rocks) {
-    g.computeVertexNormals();
-    const n = g.attributes.normal, col = new Float32Array(n.count * 3), c = new THREE.Color();
+  };
+  stoneWall([[-12.2, 14], [-12.2, -2], [-14.5, -10], [-19, -16]]);
+  stoneWall([[-12.2, -2], [-26, 0]]);
+  stoneWall([[12.4, 14], [12.4, 1], [21, -3], [27, -8]]);
+  // Inland paddock walls behind the camera (intro flyover).
+  stoneWall([[-12.2, 14], [-20, 30], [-27, 50]]);
+  stoneWall([[12.4, 14], [22, 26], [26, 44]]);
+  stoneWall([[-20, 30], [-2, 33], [22, 26]]);
+  // Snow on every upward face, bare pinkish granite on steep faces and along the salt-washed shore;
+  // the snow cools a little with depth so the land reads as falling away from the field.
+  const snowHi = new THREE.Color('#f4f5fa'), snowLo = new THREE.Color('#cdd8ea');
+  const graniteC = new THREE.Color('#9b8c88'), shoreC = new THREE.Color('#b3a39b'), wetC = new THREE.Color('#5a5250');
+  // Smooth normals on the indexed land/svaberg (faceted stones are already non-indexed).
+  const groundGeos = ground.map(g => (g.index ? (g.computeVertexNormals(), g.toNonIndexed()) : (g.computeVertexNormals(), g)));
+  for (const g of groundGeos) {
+    g.deleteAttribute('uv');
+    const pos = g.attributes.position, n = g.attributes.normal, col = new Float32Array(n.count * 3), c = new THREE.Color(), rock = new THREE.Color();
     for (let i = 0; i < n.count; i++) {
-      c.copy(rockTint).lerp(snowTint, THREE.MathUtils.smoothstep(n.getY(i), 0.45, 0.6)).toArray(col, i * 3);
+      const y = pos.getY(i);
+      c.copy(snowHi).lerp(snowLo, ss(-y, 4.5, 14));
+      rock.copy(wetC).lerp(shoreC, ss(y, SEA_Y + 0.2, SEA_Y + 1)).lerp(graniteC, ss(y, SEA_Y + 3, SEA_Y + 6));
+      const bare = Math.max(1 - ss(n.getY(i), 0.62, 0.8), 1 - ss(y, SEA_Y + 1.8, SEA_Y + 2.8));
+      c.lerp(rock, bare).toArray(col, i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   }
-  granite.vertexColors = true;
-  const seaGeo = new THREE.PlaneGeometry(36, 72).rotateX(-Math.PI / 2).translate(0, SEA_Y, -42);
+  // Plain Lambert: the farmland covers much of the screen and needs none of the snow sparkle.
+  const landMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  owned.push(landMat);
   const terrain = [
-    mesh(mergeGeometries(rocks)!, granite, v(0, 0, 0)),
-    // Plain Lambert: the terraces cover much of the screen and need none of the snow sparkle.
-    mesh(mergeGeometries(fields)!, (() => { const m = new THREE.MeshLambertMaterial({ color: '#f2f3f7' }); owned.push(m); return m; })(), v(0, 0, 0)),
-    mesh(seaGeo, art.material('water'), v(0, 0, 0)),
+    mesh(mergeGeometries(groundGeos)!, landMat, v(0, 0, 0)),
+    // Open sea out to the horizon (large planes are ignored by the env's play-area measure).
+    mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), art.material('water'), v(0, SEA_Y, 0)),
   ];
-  for (const g of [...rocks, ...fields]) g.dispose();
-  const ud = ctx.scene.userData as { artGroundY?: number };
-  const prevGroundY = ud.artGroundY;
-  // The terrace rock reaches below the sea; keep the art ground where it was, just under the water.
-  ud.artGroundY = SEA_Y - 0.25;
+  for (const g of new Set([...ground, ...groundGeos])) g.dispose();
+  const ud = ctx.scene.userData as { artGroundY?: number; artPlayArea?: THREE.Box3 };
+  const prevGroundY = ud.artGroundY, prevPlayArea = ud.artPlayArea;
+  // The env's own land and coast ring sit just under our sea; its forest/house scatter stays off
+  // the headland and out of the water (everything it would place is inside this box).
+  ud.artGroundY = SEA_Y - 0.8;
+  ud.artPlayArea = new THREE.Box3(v(-110, SEA_Y - 3, -110), v(110, 3, 110));
+  const on = (x: number, z: number, scale: number, yaw = 0, dy = 0) => place(x, landY(x, z) + dy, z, scale, yaw);
   const scenery = await Promise.all([
-    art.propInstanced('stabbur', [place(-23, -1, -16, 1.15, 0.5)]),
-    art.propInstanced('white-house', [place(25, -1, -16, 0.72, -0.6 + Math.PI / 2)]),
-    art.propInstanced('birch-tree', [place(-11, -1, -10, 0.8), place(14.5, -1, -24, 0.9)]),
-    art.propInstanced('pine-tree-snowy', [place(11, -1, -11, 0.8), place(-15, -1, -27, 1.1)]),
-    art.propInstanced('rock-snowy', [place(-10, -1.6, -9.6, 1), place(10, -1.6, -9.6, 1)]),
-    art.propInstanced('fence', [place(-10.8, -1, -12.5, 0.7, Math.PI / 2), place(10.8, -1, -12.5, 0.7, Math.PI / 2)]),
-    art.propInstanced('skerry', [place(-4.6, SEA_Y, -39, 1.35, 0.4), place(4, SEA_Y, -50, 0.8, 1.9)]),
-    art.propInstanced('lighthouse', [place(-5.6, SEA_Y + 1.3, -39, 0.32, 0.2)]),
-    art.propInstanced('sailboat', [place(6, SEA_Y, -31, 0.9, -0.9)]),
+    // Left: the stabbur and julenek inside the stone wall, birches down towards the shore.
+    art.propInstanced('stabbur', [on(-20.5, -11.5, 1.05, 0.9)]),
+    art.propInstanced('julenek', [on(-14.2, 1.5, 0.9), on(17, 5, 0.9), on(-12, 31, 0.9)]),
+    art.propInstanced('birch-tree', [on(-14.5, -12, 0.85), on(-23, -9, 0.95), on(-20.5, 6, 0.8), on(24, -12, 0.8), on(-15, 22, 0.9), on(17, 33, 0.85), on(-33, 26, 1.0), on(3, 44, 0.9), on(26, 20, 0.85)]),
+    // Right: the white farmhouse facing the field, the red barn behind it, pines on the brow.
+    art.propInstanced('red-cabin', [on(19, 5.5, 0.75, -Math.PI / 2 - 0.2, -0.2)]),
+    art.propInstanced('pine-tree-snowy', [on(14.6, -12.5, 0.85), on(28, -2, 1.05), on(-27, -5, 1.0), on(-12.8, 9.5, 0.7),
+      // Behind the camera (seen in the intro flyover): a shelter belt of pines round the inland farm.
+      on(-34, 14, 1.1), on(-31, 38, 1.2), on(-22, 47, 1.0), on(-9, 53, 1.15), on(9, 50, 1.0), on(31, 30, 1.1), on(37, 14, 0.95)]),
+    // Inland: the old farmhouse and a woodshed, a julenek in the yard.
+    art.propInstanced('white-house', [on(21.5, -12.5, 0.62, -Math.PI / 2 + 0.5, -0.2), on(-6, 38, 0.6, Math.PI + 0.3, -0.2)]),
+    art.propInstanced('cabin', [on(-24, 25, 0.7, 0.9, -0.2)]),
+    art.propInstanced('lantern', [on(-12.2, 6, 0.9, 0, 0.55), on(-12.2, -2, 0.9, 0, 0.55), on(12.4, 1, 0.9, 0, 0.55), on(12.4, 9, 0.9, 0, 0.55), on(18.8, -10, 1, 0), on(-18, -9.6, 1, 0)]),
+    art.propInstanced('skerry', [place(-4.6, SEA_Y, -42, 1.35, 0.4), place(7, SEA_Y, -50, 0.8, 1.9), place(-19, SEA_Y, -47, 0.6, 1)]),
+    art.propInstanced('lighthouse', [place(-5.6, SEA_Y + 1.3, -42, 0.32, 0.2)]),
+    art.propInstanced('sailboat', [place(9, SEA_Y, -35, 0.9, -0.9)]),
   ]);
   bakeProps(root, scenery, { colorTol: 0.2 });
   const flagger = new THREE.Group(); flagger.position.set(0, 0, -10.3); root.add(flagger);
@@ -290,7 +333,7 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     dispose() {
       markerGeo.dispose(); for (const m of owned) m.dispose();
       for (const m of terrain) m.geometry.dispose();
-      ud.artGroundY = prevGroundY;
+      ud.artGroundY = prevGroundY; ud.artPlayArea = prevPlayArea;
     },
   };
 }
@@ -300,7 +343,7 @@ const round: RoundDefinition = {
   place: 'Homborsund',
   tagline: 'Straw goats are charging across the coastal farm at Homborsund!',
   howTo: 'Find the gaps in the herds, dodge the goats and stay on the snowy plateau!',
-  environment: 'mountain-farm', props: ['stabbur', 'white-house', 'birch-tree', 'pine-tree-snowy', 'rock-snowy', 'fence', 'nisse', 'julebukk', 'skerry', 'lighthouse', 'sailboat'],
+  environment: 'mountain-farm', props: ['stabbur', 'white-house', 'red-cabin', 'cabin', 'julenek', 'lantern', 'birch-tree', 'pine-tree-snowy', 'nisse', 'julebukk', 'skerry', 'lighthouse', 'sailboat'],
   timeLimitSec: 90, survivorsToWin: () => 1, create: build,
 };
 export default round;

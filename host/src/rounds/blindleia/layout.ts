@@ -6,11 +6,12 @@
 /** Stones across (x) and rows deep (-z). */
 export const COLS = 5;
 export const ROWS = 9;
-/** Centre-to-centre spacing (m). Stone diameter ~2 m leaves ~0.8 m of open water: a hop, not a walk. */
+/** Centre-to-centre spacing (m). Stone diameter ~2.2 m leaves ~0.6 m of open water: a hop, not a walk. */
 export const SPACING = 2.8;
 /** Stone top radius (m) and the radius used to decide "standing on it". */
-export const STONE_R = 1.0;
-export const STAND_R = 1.08;
+// Eased after the Dec 22 playtest: bigger stones (were 1.0 / 1.08) make the hops a little shorter.
+export const STONE_R = 1.1;
+export const STAND_R = 1.18;
 export const STONE_TOP = 0;
 export const WATER_Y = -0.62;
 

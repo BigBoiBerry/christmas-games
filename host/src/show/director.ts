@@ -20,7 +20,7 @@ import { applyAwards, newStanding, rankStandings, type Award, type RoundResult, 
 import { assignTeams, computeResults, finalWinner } from './results';
 import { Roster } from './roster';
 import { loadRound, showPlan, type RoundEntry } from './rounds';
-import { LOBBY_CAMERA, PODIUM_CAMERA, lobbyStage, podiumStage } from './stages';
+import { LOBBY_CAMERA, lobbyStage, podiumStage } from './stages';
 
 export interface ShowDeps {
   scene: THREE.Scene;
@@ -60,6 +60,7 @@ export class ShowDirector {
   time = 0;
   private phaseT = 0;
   private highlights = new Highlights();
+  private podiumTour: { rows: BoardRow[]; index: number; nextAt: number; captionAt: number } | null = null;
   private podiumLines: string[] = [];
   private nextCaption = 0;
   private plan: RoundEntry[] = [];
@@ -121,7 +122,7 @@ export class ShowDirector {
   async init() {
     if (this.d.params.round) await this.startSingleRound(this.d.params.round);
     else if (this.d.params.podium) {
-      this.standings = new Map(this.players.map((p, i) => [p.id, { ...newStanding(p.id), points: 60 - i * 7, wins: i < 3 ? 1 : 0, crown: i === 0 }]));
+      this.standings = new Map(this.players.map((p, i) => [p.id, { ...newStanding(p.id), points: 60 - i * 5, wins: i < 3 ? 1 : 0, crown: i === 0 }]));
       await this.enterPodium();
     } else await this.enterLobby();
   }
@@ -266,6 +267,10 @@ export class ShowDirector {
         case 'playing': this.runtime?.endRound(); break;
         case 'round-results': this.enterStandings(); break;
         case 'standings': this.run(() => this.nextAfterStandings()); break;
+        case 'final-podium':
+          if (this.podiumTour) this.finishPodiumTour();
+          else this.requestStart();
+          break;
         default: this.requestStart();
       }
     } else if (code === 'Escape' && !this.busy && this.phase !== 'lobby' && !this.d.params.round) this.run(() => this.enterLobby());
@@ -335,6 +340,7 @@ export class ShowDirector {
   }
 
   async enterLobby() {
+    this.podiumTour = null;
     this.phase = 'lobby';
     this.phaseT = 0;
     this.info = null;
@@ -608,6 +614,8 @@ export class ShowDirector {
   }
 
   private async enterPodium() {
+    // Spectators joining during the final round haven't had a round boundary yet.
+    for (const p of this.players) if (!this.standings.has(p.id)) this.standings.set(p.id, newStanding(p.id));
     const ranked = rankStandings(this.d.format, this.standings);
     const byId = new Map(this.players.map((p) => [p.id, p]));
     if (!ranked.length) return this.enterLobby();
@@ -615,6 +623,7 @@ export class ShowDirector {
     this.disposeRuntime();
     this.d.ui.hideHud();
     this.d.ui.clearScreen();
+    this.d.ui.clearCaptions();
     this.phase = 'final-podium';
     this.phaseT = 0;
     this.info = null;
@@ -626,9 +635,6 @@ export class ShowDirector {
     this.runtime = rt;
     await rt.load();
     for (const p of ordered) p.setDeco({ crown: !!this.standings.get(p.id)?.crown, teamColor: null });
-    this.d.camera.setShot(PODIUM_CAMERA.position, PODIUM_CAMERA.lookAt, { fov: 45 });
-    ordered.forEach((p, i) => p.visual?.emote(i === 0 ? 'celebrate' : i < 3 ? 'dance' : i === ordered.length - 1 && ordered.length > 3 ? 'sad' : 'laugh'));
-    const champ = ordered[0];
     const rows: BoardRow[] = ranked.map((s) => ({
       profile: byId.get(s.playerId)!.profile,
       place: s.rank,
@@ -636,17 +642,55 @@ export class ShowDirector {
       points: s.points,
       crown: s.crown,
     }));
-    if (champ) {
-      this.d.ui.showPodium(champ.profile, this.standings.get(champ.id)?.points ?? 0, rows, `Press <kbd>G</kbd> to return to the lobby`);
-      this.d.ui.announce(pickLine('podium-winner', { name: champ.profile.name }), 3);
-      this.podiumLines = this.highlights.captions(ordered);
-      this.nextCaption = 3.6;
-    }
+    // Start wide on the stage's fixed camera. Count from when scenery is ready.
+    this.phaseT = 0;
+    this.podiumTour = { rows, index: rows.length, nextAt: 1.6, captionAt: Infinity };
+    this.d.ui.showPodiumPlayer();
     this.d.audio.music('podium');
     this.d.audio.play('fanfare');
     this.d.tags.enabled = false;
     this.broadcastPhase();
     for (const p of this.players) this.sendStatus(p);
+  }
+
+  private updatePodiumTour() {
+    const tour = this.podiumTour!;
+    if (this.phaseT >= tour.nextAt) {
+      // Keep the final order (including shared places), skipping players who left.
+      while (--tour.index >= 0) {
+        const row = tour.rows[tour.index];
+        const player = this.d.roster.get(row.profile.id);
+        if (!player?.attached) continue;
+        const medal = row.place <= 3;
+        // The celebration starts with a jumping spin. Land on the smiling face.
+        const travelSec = medal ? 1.15 : 0.8;
+        this.d.camera.spotlight(player, {
+          offset: new THREE.Vector3(0, 1.24, 1.65), height: 1.02, fov: 45, travelSec,
+        });
+        player.visual?.emote(medal ? 'celebrate' : 'wave');
+        this.d.ui.showPodiumPlayer();
+        tour.captionAt = this.phaseT + travelSec;
+        tour.nextAt += Math.min(3, 32 / tour.rows.length);
+        return;
+      }
+      this.finishPodiumTour();
+    } else if (this.phaseT >= tour.captionAt) {
+      const row = tour.rows[tour.index];
+      this.d.ui.showPodiumPlayer(row, ordinal(row.place));
+      tour.captionAt = Infinity;
+    }
+  }
+
+  private finishPodiumTour() {
+    const { rows } = this.podiumTour!;
+    this.podiumTour = null;
+    this.d.camera.resume();
+    this.d.roster.get(rows[0].profile.id)?.visual?.emote('celebrate');
+    this.d.ui.showPodium(rows[0].profile, rows[0].points, rows, 'Press <kbd>G</kbd> to return to the lobby');
+    this.d.ui.announce(pickLine('podium-winner', { name: rows[0].profile.name }), 3);
+    this.podiumLines = this.highlights.captions(this.runtime!.players);
+    this.phaseT = 0;
+    this.nextCaption = 3.6;
     this.podiumConfettiT = 0;
   }
 
@@ -715,6 +759,10 @@ export class ShowDirector {
         if (this.phaseT >= this.D.standings) this.run(() => this.nextAfterStandings());
         break;
       case 'final-podium':
+        if (this.podiumTour) {
+          this.updatePodiumTour();
+          break;
+        }
         if (this.podiumLines.length && this.phaseT >= this.nextCaption) {
           this.d.ui.announce(this.podiumLines.shift()!, 3.6);
           this.d.audio.play('jingle', { volume: 0.45 });
@@ -738,6 +786,7 @@ export class ShowDirector {
       if (p) {
         this.warmed = true;
         this.d.warmVisual(p);
+        p.setDeco({}); // Restore the crown when opening straight onto the podium.
       }
     }
     if (rt) rt.render(dt, alpha);

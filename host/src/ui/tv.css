@@ -712,6 +712,52 @@ body {
 }
 
 /* ---------- podium ---------- */
+.podium-skip {
+  inset: 3vh 3vh auto auto;
+  background: rgba(0, 19, 56, 0.8);
+  padding: 0.7vh 1.5vh;
+  border-radius: 1.2vh;
+  font-size: 2vh;
+}
+.podium-player {
+  position: absolute;
+  bottom: 6vh;
+  left: 0;
+  right: 0;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 92vw;
+  gap: 2.6vh;
+  padding: 1vh 1.3vh;
+  border: 0.4vh solid var(--cream);
+  border-radius: 7vh;
+  background: var(--navy);
+  color: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 5.2vh;
+  font-weight: 650;
+  white-space: nowrap;
+  animation: row-in 0.25s ease-out both;
+}
+.podium-player strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.podium-player .rank,
+.podium-player .total {
+  border-radius: 5vh;
+  padding: 1.1vh 2.4vh;
+  font-size: 3.6vh;
+}
+.podium-player .rank {
+  color: var(--navy-dark);
+  background: var(--gold);
+}
+.podium-player .total {
+  background: var(--red);
+}
 .podium-banner {
   position: absolute;
   top: 4vh;

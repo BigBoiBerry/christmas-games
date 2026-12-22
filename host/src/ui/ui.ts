@@ -319,6 +319,18 @@ export class TvUi {
     this.board(title, subtitle, rows, { showDelta: true, showBar: true });
   }
 
+  showPodiumPlayer(row?: BoardRow, place?: string) {
+    this.clearScreen();
+    this.screen.appendChild(h('<div class="hint podium-skip"><kbd>N</kbd> Skip close-ups</div>'));
+    if (!row) return;
+    this.screen.appendChild(h(`
+      <div class="podium-player">
+        <span class="rank">${place}</span>
+        <strong>${esc(row.profile.name)}</strong>
+        <span class="total">${row.points} ${row.points === 1 ? 'point' : 'points'}</span>
+      </div>`));
+  }
+
   showPodium(champion: PlayerProfile, points: number, rows: BoardRow[], hint: string) {
     this.clearScreen();
     this.hideHud();

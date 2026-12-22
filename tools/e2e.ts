@@ -319,6 +319,21 @@ async function run(tv: Page) {
     return { loaded: d.loadedSfxFiles, total: d.totalSfxFiles, fanfare: g.sounds.has('fanfare') };
   });
   assert(audio.fanfare && audio.loaded === audio.total && audio.total > 0);
+  // The phone stays on final-podium while the TV visits each player, including the filler.
+  const order: string[] = await tv.evaluate(() =>
+    (window as any).__game.director.runtime.players.map((p: any) => p.profile.name).reverse());
+  const seen: string[] = [];
+  let inCloseUp = false;
+  for (let i = 0; i < 70 && !await tv.locator('.podium-banner').count(); i++) {
+    const [name] = await tv.locator('.podium-player strong').allTextContents();
+    if (name && !inCloseUp) seen.push(name);
+    inCloseUp = !!name;
+    await advance(0.5);
+  }
+  assert.deepEqual(seen, order);
+  assert.equal(await tv.locator('.podium-list .row').count(), order.length);
+  await advance(2, true);
+  await capture(tv, 'tv-podium-wide');
   if (await tv.evaluate(() => (window as any).__game.director.podiumLines.length)) {
     await advance(2, true);
     await tv.waitForSelector('.caption');

@@ -106,7 +106,7 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
           return fract((p.xxy + p.yxx) * p.zyx);
         }
         vec3 artWeights() {
-          vec3 w = abs(normalize(vArtN));
+          vec3 w = abs(normalize(vArtN + vec3(1e-6)));
           w = pow(w, vec3(6.0));
           return w / (w.x + w.y + w.z);
         }
@@ -114,13 +114,13 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
           return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z;
         }
         vec3 artPerturb(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {
-          vec3 vSigmaX = normalize(dFdx(surf_pos.xyz));
-          vec3 vSigmaY = normalize(dFdy(surf_pos.xyz));
+          vec3 vSigmaX = normalize(dFdx(surf_pos.xyz) + vec3(1e-6));
+          vec3 vSigmaY = normalize(dFdy(surf_pos.xyz) + vec3(1e-6));
           vec3 R1 = cross(vSigmaY, surf_norm);
           vec3 R2 = cross(surf_norm, vSigmaX);
           float fDet = dot(vSigmaX, R1) * faceDir;
           vec3 vGrad = sign(fDet) * (dHdxy.x * R1 + dHdxy.y * R2);
-          return normalize(abs(fDet) * surf_norm - vGrad);
+          return normalize(abs(fDet) * surf_norm - vGrad + vec3(1e-6));
         }`,
       )
       .replace(
@@ -156,7 +156,7 @@ export function applyArtShader(mat: THREE.MeshStandardMaterial, f: ArtFeatures):
           float artPat = artTri(uGiftTex, vArtPos / uArtTile, artGW).r;
           diffuseColor.rgb = mix(diffuseColor.rgb, uGiftPattern, artPat);
           vec3 artAbs = abs(vArtPos);
-          vec3 artAN = abs(normalize(vArtN));
+          vec3 artAN = abs(normalize(vArtN + vec3(1e-6)));
           float artRx = 1.0 - smoothstep(uGiftRibbonW, uGiftRibbonW + 0.01, artAbs.x);
           float artRz = 1.0 - smoothstep(uGiftRibbonW, uGiftRibbonW + 0.01, artAbs.z);
           float artRib = artAN.x > 0.7 ? artRz : (artAN.z > 0.7 ? artRx : max(artRx, artRz));

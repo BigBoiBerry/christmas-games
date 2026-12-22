@@ -142,7 +142,10 @@ export class CameraDirector {
   private trailingEdge = 0;
   private fitSpan = 8;
   private lift = 0;
-  private spot: { target: Framable; offset: THREE.Vector3; height: number; fov: number } | null = null;
+  private spot: {
+    target: Framable; offset: THREE.Vector3; height: number;
+    move?: { from: THREE.Vector3; look: THREE.Vector3; elapsed: number; duration: number };
+  } | null = null;
   private spotYaw = 0;
 
   constructor(aspect: number) {
@@ -175,6 +178,7 @@ export class CameraDirector {
   }
 
   setRound(setup: CameraSetup, snap = true) {
+    this.spot = null;
     this.setup = setup;
     this.mode = setup.mode;
     this.rail = setup.rail && setup.rail.length ? new Rail(setup.rail) : null;
@@ -222,22 +226,24 @@ export class CameraDirector {
   }
 
   /**
-   * Close-up on one player (final-round winner): the camera sits `offset` away in rail-local
-   * space (-Z = course forward) and holds until resume(). In a chase, stay in front
+   * Close-up on one player. Offset is rail-local on courses, world-space on fixed stages.
+   * Use travelSec for a timed ease between portraits. In a chase, stay in front
    * so the catch wall behind the winner cannot occlude their celebration.
    */
-  spotlight(target: Framable, opts?: { offset?: THREE.Vector3; height?: number; fov?: number }) {
+  spotlight(target: Framable, opts?: { offset?: THREE.Vector3; height?: number; fov?: number; travelSec?: number }) {
     this.mode = 'spotlight';
     this.fly = null;
     this.spot = {
       target,
       offset: (opts?.offset ?? new THREE.Vector3(1.0, 1.5, this.chase ? -4.4 : 4.4)).clone(),
       height: opts?.height ?? 1.25,
-      fov: opts?.fov ?? 42,
+      move: opts?.travelSec ? {
+        from: this.pos.clone(), look: this.look.clone(), elapsed: 0, duration: opts.travelSec,
+      } : undefined,
     };
     const s = this.chase ? target.progress : undefined;
-    this.spotYaw = this.rail ? this.rail.yawAt(s ?? this.rail.project(target.position).s) : this.yaw;
-    this.camera.fov = this.spot.fov;
+    this.spotYaw = this.rail ? this.rail.yawAt(s ?? this.rail.project(target.position).s) : 0;
+    this.camera.fov = opts?.fov ?? 42;
     this.camera.updateProjectionMatrix();
     this.blendRate = 1.2;
   }
@@ -339,11 +345,21 @@ export class CameraDirector {
         break;
     }
 
+    const move = this.mode === 'spotlight' && this.spot?.move;
     if (this.snapNext) {
       this.pos.copy(this.tgtPos);
       this.look.copy(this.tgtLook);
       this.snapNext = false;
       this.blendRate = 8;
+    } else if (move) {
+      move.elapsed += dt;
+      const t = THREE.MathUtils.smoothstep(move.elapsed, 0, move.duration);
+      this.pos.lerpVectors(move.from, this.tgtPos, t);
+      this.look.lerpVectors(move.look, this.tgtLook, t);
+      // Pull back on long pans so the camera doesn't skim past intervening faces.
+      const arc = Math.max(0, move.look.distanceTo(this.tgtLook) - 2) * t * (1 - t);
+      this.pos.addScaledVector(_v.subVectors(this.pos, this.look).normalize(), arc);
+      if (t === 1) this.spot!.move = undefined;
     } else {
       const fast = this.mode === 'flyover' ? 30 : 8;
       this.blendRate = Math.min(fast, this.blendRate + dt * 4);

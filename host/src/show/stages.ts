@@ -199,19 +199,27 @@ export function podiumStage(): RoundDefinition {
         ctx.root.add(plate);
       }
       const spots: SpawnPoint[] = blocks.map((b) => ({ position: new THREE.Vector3(b.x, b.h + 0.02, z), yaw: FACE_CAMERA }));
+      // Leave the rightmost 39vh for the results column even at a full table.
+      const extra = Math.max(0, ctx.players.length - 8);
+      const position = PODIUM_CAMERA.position.clone();
+      const lookAt = PODIUM_CAMERA.lookAt.clone();
+      position.z += extra * 0.8;
+      lookAt.x += extra * 0.16;
       return {
         getSpawnPoints(count) {
-          // Everyone else cheers from both sides of the podium, in a shallow arc.
+          // Visit consecutive neighbours on each side, crossing the stage only once
+          // before the medals. Leave the extra slot on the left, clear of the score list.
           const rest: SpawnPoint[] = [];
-          for (let i = 0; i < Math.max(0, count - 3); i++) {
-            const side = i % 2 === 0 ? -1 : 1;
-            const k = Math.floor(i / 2);
+          const rightCount = Math.floor((count - 3) / 2);
+          for (let i = 0; i < count - 3; i++) {
+            const side = i < rightCount ? 1 : -1;
+            const k = i < rightCount ? rightCount - 1 - i : i - rightCount;
             const x = side * (4 + k * 1.02);
             rest.push({ position: new THREE.Vector3(x, 0.05, -0.6 - k * 0.45), yaw: FACE_CAMERA - side * 0.35 });
           }
           return [...spots, ...rest].slice(0, count);
         },
-        camera: { mode: 'fixed', position: PODIUM_CAMERA.position, lookAt: PODIUM_CAMERA.lookAt, fov: 45 },
+        camera: { mode: 'fixed', position, lookAt, fov: 45 },
         killY: -10,
         fixedUpdate() {},
         dispose,

@@ -1,7 +1,7 @@
 // npx tsx --test host/src/rounds/lighthouse-skerries/cycle.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { JUMPABLE_GAP, SignalSchedule } from './cycle';
+import { JUMPABLE_GAP, MAX_HOPS_3_FROM, SignalSchedule } from './cycle';
 import { countdownFor, gap, SKERRIES, spawnSpots, SUNK, TIME_LIMIT, TOP } from './layout';
 
 function mulberry(seed: number) {
@@ -44,7 +44,7 @@ test('spawns: distinct spots on rock tops for up to 12 players', () => {
 
 test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
   assert.equal(countdownFor(0), 6);
-  assert.ok(countdownFor(12) === 2.5);
+  assert.ok(countdownFor(12) === 3);
   for (let seed = 1; seed <= 200; seed++) {
     const s = new SignalSchedule(mulberry(seed));
     s.begin(0);
@@ -68,7 +68,7 @@ test('schedule: fair, escalating cycles for 90 s across many seeds', () => {
           while (stack.length) for (const j of s.neighbours(stack.pop()!, c.up)) if (!seen.has(j)) { seen.add(j); stack.push(j); }
           assert.ok(seen.has(c.safe), `seed ${seed}: safe rock unreachable`);
           const h = s.hops(lastSafe, c.up)[c.safe];
-          assert.ok(h >= 1 && h <= (c.countdown >= 4.5 ? 3 : 2), `seed ${seed}: ${h} hops`);
+          assert.ok(h >= 1 && h <= (c.countdown >= MAX_HOPS_3_FROM ? 3 : 2), `seed ${seed}: ${h} hops`);
           if (h === 2) twoHops++;
         }
         if (c.fake >= 0) fakes++;

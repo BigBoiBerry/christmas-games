@@ -164,6 +164,16 @@ export function drawSymbol(ctx: CanvasRenderingContext2D, m: Marking, cx: number
   }
 }
 
+/** Draw a marking's symbol with a soft dark halo so light colours (yellow) read on white. */
+export function haloSymbol(c: CanvasRenderingContext2D, m: Marking, x: number, y: number, s: number) {
+  c.save();
+  c.shadowColor = 'rgba(10,20,40,0.55)';
+  c.shadowBlur = s * 0.06;
+  drawSymbol(c, m, x, y, s, m.color);
+  drawSymbol(c, m, x, y, s, m.color);
+  c.restore();
+}
+
 /** A flag cloth: coloured field, white border stripe and a big white symbol. */
 export function flagTexture(m: Marking, w = 256, h = 176): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

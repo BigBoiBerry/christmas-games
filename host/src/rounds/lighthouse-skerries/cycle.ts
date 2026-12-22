@@ -2,7 +2,7 @@
 // others sink and rise again. Pure logic (no THREE scene) so it can be unit-tested.
 //
 // One cycle k:
-//   start ─ beam swings (maybe via a fake-out rock) ─ settle: flag up, countdown T(k) (the doomed
+//   start ─ beam swings to the safe rock ─ settle: flag up, countdown T(k) (the doomed
 //   rocks wobble in its last moments) ─ sink at zero ─ down (everyone on the safe rock; maybe a swell) ─ rise (next cycle's rocks come up) ─
 //   breather ─ start of cycle k+1
 import {
@@ -16,7 +16,7 @@ export interface Cycle {
   up: boolean[];
   /** Chosen at `start` (−1 before). */
   safe: number;
-  /** Fake-out rock the beam lingers on first, or −1. */
+  /** Fake-out rock the beam lingers on first, or −1. Always −1 now (fake-outs removed). */
   fake: number;
   start: number;
   settle: number;
@@ -45,7 +45,6 @@ export class SignalSchedule {
   readonly rocks: SkerryDef[];
   cycle: Cycle | null = null;
   prev: Cycle | null = null;
-  private lastFake = false;
   private fired = new Set<CycleEvent>();
 
   constructor(private rng: () => number, rocks: SkerryDef[] = SKERRIES) {
@@ -144,13 +143,9 @@ export class SignalSchedule {
         if (roll <= 0) { c.safe = x.i; break; }
       }
     }
-    // Fake-outs from the 4th cycle, never twice in a row.
+    // No beam fake-outs (playtest 2026-12-21: they confused people). Difficulty comes from the
+    // shrinking countdown, the hop distance, fewer rocks and the swell. `fake` stays −1.
     c.fake = -1;
-    if (c.index >= 3 && !this.lastFake && this.rng() < 0.45) {
-      const others = c.up.map((u, i) => (u && i !== c.safe ? i : -1)).filter((i) => i >= 0);
-      if (others.length) c.fake = others[Math.floor(this.rng() * others.length)];
-    }
-    this.lastFake = c.fake >= 0;
     this.retime(c);
   }
 

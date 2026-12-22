@@ -18,3 +18,5 @@ Notes:
 - Kenney files are copied 1:1 from each pack's `Audio/` folder (renamed only; no re-encoding, because `ffmpeg` is unavailable in this environment). `.ogg` is the delivered format; browsers decode it via Web Audio.
 - Synthesized WAV files are regenerated with `npx tsx host/src/audio/dev/synth-sfx.ts`.
 - Announcer captions (`shared/content/announcer.ts`) are original text written for this project.
+
+- `public/audio/*.ogg` (supersedes the original live music entry above) — new project arrangements of eight public-domain tunes, rendered with [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) — [CC0 1.0 instrument samples](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE) by Versilian Studios — Christmas Games audio workstream, [track sources](../host/src/audio/README.md#music-musicts).

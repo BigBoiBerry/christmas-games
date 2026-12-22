@@ -6,7 +6,7 @@
 //   --keep-open    keep the Vite server running after the check (for manual poking)
 //
 // Static checks: every SfxName is mapped to existing, non-empty files with valid headers;
-// music definitions validate; announcer banks have >= 8 lines with resolvable placeholders
+// music definitions validate; announcer banks have their expected line counts with resolvable placeholders
 // and pickLine never repeats back-to-back; license files + LICENSES.md entries exist.
 // Browser checks: starts Vite (VITE_PORT=5185, strictPort), loads the soundboard in headless
 // Chromium, unlocks audio, decodes every mapped file, clicks every SFX button, plays every
@@ -114,6 +114,8 @@ check(MUSIC_TRACK_IDS.length === 7, `expected 7 music tracks, got ${MUSIC_TRACK_
 for (const id of MUSIC_TRACK_IDS) {
   const def = MUSIC_TRACKS[id];
   check(!!def, `music track "${id}": missing def`);
+  const path = fileURLToPath(new URL('../../../../public' + def.url, import.meta.url));
+  check(existsSync(path) && magicOk(path), `missing or invalid music file: ${path}`);
   const info = MUSIC_TRACK_INFO.find((i) => i.id === id);
   check(!!info && info.loopSeconds > 0, `music track "${id}": invalid info/loopSeconds`);
   if (info) notes.push(`Track ${id}: "${def.title}" — ${info.bpm} bpm, ${info.meter}, ${info.bars} bars, loop ${info.loopSeconds.toFixed(1)} s`);
@@ -142,6 +144,8 @@ const REQUIRED_CATEGORIES: AnnouncerCategory[] = [
   'round-intro-troll-bowling',
   'round-intro-goat-stampede',
   'round-intro-star-on-top',
+  'round-intro-lighthouse-skerries',
+  'round-intro-blindleia',
   'countdown',
   'first-finisher',
   'middle-finisher',
@@ -165,7 +169,9 @@ const REQUIRED_CATEGORIES: AnnouncerCategory[] = [
 for (const cat of REQUIRED_CATEGORIES) {
   check(ANNOUNCER_CATEGORIES.includes(cat), `announcer: category "${cat}" missing from ANNOUNCER_CATEGORIES`);
   const bank = ANNOUNCER_LINES[cat];
-  check(Array.isArray(bank) && bank.length >= 8, `announcer "${cat}": needs >= 8 lines, got ${bank?.length ?? 0}`);
+  // The two coastal rounds ship with five intros each.
+  const minimum = cat === 'round-intro-lighthouse-skerries' || cat === 'round-intro-blindleia' ? 5 : 8;
+  check(Array.isArray(bank) && bank.length >= minimum, `announcer "${cat}": needs >= ${minimum} lines, got ${bank?.length ?? 0}`);
   if (!bank) continue;
   check(new Set(bank).size === bank.length, `announcer "${cat}": duplicate lines`);
   for (const line of bank) {
@@ -256,7 +262,8 @@ for (const slug of ['interface-sounds', 'impact-sounds', 'digital-audio', 'music
   check(licensesMd.includes(`assets/audio/licenses/kenney-${slug}.txt`), `assets/LICENSES.md missing entry for ${slug}`);
 }
 check(/CC0/i.test(licensesMd), 'assets/LICENSES.md does not mention CC0');
-check(/original/i.test(licensesMd), 'assets/LICENSES.md missing original-audio note (all music is project-original)');
+check(/original/i.test(licensesMd), 'assets/LICENSES.md missing original-audio note');
+check(licensesMd.includes('VSCO-2-CE') && licensesMd.includes('public/audio/*.ogg'), 'missing music credits');
 const synthScript = fileURLToPath(new URL('./synth-sfx.ts', import.meta.url));
 check(existsSync(synthScript), 'synth-sfx.ts source missing');
 
@@ -410,28 +417,16 @@ async function browserChecks(): Promise<void> {
     await page.waitForTimeout(1300);
 
     // -- play every track; confirm engine accepts each and stays active across the crossfade
-    const firstTrack = MUSIC_TRACK_IDS[0];
-    await page.click(`.track-btn[data-track="${firstTrack}"]`);
-    await page.waitForTimeout(1300);
-    check(
-      await page.evaluate(() => (window as any).__soundboard.kit.debug.activeTrack === 'lobby'),
-      'browser: lobby track not active after 1.3 s',
-    );
-    // Sample the active track after 1.5s while still playing to ensure the scheduler did not stop it.
-    await page.waitForTimeout(300);
-    check(
-      await page.evaluate(() => (window as any).__soundboard.kit.debug.activeTrack === 'lobby'),
-      'browser: lobby track stopped unexpectedly',
+    const waitForTrack = (id: string) => page.waitForFunction(
+      expected => (window as any).__soundboard.kit.debug.activeTrack === expected,
+      id, { timeout: 10_000 },
     );
     const trackRms: Record<string, number> = {};
-    trackRms.lobby = await maxRms(page, 700);
-    check(trackRms.lobby > 0.002, `browser: lobby track produced no audible signal (peak RMS ${trackRms.lobby.toFixed(4)})`);
-
-    for (const id of MUSIC_TRACK_IDS.slice(1)) {
+    for (const id of MUSIC_TRACK_IDS) {
       await page.click(`.track-btn[data-track="${id}"]`);
-      await page.waitForTimeout(180);
-      const active = await page.evaluate(() => (window as any).__soundboard.kit.debug.activeTrack);
-      check(active === id, `browser: activeTrack is ${String(active)} after clicking track "${id}"`);
+      await waitForTrack(id);
+      // Measure only the incoming recording, once the previous cue has stopped.
+      await page.waitForTimeout(1100);
       trackRms[id] = await maxRms(page, 700);
       check(trackRms[id] > 0.002, `browser: track "${id}" produced no audible signal (peak RMS ${trackRms[id].toFixed(4)})`);
     }
@@ -461,7 +456,7 @@ async function browserChecks(): Promise<void> {
 
     // -- re-select music after stop (quick re-toggle)
     await page.click(`.track-btn[data-track="race"]`);
-    await page.waitForTimeout(200);
+    await waitForTrack('race');
     check(
       await page.evaluate(() => (window as any).__soundboard.kit.debug.activeTrack === 'race'),
       'browser: race track did not start after stop',
@@ -470,11 +465,21 @@ async function browserChecks(): Promise<void> {
     await page.click(`.track-btn[data-track="survival"]`);
     await page.waitForTimeout(80);
     await page.click(`.track-btn[data-track="race"]`);
-    await page.waitForTimeout(200);
+    await waitForTrack('race');
     check(
       await page.evaluate(() => (window as any).__soundboard.kit.debug.activeTrack === 'race'),
       'browser: rapid re-select of race failed',
     );
+
+    // Stop while a large recording is still pending. A late decode must not resume playback.
+    await page.evaluate(() => {
+      const kit = (window as any).__soundboard.kit;
+      kit.music('lobby');
+      kit.music(null);
+    });
+    await page.waitForTimeout(1250);
+    check(await page.evaluate(() => (window as any).__soundboard.kit.debug.activeTrack === null),
+      'browser: stopped music resumed after a pending request');
 
     // -- master volume slider
     await page.evaluate(() => {

@@ -30,10 +30,10 @@ audio.setMasterVolume(0.8);
 | --- | --- |
 | Lobby / waiting | `lobby` |
 | `snowball-slope` (race) | `race` |
-| `thin-ice` (survival) | `survival` |
+| `thin-ice`, `troll-bowling`, `goat-stampede`, `lighthouse-skerries` (survival) | `survival` |
 | `present-panic` (team) | `team` |
 | `workshop-rush` | `race` or `team` (not in `MusicTrack`) |
-| `star-on-top` (final round) | `final` |
+| `blindleia` (final round) | `final` |
 | Results / awards | `results` |
 | Podium / winner | `podium` |
 
@@ -55,32 +55,57 @@ Suggested round usage for the new sounds (round workstreams own the actual trigg
 
 ## Music (`music.ts`)
 
-Seven looping tracks, sequenced live with Web Audio (no audio files): **all melodies are
-ORIGINAL compositions** written for this project in a Norwegian folk Christmas style —
-Hardanger-fiddle-flavoured lead voices, low drone strings, sleigh bells, waltz and 6/8
-folk-dance meters, and warm accordion pads. Lookahead bar scheduler against
-`AudioContext.currentTime`, 1 s crossfade, lazy per-track instrument voices cleaned up on stop.
+The seven stereo Vorbis loops in `public/audio/` total 12.21 MB. Vite serves them at
+`/audio/<id>.ogg` and copies them into the production build. Game night needs only the
+local server. No CDN, sample downloads, Python or live synthesis are involved in playback.
 
-| Id | Title | Style | Mood | BPM / meter / bars |
-| --- | --- | --- | --- | --- |
-| `lobby` | Fireside Fjord Waltz | Original cosy folk waltz | Cosy | 92 / 3-4 / 16 |
-| `race` | Sledding Springar | Original fast 6/8 folk dance | Upbeat | 192 (eighth) / 6-8 / 12 |
-| `survival` | Under the Ice | Original tense staccato theme | Tense | 124 / 4-4 / 16 |
-| `team` | Package Polka | Original bouncy polka | Bouncy | 136 / 4-4 / 12 |
-| `final` | The Star Chase | Original epic 6/8 hunt theme | Epic | 170 (eighth) / 6-8 / 12 |
-| `results` | Winter Night Waltz | Original gentle music-box waltz | Light | 104 / 3-4 / 12 |
-| `podium` | Fjord Fanfare | Original triumphant folk fanfare | Triumphant | 144 / 3-4 / 16 |
+| Phase | Public-domain melody | Arrangement | Loop |
+| --- | --- | --- | ---: |
+| Lobby | [Glade jul](https://hymnary.org/tune/stille_nacht_gruber) / [Deilig er jorden](https://snl.no/Deilig_er_jorden) | Soft upright, harp, clarinet, flute and bowed strings, two verses each in changing keys | 3:20 |
+| Race | [Jingle Bells](https://www.loc.gov/item/2023812429/) | Brisk clarinet and piano, cello pizzicato and real sleigh bells | 1:38 |
+| Survival | [God Rest Ye Merry, Gentlemen](https://hymnary.org/tune/god_rest_you_merry_11554) | Minor-key bassoon, plucked strings and woodwinds over a quiet drum | 1:43 |
+| Team | [Deck the Halls](https://hymnary.org/tune/nos_galan_welsh) | Piano and winds trade phrases over pizzicato and tambourine | 1:52 |
+| Final | [In the Hall of the Mountain King](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1888) | Bassoon to full ensemble, 90 to 168 bpm across the crossing | 2:03 |
+| Results | [The First Noel](https://hymnary.org/tune/the_first_nowell) | Gentle harp and piano with glockenspiel | 0:30 |
+| Podium | [Joy to the World](https://www.hymnary.org/hymn/AV1849/94a) | Horn, piano, winds and strings with a broad final chord and harp flourish | 1:21 |
 
-For 6/8 tracks the beat grid is the eighth note (`beatsPerBar: 6`).
+### Sources and rights
 
-`validateTrackDefs()` checks chord counts, pattern lengths, valid characters and melody range.
-Exports: `MUSIC_TRACKS`, `MUSIC_TRACK_IDS`, `MUSIC_TRACK_INFO` (`title`, `melody`, `mood`,
-`description`, `bpm`, `beatsPerBar`, `meter`, `bars`, `loopSeconds`), `renderTrackPreview`
-(offline OfflineAudioContext render used by the dev preview tool).
+These are new instrumental arrangements and renders for the game. Only the underlying
+melodies were used, with no lyrics, third-party performances, MIDI files or modern arrangements.
+Franz Xaver Gruber (1818 tune, died 1863), James Lord Pierpont (1857 publication, died 1893),
+Edvard Grieg (Op. 46, died 1907) and Lowell Mason (ANTIOCH, died 1872) are beyond
+[Norway’s life plus 70 years term](https://www.regjeringen.no/no/tema/kultur-idrett-og-frivillighet/opphavsrett/innsiktsartikler/Opphavsrett1/id2000944/).
+The [Silesian hymn](https://hymnary.org/tune/crusaders_hymn_111271) and the Welsh and
+English traditional tunes are catalogued as public domain.
+
+All individual instrument recordings are from Versilian Studios' [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e)
+under [CC0 1.0](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE).
+The exact source paths, pitch conventions and articulations are in `dev/orchestra.py`.
+Only the mixed tracks ship. The source library stays outside the repository.
+
+### Playback and levels
+
+`MusicEngine` decodes the requested recording on demand, keeps the previous one playing
+until the next is ready, then crossfades over one second by default. Repeating the same
+selection continues playback. Stop and rapid switches invalidate stale loads. Web Audio
+loops the decoded buffer without a JavaScript timer. The renderer wraps note tails and
+room reflections across the cut. The mixes measure −21.6 to −19.6 LUFS before the existing
+0.65 music bus and 0.8 master. The highest absolute sample across all encoded tracks is below 0.524.
+The final accelerates on its own timeline, independent of player progress.
+
+### Re-rendering the score (optional, developer only)
+
+Use Python 3 with NumPy, SciPy, SoundFile and pyloudnorm. From the repository root,
+run `python3 -B host/src/audio/dev/score.py` for all tracks or append IDs, for example
+`python3 -B host/src/audio/dev/score.py lobby final`. The first render downloads the selected
+WAV samples from the pinned upstream revision into `~/.cache/christmas-vsco` (override with
+`VSCO_CACHE`). Subsequent renders can reuse that cache. If editing lengths or tempi,
+update the corresponding `MUSIC_TRACKS` metadata, then run the checks below.
 
 ## Announcer (`shared/content/announcer.ts`)
 
-27 categories × 8–12 original family-friendly captions (250 lines total). Placeholders `{name}`
+29 categories of original family-friendly captions (259 lines total). Placeholders `{name}`
 and `{place}`; missing vars fall back to `Friend` / `the podium`.
 
 ```ts
@@ -94,7 +119,7 @@ pickLine('first-finisher', { name: 'Ada', place: '1st place' });
 
 `pickLine(category, vars?, rng?)` never repeats the previous line for the same category
 (module-level history; `resetAnnouncerHistory()` for tests). Categories:
-`lobby-waiting`, `player-joined`, `round-intro-{snowball-slope,workshop-rush,thin-ice,present-panic,troll-bowling,goat-stampede,star-on-top}`,
+`lobby-waiting`, `player-joined`, `round-intro-{snowball-slope,workshop-rush,thin-ice,present-panic,troll-bowling,goat-stampede,star-on-top,lighthouse-skerries,blindleia}`,
 `countdown`, `first-finisher`, `middle-finisher`, `last-finisher`, `fell-off`, `respawn`, `tumble`,
 `eliminated`, `time-running-out`, `round-over`, `standings-leader`, `standings-comeback`,
 `final-round-hype`, `podium-winner`, `award-{most-tumbles,speed-demon,snow-angel,team-player}`.
@@ -106,12 +131,10 @@ pickLine('first-finisher', { name: 'Ada', place: '1st place' });
   `VITE_PORT=5257 npx vite`). Has a button for every SFX and music track, master volume slider,
   announcer preview, and an in-page "Verify all audio" action.
 - Automated check: `npx tsx host/src/audio/dev/check-audio.ts`
-  (`--no-browser` for static checks only). It starts Vite on `VITE_PORT` (default 5257) if needed,
+  (`--no-browser` for static checks only). It starts Vite on `VITE_PORT` (default 5185) if needed,
   drives the soundboard in headless Chromium, decodes every mapped file, plays every SFX/track,
   measures master-output RMS to prove audible signal, verifies the slider + announcer preview,
-  checks licenses/captions/music defs, and writes `dev/soundboard-screenshot.png`.
+  checks licenses/captions/music files and loop boundaries, and writes `dev/soundboard-screenshot.png`.
 - Regenerate synthesized SFX: `npx tsx host/src/audio/dev/synth-sfx.ts`.
 - Offline WAV previews of every track (headless Chromium + OfflineAudioContext; checks
   silence/clipping): `npx tsx host/src/audio/dev/render-previews.ts` — output in `tools/out/audio-previews/`.
-- `ffmpeg` is unavailable in this environment, so Kenney assets stay `.ogg` (already web-friendly)
-  and synthesized sounds are `.wav`. Browsers decode both via Web Audio.

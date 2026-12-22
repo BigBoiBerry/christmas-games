@@ -1,5 +1,5 @@
 // Web Audio implementation of AudioKit: decoded SFX buffers with per-sfx voice pools and
-// slight random pitch variation, a crossfading Web Audio music sequencer, and master volume.
+// slight random pitch variation, crossfading sampled music loops, and master volume.
 //
 // Safe by construction: it never throws if Web Audio is unavailable or a file is missing —
 // it logs once and stays silent for that sound.

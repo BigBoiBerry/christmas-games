@@ -354,19 +354,19 @@
 
     <main>
       <section>
-        <h2>💥 Sound effects <small id="sfx-count"></small></h2>
-        <p class="hint">Click to unlock (if needed) and play. Each click adds a small random pitch variation.</p>
-        <div id="sfx-grid" class="grid sfx-grid"></div>
-      </section>
-
-      <section>
-        <h2>🎵 Music tracks <small>Web Audio sequencer · crossfade ~1 s</small></h2>
-        <p class="hint">Original Norwegian folk-style Christmas tunes (Hardanger-flavoured fiddle, drone strings, sleigh bells, accordion), synthesized live. Switching tracks (or pressing Stop) crossfades.</p>
+        <h2>🎵 Music tracks <small>Sampled orchestra · 1 s crossfade</small></h2>
+        <p class="hint">Choose a game phase to hear its instrumental arrangement. All seven tracks play from local files.</p>
         <div id="track-grid" class="grid track-grid"></div>
         <div class="row">
           <button id="stop-music" class="ghost" type="button">■ Stop music</button>
         </div>
         <div id="track-now">No music playing.</div>
+      </section>
+
+      <section>
+        <h2>💥 Sound effects <small id="sfx-count"></small></h2>
+        <p class="hint">Click to unlock (if needed) and play. Each click adds a small random pitch variation.</p>
+        <div id="sfx-grid" class="grid sfx-grid"></div>
       </section>
 
       <section>
@@ -382,7 +382,7 @@
 
       <section>
         <h2>✅ Asset check <small>files exist, decode, and music definitions validate</small></h2>
-        <p class="hint">Fetches and decodes every mapped SFX file in this browser, and validates all music track definitions.</p>
+        <p class="hint">Checks the local recordings, loop lengths, audio levels, sound effects and announcer captions.</p>
         <div class="row">
           <button id="verify" class="primary" type="button">Verify all audio</button>
         </div>
@@ -391,7 +391,7 @@
     </main>
 
     <footer>
-      Assets: Kenney CC0 packs + fully original synthesized sounds and music (Norwegian folk Christmas style). See assets/LICENSES.md. Run the
+      Assets: Public-domain tunes arranged for VSCO 2 CE (CC0), Kenney CC0 packs and original effects. See assets/LICENSES.md. Run the
       automated check with <code>npx tsx host/src/audio/dev/check-audio.ts</code> and render WAV previews with
       <code>npx tsx host/src/audio/dev/render-previews.ts</code>.
     </footer>

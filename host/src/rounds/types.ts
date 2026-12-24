@@ -113,6 +113,9 @@ export interface RoundInstance {
   botTarget?(player: PlayerHandle): THREE.Vector3 | null;
   /** Multiplier on bot move speed for this round (default 1). Add-only. */
   botSpeed?: number;
+  /** Bots treat ground more than this many metres below their feet, just ahead, as an edge to
+   *  jump (default: only a missing floor counts). For sloped islands over water. Add-only. */
+  botEdgeDrop?: number;
   /** Optional camera flyover for the intro card: ordered points, camera looks along the path. */
   introFlyover?: THREE.Vector3[];
   /** Called once when the countdown ends and players get control. */

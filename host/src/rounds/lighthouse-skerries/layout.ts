@@ -20,16 +20,17 @@ export interface SkerryDef {
 }
 
 // Eight granite skerries in a trapezoid that matches the camera's perspective: 3 at the back,
-// 3 in the middle, 2 in front. Neighbour gaps 1.2–2.3 m: one running jump, never a walk.
+// 3 in the middle, 2 in front. Neighbour gaps 1.0–1.8 m: an easy running jump, never a walk
+// (pulled ~5% closer with slightly bigger tops on Dec 24 to make hopping easier; was 1.4–2.3 m).
 export const SKERRIES: SkerryDef[] = [
-  { x: -6.6, z: -6.6, r: 2.4 },
-  { x: 0.2, z: -6.9, r: 2.55 },
-  { x: 6.8, z: -6.5, r: 2.35 },
-  { x: -7.0, z: -0.4, r: 2.4 },
-  { x: 0.0, z: -0.3, r: 2.6 },
-  { x: 7.0, z: -0.2, r: 2.45 },
-  { x: -3.5, z: 5.4, r: 2.45 },
-  { x: 3.6, z: 5.5, r: 2.4 },
+  { x: -6.27, z: -6.27, r: 2.45 },
+  { x: 0.19, z: -6.55, r: 2.6 },
+  { x: 6.46, z: -6.17, r: 2.4 },
+  { x: -6.65, z: -0.38, r: 2.45 },
+  { x: 0.0, z: -0.28, r: 2.65 },
+  { x: 6.65, z: -0.19, r: 2.5 },
+  { x: -3.32, z: 5.13, r: 2.5 },
+  { x: 3.42, z: 5.22, r: 2.45 },
 ];
 
 /** Lighthouse rock: far enough back (>10 m of open water) that nobody can jump onto it. */

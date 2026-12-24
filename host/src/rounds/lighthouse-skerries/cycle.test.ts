@@ -21,7 +21,7 @@ test('layout: rocks never touch, every rock is one jump from a neighbour, field 
     for (let j = 0; j < SKERRIES.length; j++) {
       if (i === j) continue;
       const g = gap(SKERRIES[i], SKERRIES[j]);
-      assert.ok(g >= 1.2, `rocks ${i},${j} too close (${g.toFixed(2)} m)`);
+      assert.ok(g >= 0.8, `rocks ${i},${j} too close (${g.toFixed(2)} m)`);
       nearest = Math.min(nearest, g);
     }
     assert.ok(nearest <= JUMPABLE_GAP, `rock ${i} is isolated (${nearest.toFixed(2)} m)`);

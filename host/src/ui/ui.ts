@@ -315,8 +315,9 @@ export class TvUi {
     this.board(title, subtitle, rows, { teams });
   }
 
-  showStandings(title: string, subtitle: string, rows: BoardRow[]) {
+  showStandings(title: string, subtitle: string, rows: BoardRow[], hint?: string) {
     this.board(title, subtitle, rows, { showDelta: true, showBar: true });
+    if (hint) this.screen.appendChild(h(`<div class="hint">${hint}</div>`));
   }
 
   showPodiumPlayer(row?: BoardRow, place?: string) {

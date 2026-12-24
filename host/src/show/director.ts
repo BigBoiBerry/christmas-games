@@ -261,6 +261,7 @@ export class ShowDirector {
     const a = this.d.audio;
     a.unlock().catch(() => {});
     if (code === 'KeyG') this.requestStart();
+    else if (code === 'Space' && this.phase === 'standings' && !this.busy) this.run(() => this.nextAfterStandings());
     else if (code === 'KeyN' && !this.busy) {
       switch (this.phase) {
         case 'countdown': this.phaseT = this.D.countdown; break;
@@ -287,6 +288,10 @@ export class ShowDirector {
     }
   }
   private muted = false;
+  /** Standings hold until Space is pressed, except in automated/single-round modes. */
+  private waitForSpace() {
+    return !this.d.params.round && !this.d.params.autostart && !this.d.params.fast;
+  }
 
   requestStart() {
     if (this.busy) return;
@@ -601,8 +606,10 @@ export class ShowDirector {
       });
     }
     const left = this.plan.length - (this.roundIdx + 1);
-    this.d.ui.showStandings('Standings', left > 0 ? `${left} round${left > 1 ? 's' : ''} to go` : 'Final standings', rows);
-    this.broadcastPhase(this.D.standings);
+    this.d.ui.showStandings('Standings', left > 0 ? `${left} round${left > 1 ? 's' : ''} to go` : 'Final standings', rows,
+      this.waitForSpace() ? `<kbd>Space</kbd> ${left > 0 ? 'Start the next game' : 'Show the podium'}` : undefined);
+    // User request 2026-12-24: the next game waits for Space on the TV computer.
+    this.broadcastPhase(this.waitForSpace() ? undefined : this.D.standings);
     for (const p of this.players) this.sendStatus(p);
   }
 
@@ -756,7 +763,7 @@ export class ShowDirector {
         if (this.phaseT >= this.D.results) this.enterStandings();
         break;
       case 'standings':
-        if (this.phaseT >= this.D.standings) this.run(() => this.nextAfterStandings());
+        if (!this.waitForSpace() && this.phaseT >= this.D.standings) this.run(() => this.nextAfterStandings());
         break;
       case 'final-podium':
         if (this.podiumTour) {

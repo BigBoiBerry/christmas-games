@@ -142,6 +142,8 @@ async function build(ctx: RoundContext): Promise<RoundInstance> {
     },
     killY: KILL_Y,
     botTarget,
+    // The rocks' sloped skirts reach under the narrow gaps: jump at the rim, don't walk down.
+    botEdgeDrop: 0.5,
     introFlyover: [V(30, 27, 62), V(15, 20, 42), V(4, 15.5, 29), CAMERA_POS.clone()],
     start() {
       // Our own Homborsund fyr stands at the back; hide the preset's distant one.

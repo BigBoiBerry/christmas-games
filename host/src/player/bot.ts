@@ -131,13 +131,15 @@ export class BotBrain implements InputSource {
       const hs = Math.hypot(p.velocity.x, p.velocity.z);
       this.stuckT = hs < 1.2 ? this.stuckT + dt : 0;
       let doJump = this.stuckT > 0.2;
-      const edgeAhead = this.groundBelow(env.physics, p, pos, _to, 0.9, dy < -1 ? 8 : 2.5) === null;
+      const below = this.groundBelow(env.physics, p, pos, _to, 0.9, dy < -1 ? 8 : 2.5);
+      const drop = env.instance?.botEdgeDrop;
+      const edgeAhead = below === null || (drop !== undefined && dy > -drop && below - 0.6 > drop);
       if (edgeAhead && dy > -1) {
         // Look for somewhere to land.
         let land = -1;
         for (const d of [1.6, 2.4, 3.2, 4.0, 4.8, 5.6]) {
           const h = this.groundBelow(env.physics, p, pos, _to, d, 3);
-          if (h !== null) {
+          if (h !== null && (drop === undefined || h - 0.6 <= drop)) {
             land = d;
             break;
           }
